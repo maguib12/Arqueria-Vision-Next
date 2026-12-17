@@ -1,4 +1,4 @@
-const CACHE_NAME = "arqueria-vision-shell-v4";
+const CACHE_NAME = "arqueria-vision-shell-v5";
 const APP_SHELL = ["./", "./index.html", "./styles.css", "./manifest.webmanifest", "./src/app.js", "./src/db.js", "./src/camera.js", "./src/biomechanics.js", "./icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
