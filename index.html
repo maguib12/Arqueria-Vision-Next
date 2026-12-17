@@ -48,6 +48,11 @@
         </div>
       </section>
 
+      <section class="panel backup-panel" aria-labelledby="backup-title">
+        <div class="section-heading"><div><p class="eyebrow">PROTECCIÓN DE DATOS</p><h2 id="backup-title">Copia de seguridad</h2></div></div>
+        <p class="muted">Exporta perfiles, sesiones, puntuaciones y secuencias de postura. Restaurar reemplaza los datos actuales de este dispositivo.</p>
+        <div class="form-row"><button id="export-backup" class="button button-secondary" type="button">Exportar copia JSON</button><button id="import-backup-button" class="button button-quiet" type="button">Restaurar copia</button><input id="import-backup-file" type="file" accept="application/json,.json" hidden></div>
+      </section>
       <section id="workspace" class="panel workspace hidden" aria-live="polite">
         <div class="section-heading">
           <div><p class="eyebrow">PERFIL SELECCIONADO</p><h2 id="selected-name">—</h2><p id="selected-meta" class="muted"></p></div>
