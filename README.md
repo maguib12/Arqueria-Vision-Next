@@ -50,3 +50,11 @@ Los datos se guardan en IndexedDB en el dispositivo del usuario. No se envían a
 La captura permite seleccionar cuatro perspectivas: lateral izquierda, lateral derecha, superior y frontal. Cada secuencia registra la perspectiva elegida y utiliza un perfil de parámetros de detección específico. La implementación actual reutiliza MediaPipe Pose Landmarker Lite como modelo base; los perfiles ajustan umbrales de detección y etiquetan la perspectiva, pero **no son cuatro modelos entrenados independientemente**. Para lograr modelos especializados reales se requieren conjuntos de datos etiquetados por perspectiva, modalidad (recurvo/compuesto), lateralidad y fase del disparo, además de validación con arqueros y entrenadores.
 
 Una cámara por toma ofrece una proyección 2D de esa vista. Para analizar simultáneamente todos los ángulos se necesitarían varias cámaras sincronizadas y calibradas; no se reconstruye 3D a partir de cambiar una opción en una sola cámara. La vista superior requiere montaje seguro y no debe colocarse equipo sobre la trayectoria de la flecha ni interferir con el arquero.
+
+
+## Métricas diferenciadas por perspectiva
+- Lateral izquierda/derecha: métricas proyectadas del lado observado (ángulos de codo/hombro, altura de muñeca, relación muñeca-ojo y referencias de línea ocular/hombros).
+- Frontal: ángulos proyectados de ambos codos/hombros y diferencias de altura entre hombros y muñecas para observar simetría.
+- Superior: la interfaz permite capturar y guardar la toma, pero el modelo Pose Landmarker actual no está validado para una cámara cenital; por seguridad analítica no se muestran ángulos biomecánicos superiores. Hace falta un modelo entrenado y validado con datos cenitales.
+- La perspectiva seleccionada se entrega al motor y se guarda en los metadatos de la secuencia. No se deben comparar directamente métricas entre vistas distintas.
+- Los perfiles actuales son reglas de interpretación sobre un modelo base compartido, no modelos independientes entrenados para cada vista.
