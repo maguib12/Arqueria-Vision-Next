@@ -1,5 +1,5 @@
-const CACHE_NAME = "arqueria-vision-shell-v1";
-const APP_SHELL = ["./", "./index.html", "./styles.css", "./manifest.webmanifest", "./src/app.js", "./src/db.js", "./icons/icon.svg"];
+const CACHE_NAME = "arqueria-vision-shell-v2";
+const APP_SHELL = ["./", "./index.html", "./styles.css", "./manifest.webmanifest", "./src/app.js", "./src/db.js", "./src/camera.js", "./icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));
