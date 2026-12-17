@@ -1,31 +1,40 @@
-const PAIRS={left:{shoulder:11,elbow:13,wrist:15,hip:23,eye:2},right:{shoulder:12,elbow:14,wrist:16,hip:24,eye:5}};
-const valid=(p)=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&(p.visibility??p.presence??0)>=0.45;
+const SIDES={left:{shoulder:11,elbow:13,wrist:15,hip:23},right:{shoulder:12,elbow:14,wrist:16,hip:24}};
+const valid=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&(p.visibility??p.presence??0)>=.45;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-function angle(a,b,c){const u=[a.x-b.x,a.y-b.y],v=[c.x-b.x,c.y-b.y],d=Math.hypot(...u)*Math.hypot(...v);if(!d)return null;return Math.round(Math.acos(Math.max(-1,Math.min(1,(u[0]*v[0]+u[1]*v[1])/d)))*180/Math.PI*10)/10;}
-function midpoint(a,b){return{x:(a.x+b.x)/2,y:(a.y+b.y)/2};}
-export function calculatePoseMetrics(points){
- if(!Array.isArray(points)||points.length<33)return{quality:"insufficient",confidence:0,metrics:{}};
- const get=i=>points[i],out={},conf=[];
- const add=(key,value,unit,ids)=>{const ps=ids.map(get);if(ps.every(valid)&&value!==null&&Number.isFinite(value)){out[key]={value,unit,confidence:+(ps.reduce((s,p)=>s+(p.visibility??p.presence??0),0)/ps.length).toFixed(2)};conf.push(out[key].confidence);}};
- for(const [side,idx] of Object.entries(PAIRS)){
-  add(`${side}ElbowAngle`,angle(get(idx.shoulder),get(idx.elbow),get(idx.wrist),"deg"),"deg",[idx.shoulder,idx.elbow,idx.wrist]);
-  add(`${side}ShoulderAngle`,angle(get(idx.elbow),get(idx.shoulder),get(idx.hip),"deg"),"deg",[idx.elbow,idx.shoulder,idx.hip]);
-  add(`${side}WristHeight`,valid(get(idx.wrist))?+get(idx.wrist).y.toFixed(4):null,"normalized-y",[idx.wrist]);
- }
- const eyes=[get(2),get(5)],shoulders=[get(11),get(12)];
- if(eyes.every(valid)){
-  const e=midpoint(...eyes);
-  add("eyeHeight",+e.y.toFixed(4),"normalized-y",[2,5]);
-  add("eyeLineTilt",+(Math.atan2(get(5).y-get(2).y,get(5).x-get(2).x)*180/Math.PI).toFixed(2),"deg",[2,5]);
-  for(const [side,idx] of Object.entries(PAIRS)){
-   const wrist=get(idx.wrist);
-   if(valid(wrist)&&shoulders.every(valid)){const scale=dist(...shoulders);if(scale>0)add(`${side}WristToEyeDistance`,+(dist(wrist,e)/scale).toFixed(4),"shoulder-widths",[idx.wrist,2,5,11,12]);}
+const midpoint=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+function angle(a,b,c){const u=[a.x-b.x,a.y-b.y],v=[c.x-b.x,c.y-b.y],d=Math.hypot(...u)*Math.hypot(...v);if(!d)return null;return Math.round(Math.acos(Math.max(-1,Math.min(1,(u[0]*v[0]+u[1]*v[1])/d)))*1800/Math.PI)/10;}
+function lineTilt(a,b){return Math.round(Math.atan2(b.y-a.y,b.x-a.x)*18000/Math.PI)/100;}
+export function calculatePoseMetrics(points,view="lateral-left"){
+ if(!Array.isArray(points)||points.length<33)return{quality:"insufficient",confidence:0,metrics:{},cameraView:view};
+ const get=i=>points[i],metrics={},conf=[];
+ const add=(key,value,unit,ids)=>{const ps=ids.map(get);if(ps.every(valid)&&Number.isFinite(value)){const confidence=+(ps.reduce((s,p)=>s+(p.visibility??p.presence??0),0)/ps.length).toFixed(2);metrics[key]={value,unit,confidence};conf.push(confidence);}};
+ const shoulders=[get(11),get(12)],eyes=[get(2),get(5)];
+ const elbow=(side,s)=>angle(get(s.shoulder),get(s.elbow),get(s.wrist));
+ if(view==="lateral-left"||view==="lateral-right"){
+  const side=view==="lateral-left"?"left":"right",s=SIDES[side];
+  add(`${side}ElbowAngle`,elbow(side,s),"deg",[s.shoulder,s.elbow,s.wrist]);
+  add(`${side}ShoulderAngle`,angle(get(s.elbow),get(s.shoulder),get(s.hip)),"deg",[s.elbow,s.shoulder,s.hip]);
+  add(`${side}WristHeight`,valid(get(s.wrist))?+get(s.wrist).y.toFixed(4):NaN,"normalized-y",[s.wrist]);
+  if(valid(eyes[0])&&valid(eyes[1])){const eye=midpoint(...eyes);const scale=dist(...shoulders);if(scale>0)add(`${side}WristToEyeDistance`,dist(get(s.wrist),eye)/scale,"shoulder-widths",[s.wrist,2,5,11,12]);add("eyeHeight",eye.y,"normalized-y",[2,5]);add("eyeLineTilt",lineTilt(...eyes),"deg",[2,5]);}
+  add("shoulderLineTilt",lineTilt(...shoulders),"deg",[11,12]);
+ }else if(view==="frontal"){
+  for(const [side,s] of Object.entries(SIDES)){
+   add(`${side}ElbowAngle`,elbow(side,s),"deg",[s.shoulder,s.elbow,s.wrist]);
+   add(`${side}ShoulderAngle`,angle(get(s.elbow),get(s.shoulder),get(s.hip)),"deg",[s.elbow,s.shoulder,s.hip]);
+   add(`${side}WristHeight`,valid(get(s.wrist))?get(s.wrist).y:NaN,"normalized-y",[s.wrist]);
   }
- }
- if(shoulders.every(valid)){
-  add("shoulderLineTilt",+(Math.atan2(get(12).y-get(11).y,get(12).x-get(11).x)*180/Math.PI).toFixed(2),"deg",[11,12]);
+  add("shoulderLineTilt",lineTilt(...shoulders),"deg",[11,12]);
+  add("shoulderHeightDifference",Math.abs(get(11).y-get(12).y),"normalized-image-height",[11,12]);
+  add("wristHeightDifference",Math.abs(get(15).y-get(16).y),"normalized-image-height",[15,16]);
+  add("eyeHeight",midpoint(...eyes).y,"normalized-y",[2,5]);
+ }else{
+  // Pose Landmarker is not validated for a top-down camera. Avoid presenting its 2D angles as valid overhead biomechanics.
+  for(const i of [11,12,13,14,15,16,23,24])if(valid(get(i)))conf.push(get(i).visibility??get(i).presence??0);
+  const coverage=conf.length/8;
+  return{quality:"view-not-validated",confidence:+(conf.length?conf.reduce((a,b)=>a+b,0)/conf.length:0).toFixed(2),metrics:{},cameraView:view,
+   limitations:["La vista superior requiere un modelo entrenado y validado con tomas cenitales; no se calculan ángulos con el modelo corporal actual.","No interpretar las coordenadas 2D actuales como medidas biomecánicas superiores."]};
  }
  const confidence=conf.length?+(conf.reduce((a,b)=>a+b,0)/conf.length).toFixed(2):0;
- return{quality:confidence>=.65?"usable":confidence>0?"low-confidence":"insufficient",confidence,metrics:out,
- limitations:["2D lateral projection; no calibrated 3D measurement","Finger positions and fine hand shape require a dedicated hand model","Eye height is normalized in the image, not a physical height"]};
+ return{quality:confidence>=.65?"usable":confidence>0?"low-confidence":"insufficient",confidence,metrics,cameraView:view,
+  limitations:["Medidas 2D dependientes de perspectiva y encuadre; no equivalen a reconstrucción 3D calibrada.","Dedos, presión de agarre y contacto con cuerda requieren un modelo de manos especializado.","Altura ocular normalizada en imagen; no es altura física."]};
 }
