@@ -58,3 +58,11 @@ Una cámara por toma ofrece una proyección 2D de esa vista. Para analizar simul
 - Superior: la interfaz permite capturar y guardar la toma, pero el modelo Pose Landmarker actual no está validado para una cámara cenital; por seguridad analítica no se muestran ángulos biomecánicos superiores. Hace falta un modelo entrenado y validado con datos cenitales.
 - La perspectiva seleccionada se entrega al motor y se guarda en los metadatos de la secuencia. No se deben comparar directamente métricas entre vistas distintas.
 - Los perfiles actuales son reglas de interpretación sobre un modelo base compartido, no modelos independientes entrenados para cada vista.
+
+
+## Seguimiento experimental de manos
+- Se integra MediaPipe Hand Landmarker como segundo detector local, independiente del detector corporal.
+- Se registran landmarks 2D/3D relativos de cada mano detectada, clasificación izquierda/derecha y confianza del modelo.
+- Se calculan ángulos proyectados de articulaciones seleccionadas de pulgar e índice, medio, anular y meñique, además de distancias normalizadas entre puntas de dedos y muñeca.
+- Estos valores describen la forma estimada de la mano; no miden fuerza, presión, tensión de cuerda ni contacto físico real. La cámara debe encuadrar las manos con suficiente resolución. La detección puede fallar si quedan ocultas por el arco, cuerda o cuerpo.
+- La captura de manos se almacena en cada frame de la secuencia y se indica qué modelo estuvo disponible.
