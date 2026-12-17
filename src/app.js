@@ -25,6 +25,7 @@ async function shutdownCamera(saveRecording=true){
  $("#record-pose").classList.add("hidden");$("#record-pose").textContent="Grabar secuencia";$("#record-pose").classList.remove("is-recording");
  $("#camera-stop").classList.add("hidden");$("#camera-placeholder").classList.remove("hidden");
 }
+function renderLiveMetrics(result){const root=$("#live-metrics");if(!root||!result)return;const names={leftElbowAngle:"Codo izquierdo",rightElbowAngle:"Codo derecho",leftShoulderAngle:"Hombro izquierdo",rightShoulderAngle:"Hombro derecho",eyeHeight:"Altura del ojo en imagen",eyeLineTilt:"Inclinación línea ocular",shoulderLineTilt:"Inclinación hombros",leftWristToEyeDistance:"Muñeca izq. a ojo",rightWristToEyeDistance:"Muñeca der. a ojo",leftWristHeight:"Altura muñeca izq.",rightWristHeight:"Altura muñeca der."};root.replaceChildren();const status=document.createElement("p");status.className="muted";status.textContent=result.quality==="usable"?"Detección utilizable · confianza media "+Math.round(result.confidence*100)+"%":result.quality==="low-confidence"?"Detección parcial · evita comparar esta muestra":"Esperando puntos corporales visibles";root.append(status);for(const[key,item]of Object.entries(result.metrics||{})){const row=document.createElement("div");row.className="metric-row";const label=document.createElement("span");label.textContent=names[key]||key;const value=document.createElement("strong");value.textContent=item.value+" "+item.unit;row.append(label,value);root.append(row);}}
 function bowLabel(bow) { return bow === "compuesto" ? "Arco compuesto" : "Arco recurvo"; }
 
 async function renderAthletes() {
@@ -170,7 +171,7 @@ $("#camera-start").addEventListener("click", async () => {
     cameraCoach = new CameraPoseCoach({
       video: $("#camera-video"), canvas: $("#pose-canvas"),
       onStatus: (message) => { $("#camera-status").textContent = message; },
-      onFrame: () => { $("#camera-placeholder").classList.add("hidden"); }
+      onFrame: (frame) => { $("#camera-placeholder").classList.add("hidden"); renderLiveMetrics(frame.metrics); }
     });
     await cameraCoach.start();
     $("#camera-start").classList.add("hidden");
@@ -192,7 +193,7 @@ async function savePoseSequence(frames) {
     model: "MediaPipe Pose Landmarker Lite", modelVersion: "0.10.14",
     sampleCount: frames.length, sampleIntervalMs: 100,
     capturedAt: new Date().toISOString(), frames,
-    dataType: "normalized-2d-plus-relative-depth", schemaVersion: 1
+    dataType: "normalized-2d-plus-relative-depth-with-derived-metrics", metricVersion: 1, schemaVersion: 1
   });
   $("#pose-summary").textContent = "Secuencia guardada: " + frames.length + " muestras.";
   toast("Secuencia técnica guardada en este dispositivo");
