@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Arquería Visión",
+  "short_name": "Arquería",
+  "description": "Entrenamiento y seguimiento técnico de tiro con arco.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1421",
+  "theme_color": "#101b2b",
+  "icons": [
+    { "src": "./icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
