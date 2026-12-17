@@ -8,6 +8,14 @@ let selectedAthlete = null;
 let activeSession = null;
 let deferredInstallPrompt = null;
 let cameraCoach = null;
+const CAMERA_VIEWS = {
+ "lateral-left": {label:"Lateral izquierda",hint:"Observa alineación corporal, codo, muñeca de anclaje, cabeza y relación muñeca-ojo."},
+ "lateral-right": {label:"Lateral derecha",hint:"Observa los mismos parámetros desde el lado contrario; la interpretación depende de la lateralidad del arquero."},
+ superior: {label:"Superior",hint:"Observa orientación del tronco, línea de hombros y desviaciones laterales. Instala la cámara elevada y firmemente asegurada."},
+ frontal: {label:"Frontal",hint:"Observa simetría de hombros, inclinación, posición de codos, cabeza y desplazamientos laterales."}
+};
+function selectedCameraView(){return $("#camera-view")?.value||"lateral-left";}
+$("#camera-view").addEventListener("change",()=>{const view=CAMERA_VIEWS[selectedCameraView()];$("#camera-view-hint").textContent=view.hint;if(cameraCoach){toast("Detén la cámara antes de cambiar la perspectiva.");}});
 
 function toast(message) {
   const node = $("#toast");
