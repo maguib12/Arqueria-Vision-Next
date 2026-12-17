@@ -44,3 +44,9 @@ Los datos se guardan en IndexedDB en el dispositivo del usuario. No se envían a
 - Estas magnitudes son referencias 2D dependientes de cámara/encuadre, no ángulos 3D calibrados ni altura física.
 - El seguimiento de dedos, presión de agarre y configuración fina de mano requiere incorporar MediaPipe Hand Landmarker u otro modelo de manos. No se infiere con precisión desde Pose Landmarker.
 - La referencia de encare se representa inicialmente con ojo, muñeca, hombros y codo. El punto de anclaje exacto debe validarse con el lado de tiro y la modalidad del arquero.
+
+
+## Perspectivas de cámara (configuración inicial)
+La captura permite seleccionar cuatro perspectivas: lateral izquierda, lateral derecha, superior y frontal. Cada secuencia registra la perspectiva elegida y utiliza un perfil de parámetros de detección específico. La implementación actual reutiliza MediaPipe Pose Landmarker Lite como modelo base; los perfiles ajustan umbrales de detección y etiquetan la perspectiva, pero **no son cuatro modelos entrenados independientemente**. Para lograr modelos especializados reales se requieren conjuntos de datos etiquetados por perspectiva, modalidad (recurvo/compuesto), lateralidad y fase del disparo, además de validación con arqueros y entrenadores.
+
+Una cámara por toma ofrece una proyección 2D de esa vista. Para analizar simultáneamente todos los ángulos se necesitarían varias cámaras sincronizadas y calibradas; no se reconstruye 3D a partir de cambiar una opción en una sola cámara. La vista superior requiere montaje seguro y no debe colocarse equipo sobre la trayectoria de la flecha ni interferir con el arquero.
