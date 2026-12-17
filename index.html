@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101b2b">
+  <meta name="description" content="Entrenamiento y seguimiento técnico de tiro con arco.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <title>Arquería Visión</title>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Arquería Visión inicio">
+        <span class="brand-mark">AV</span>
+        <span><strong>ARQUERÍA</strong><small>VISIÓN NEXT</small></span>
+      </a>
+      <button id="install-button" class="button button-quiet hidden" type="button">Instalar app</button>
+    </header>
+
+    <main id="app" class="main-content">
+      <section class="hero">
+        <p class="eyebrow">ENTRENAMIENTO INTELIGENTE</p>
+        <h1>Tu técnica.<br><span>Tu evolución.</span></h1>
+        <p class="hero-copy">Registra tus sesiones, analiza tu consistencia y construye tu propio historial de entrenamiento.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="athletes-title">
+        <div class="section-heading">
+          <div><p class="eyebrow">ESPACIO DE ENTRENAMIENTO</p><h2 id="athletes-title">Arqueros</h2></div>
+          <span id="athlete-count" class="count-pill">0 perfiles</span>
+        </div>
+        <form id="athlete-form" class="athlete-form">
+          <label for="athlete-name">Nombre del arquero</label>
+          <div class="form-row">
+            <input id="athlete-name" name="name" maxlength="60" placeholder="Ej. Daniela" required>
+            <select id="athlete-bow" name="bow" aria-label="Modalidad">
+              <option value="recurvo">Recurvo</option>
+              <option value="compuesto">Compuesto</option>
+            </select>
+            <button class="button button-primary" type="submit">Crear perfil</button>
+          </div>
+        </form>
+        <div id="athlete-list" class="athlete-list" aria-live="polite">
+          <div class="empty-state">Cargando perfiles…</div>
+        </div>
+      </section>
+
+      <section id="workspace" class="panel workspace hidden" aria-live="polite">
+        <div class="section-heading">
+          <div><p class="eyebrow">PERFIL SELECCIONADO</p><h2 id="selected-name">—</h2><p id="selected-meta" class="muted"></p></div>
+          <button id="close-workspace" class="button button-quiet" type="button">Cambiar arquero</button>
+        </div>
+        <div class="stats-grid">
+          <article class="stat-card"><span>Sesiones</span><strong id="stat-sessions">0</strong></article>
+          <article class="stat-card"><span>Flechas</span><strong id="stat-shots">0</strong></article>
+          <article class="stat-card"><span>Promedio</span><strong id="stat-average">—</strong></article>
+        </div>
+        <div class="training-block">
+          <div><p class="eyebrow">ENTRENAMIENTO</p><h3>Registrar una sesión</h3></div>
+          <button id="start-session" class="button button-primary" type="button">Iniciar sesión</button>
+          <p id="session-status" class="muted">No hay una sesión activa.</p>
+          <form id="shot-form" class="shot-form hidden">
+            <label for="shot-score">Puntuación de la flecha</label>
+            <div class="form-row">
+              <select id="shot-score" required>
+                <option value="">Seleccionar</option>
+                <option value="10">10</option><option value="9">9</option><option value="8">8</option>
+                <option value="7">7</option><option value="6">6</option><option value="5">5</option>
+                <option value="4">4</option><option value="3">3</option><option value="2">2</option>
+                <option value="1">1</option><option value="0">M / Miss</option>
+              </select>
+              <button class="button button-primary" type="submit">Guardar flecha</button>
+            </div>
+          </form>
+          <button id="finish-session" class="button button-secondary hidden" type="button">Finalizar sesión</button>
+        </div>
+        <div class="history-block">
+          <div class="section-heading"><div><p class="eyebrow">ACTIVIDAD RECIENTE</p><h3>Historial</h3></div></div>
+          <div id="shot-history" class="history-list"><p class="muted">Aún no hay disparos registrados.</p></div>
+        </div>
+      </section>
+
+      <section class="notice">
+        <span class="notice-icon">◎</span>
+        <div><strong>Análisis biomecánico: siguiente fase</strong><p>La cámara y la estimación de postura se integrarán después de validar esta base. No mostramos detecciones ficticias ni métricas sin medir.</p></div>
+      </section>
+    </main>
+    <footer><span>ARQUERÍA VISIÓN NEXT</span><span>Datos guardados en este dispositivo</span></footer>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
