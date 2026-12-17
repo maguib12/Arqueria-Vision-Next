@@ -35,6 +35,7 @@ async function shutdownCamera(saveRecording=true){
  $("#camera-stop").classList.add("hidden");$("#camera-placeholder").classList.remove("hidden");
 }
 function renderLiveMetrics(result,hands=[]){const root=$("#live-metrics");if(!root||!result)return;const names={leftElbowAngle:"Codo izquierdo",rightElbowAngle:"Codo derecho",leftShoulderAngle:"Hombro izquierdo",rightShoulderAngle:"Hombro derecho",eyeHeight:"Altura del ojo en imagen",eyeLineTilt:"Inclinación línea ocular",shoulderLineTilt:"Inclinación hombros",shoulderHeightDifference:"Diferencia de altura de hombros",wristHeightDifference:"Diferencia de altura de muñecas",leftWristToEyeDistance:"Muñeca izq. a ojo",rightWristToEyeDistance:"Muñeca der. a ojo",leftWristHeight:"Altura muñeca izq.",rightWristHeight:"Altura muñeca der."};root.replaceChildren();const status=document.createElement("p");status.className="muted";status.textContent=result.quality==="usable"?"Detección utilizable · confianza media "+Math.round(result.confidence*100)+"%":result.quality==="low-confidence"?"Detección parcial · evita comparar esta muestra":result.quality==="view-not-validated"?"Vista superior: modelo cenital pendiente de entrenamiento y validación":"Esperando puntos corporales visibles";root.append(status);for(const[key,item]of Object.entries(result.metrics||{})){const row=document.createElement("div");row.className="metric-row";const label=document.createElement("span");label.textContent=names[key]||key;const value=document.createElement("strong");value.textContent=item.value+" "+item.unit;row.append(label,value);root.append(row);}if(hands.length){const heading=document.createElement("p");heading.className="muted";heading.textContent="Seguimiento de manos · "+hands.length+" mano(s) detectada(s)";root.append(heading);hands.forEach((hand,index)=>{const row=document.createElement("div");row.className="metric-row";const label=document.createElement("span");label.textContent=(hand.handedness==="Left"?"Izquierda":hand.handedness==="Right"?"Derecha":"Mano "+(index+1))+" · pulgar/índice";const value=document.createElement("strong");value.textContent=hand.metrics.thumbIndexTipDistance+" (distancia normalizada)";row.append(label,value);root.append(row);for(const [finger,angle]of Object.entries(hand.metrics.fingerJointAngles)){if(angle===null)continue;const r=document.createElement("div");r.className="metric-row";const l=document.createElement("span");l.textContent="Ángulo "+finger;const v=document.createElement("strong");v.textContent=angle+"°";r.append(l,v);root.append(r);}});}else{const note=document.createElement("p");note.className="muted";note.textContent="Manos no detectadas en esta muestra. Ajusta distancia, iluminación y encuadre.";root.append(note);}}
+async function refreshSequenceShotOptions(){const select=$("#sequence-shot");if(!select||!activeSession)return;const shots=await db.byIndex("shots","sessionId",activeSession.id);select.replaceChildren(new Option("Sin vincular",""));shots.sort((a,b)=>a.createdAt.localeCompare(b.createdAt)).forEach((shot,index)=>select.add(new Option("Flecha "+(index+1)+" · "+(shot.score===0?"M":shot.score),shot.id)));}
 function bowLabel(bow) { return bow === "compuesto" ? "Arco compuesto" : "Arco recurvo"; }
 
 async function renderAthletes() {
@@ -183,7 +184,7 @@ $("#camera-start").addEventListener("click", async () => {
       view: activeCameraView,
       video: $("#camera-video"), canvas: $("#pose-canvas"),
       onStatus: (message) => { $("#camera-status").textContent = message; },
-      onFrame: (frame) => { $("#camera-placeholder").classList.add("hidden"); renderLiveMetrics(frame.metrics,frame.hands); }
+      onFrame: (frame) => { $("#camera-placeholder").classList.add("hidden"); renderLiveMetrics(frame.metrics,frame.hands); const p=frame.phase; $("#live-phase").textContent=p?`Fase estimada: ${p.phase.replaceAll("_"," ")} · confianza ${Math.round(p.confidence*100)}% — ${p.reason}`:"Fase no disponible"; }
     });
     await cameraCoach.start();
     $("#camera-start").classList.add("hidden");
@@ -202,7 +203,7 @@ async function savePoseSequence(frames) {
   if (!frames.length || !selectedAthlete || !activeSession) return;
   await db.put("poseSequences", {
     id: uuid(), athleteId: selectedAthlete.id, sessionId: activeSession.id,
-    bow: selectedAthlete.bow, cameraView: activeCameraView || selectedCameraView(), cameraViewLabel: CAMERA_VIEWS[activeCameraView || selectedCameraView()].label,
+    bow: selectedAthlete.bow, shotId: $("#sequence-shot")?.value || null, cameraView: activeCameraView || selectedCameraView(), cameraViewLabel: CAMERA_VIEWS[activeCameraView || selectedCameraView()].label,
     model: "MediaPipe Pose Landmarker Lite", handModel: frames.some(frame=>frame.handModel==="MediaPipe Hand Landmarker")?"MediaPipe Hand Landmarker":"unavailable", modelVersion: "0.10.14",
     sampleCount: frames.length, sampleIntervalMs: 100,
     capturedAt: new Date().toISOString(), frames,
