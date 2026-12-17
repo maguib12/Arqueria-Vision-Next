@@ -1,6 +1,6 @@
 const DB_NAME = "arqueria-vision-next";
-const DB_VERSION = 1;
-const STORES = ["athletes", "sessions", "shots"];
+const DB_VERSION = 2;
+const STORES = ["athletes", "sessions", "shots", "poseSequences"];
 
 function requestResult(request) {
   return new Promise((resolve, reject) => {
@@ -31,6 +31,12 @@ export class ArcheryDB {
           const store = db.createObjectStore("shots", { keyPath: "id" });
           store.createIndex("athleteId", "athleteId", { unique: false });
           store.createIndex("sessionId", "sessionId", { unique: false });
+        }
+        if (!db.objectStoreNames.contains("poseSequences")) {
+          const store = db.createObjectStore("poseSequences", { keyPath: "id" });
+          store.createIndex("athleteId", "athleteId", { unique: false });
+          store.createIndex("sessionId", "sessionId", { unique: false });
+          store.createIndex("shotId", "shotId", { unique: false });
         }
       };
       request.onsuccess = () => resolve(request.result);
