@@ -16,6 +16,15 @@ function toast(message) {
   window.setTimeout(() => node.classList.remove("show"), 2600);
 }
 
+async function shutdownCamera(saveRecording=true){
+ if(!cameraCoach)return;
+ if(cameraCoach.recording&&saveRecording&&selectedAthlete&&activeSession){try{await savePoseSequence(cameraCoach.stopRecording());}catch(e){console.warn("No se pudo guardar la secuencia:",e);}}
+ else if(cameraCoach.recording)cameraCoach.stopRecording();
+ await cameraCoach.dispose();cameraCoach=null;
+ $("#camera-start").classList.remove("hidden");$("#camera-start").disabled=false;
+ $("#record-pose").classList.add("hidden");$("#record-pose").textContent="Grabar secuencia";$("#record-pose").classList.remove("is-recording");
+ $("#camera-stop").classList.add("hidden");$("#camera-placeholder").classList.remove("hidden");
+}
 function bowLabel(bow) { return bow === "compuesto" ? "Arco compuesto" : "Arco recurvo"; }
 
 async function renderAthletes() {
@@ -109,7 +118,7 @@ $("#athlete-form").addEventListener("submit", async (event) => {
 });
 
 $("#close-workspace").addEventListener("click", async () => {
-  if (cameraCoach) { await cameraCoach.dispose(); cameraCoach = null; }
+  await shutdownCamera(true);
   selectedAthlete = null;
   activeSession = null;
   $("#workspace").classList.add("hidden");
@@ -208,24 +217,13 @@ $("#camera-stop").addEventListener("click", async () => {
     const frames = cameraCoach.stopRecording();
     try { await savePoseSequence(frames); } catch (error) { toast(error.message); }
   }
-  await cameraCoach.dispose();
-  cameraCoach = null;
-  $("#camera-start").classList.remove("hidden");
-  $("#record-pose").classList.add("hidden");
-  $("#record-pose").textContent = "Grabar secuencia";
-  $("#record-pose").classList.remove("is-recording");
-  $("#camera-stop").classList.add("hidden");
-  $("#camera-placeholder").classList.remove("hidden");
+  await shutdownCamera(false);
 });
 $("#finish-session").addEventListener("click", async () => {
   if (!activeSession) return;
   if (cameraCoach) {
     if (cameraCoach.recording) await savePoseSequence(cameraCoach.stopRecording());
-    await cameraCoach.dispose();
-    cameraCoach = null;
-    $("#camera-start").classList.remove("hidden");
-    $("#record-pose").classList.add("hidden");
-    $("#camera-stop").classList.add("hidden");
+    await shutdownCamera(false);
   }
   const finished = { ...activeSession, endedAt: new Date().toISOString(), status: "completed" };
   try {
@@ -264,3 +262,9 @@ try {
   console.error(error);
   toast("No se pudo iniciar el almacenamiento local");
 }
+
+$("#export-backup").addEventListener("click",async()=>{try{const data=await db.exportData();const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`arqueria-vision-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);toast("Copia de seguridad exportada");}catch(e){toast("No se pudo exportar: "+e.message);}});
+$("#import-backup-button").addEventListener("click",()=>$("#import-backup-file").click());
+$("#import-backup-file").addEventListener("change",async e=>{const file=e.target.files?.[0];if(!file)return;try{const backup=JSON.parse(await file.text());db.validateBackup(backup);if(!confirm("Se reemplazarán todos los datos actuales de este dispositivo. ¿Deseas continuar?"))return;await shutdownCamera(false);await db.restoreData(backup);selectedAthlete=null;activeSession=null;$("#workspace").classList.add("hidden");await renderAthletes();toast("Copia restaurada correctamente");}catch(err){toast("No se pudo restaurar: "+err.message);}finally{e.target.value="";}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&cameraCoach)shutdownCamera(true);});
+window.addEventListener("pagehide",()=>{if(cameraCoach)shutdownCamera(false);});
