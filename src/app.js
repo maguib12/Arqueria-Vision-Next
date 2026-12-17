@@ -8,6 +8,7 @@ let selectedAthlete = null;
 let activeSession = null;
 let deferredInstallPrompt = null;
 let cameraCoach = null;
+let activeCameraView = null;
 const CAMERA_VIEWS = {
  "lateral-left": {label:"Lateral izquierda",hint:"Observa alineación corporal, codo, muñeca de anclaje, cabeza y relación muñeca-ojo."},
  "lateral-right": {label:"Lateral derecha",hint:"Observa los mismos parámetros desde el lado contrario; la interpretación depende de la lateralidad del arquero."},
@@ -28,7 +29,7 @@ async function shutdownCamera(saveRecording=true){
  if(!cameraCoach)return;
  if(cameraCoach.recording&&saveRecording&&selectedAthlete&&activeSession){try{await savePoseSequence(cameraCoach.stopRecording());}catch(e){console.warn("No se pudo guardar la secuencia:",e);}}
  else if(cameraCoach.recording)cameraCoach.stopRecording();
- await cameraCoach.dispose();cameraCoach=null;
+ await cameraCoach.dispose();cameraCoach=null;activeCameraView=null;$("#camera-view").disabled=false;
  $("#camera-start").classList.remove("hidden");$("#camera-start").disabled=false;
  $("#record-pose").classList.add("hidden");$("#record-pose").textContent="Grabar secuencia";$("#record-pose").classList.remove("is-recording");
  $("#camera-stop").classList.add("hidden");$("#camera-placeholder").classList.remove("hidden");
