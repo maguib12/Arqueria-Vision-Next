@@ -77,6 +77,14 @@
           </form>
           <button id="finish-session" class="button button-secondary hidden" type="button">Finalizar sesión</button>
         </div>
+        <div class="camera-block">
+          <div class="section-heading"><div><p class="eyebrow">VISIÓN ARTIFICIAL · PROCESAMIENTO LOCAL</p><h3>Análisis de postura</h3></div><span class="count-pill">Pose Lite</span></div>
+          <p class="muted">Usa un trípode y una vista lateral fija. El modelo detecta puntos corporales; todavía no evalúa la calidad del gesto ni predice puntuaciones.</p>
+          <div class="camera-stage"><video id="camera-video" playsinline muted></video><canvas id="pose-canvas"></canvas><span id="camera-placeholder">La cámara está apagada</span></div>
+          <div class="camera-actions"><button id="camera-start" class="button button-primary" type="button">Activar cámara</button><button id="record-pose" class="button button-secondary hidden" type="button">Grabar secuencia</button><button id="camera-stop" class="button button-quiet hidden" type="button">Detener cámara</button></div>
+          <p id="camera-status" class="muted" role="status">La inferencia se ejecuta en el navegador. El modelo se descarga al iniciar por primera vez.</p>
+          <p id="pose-summary" class="muted">Aún no hay secuencias técnicas guardadas.</p>
+        </div>
         <div class="history-block">
           <div class="section-heading"><div><p class="eyebrow">ACTIVIDAD RECIENTE</p><h3>Historial</h3></div></div>
           <div id="shot-history" class="history-list"><p class="muted">Aún no hay disparos registrados.</p></div>
