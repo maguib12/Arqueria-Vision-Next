@@ -177,7 +177,10 @@ $("#camera-start").addEventListener("click", async () => {
   if (!selectedAthlete || !activeSession) { toast("Inicia una sesión antes de activar la cámara."); return; }
   $("#camera-start").disabled = true;
   try {
+    activeCameraView = selectedCameraView();
+    $("#camera-view").disabled = true;
     cameraCoach = new CameraPoseCoach({
+      view: activeCameraView,
       video: $("#camera-video"), canvas: $("#pose-canvas"),
       onStatus: (message) => { $("#camera-status").textContent = message; },
       onFrame: (frame) => { $("#camera-placeholder").classList.add("hidden"); renderLiveMetrics(frame.metrics); }
@@ -191,7 +194,7 @@ $("#camera-start").addEventListener("click", async () => {
     $("#camera-start").disabled = false;
     $("#camera-status").textContent = error.message;
     if (cameraCoach) { await cameraCoach.dispose(); cameraCoach = null; }
-    activeCameraView = null; $("#camera-view").disabled = false;
+    activeCameraView = null; $("#camera-view").disabled = false; $("#camera-view").disabled = false;
     toast("No se pudo iniciar la cámara");
   }
 });
@@ -199,7 +202,7 @@ async function savePoseSequence(frames) {
   if (!frames.length || !selectedAthlete || !activeSession) return;
   await db.put("poseSequences", {
     id: uuid(), athleteId: selectedAthlete.id, sessionId: activeSession.id,
-    bow: selectedAthlete.bow, cameraView: "lateral-fixed",
+    bow: selectedAthlete.bow, cameraView: activeCameraView || selectedCameraView(), cameraViewLabel: CAMERA_VIEWS[activeCameraView || selectedCameraView()].label,
     model: "MediaPipe Pose Landmarker Lite", modelVersion: "0.10.14",
     sampleCount: frames.length, sampleIntervalMs: 100,
     capturedAt: new Date().toISOString(), frames,
