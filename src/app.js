@@ -203,7 +203,7 @@ async function savePoseSequence(frames) {
   await db.put("poseSequences", {
     id: uuid(), athleteId: selectedAthlete.id, sessionId: activeSession.id,
     bow: selectedAthlete.bow, cameraView: activeCameraView || selectedCameraView(), cameraViewLabel: CAMERA_VIEWS[activeCameraView || selectedCameraView()].label,
-    model: "MediaPipe Pose Landmarker Lite", modelVersion: "0.10.14",
+    model: "MediaPipe Pose Landmarker Lite", handModel: frames.some(frame=>frame.handModel==="MediaPipe Hand Landmarker")?"MediaPipe Hand Landmarker":"unavailable", modelVersion: "0.10.14",
     sampleCount: frames.length, sampleIntervalMs: 100,
     capturedAt: new Date().toISOString(), frames,
     dataType: "normalized-2d-plus-relative-depth-with-derived-metrics", metricVersion: 1, schemaVersion: 1
