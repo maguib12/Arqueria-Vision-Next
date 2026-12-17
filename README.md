@@ -66,3 +66,11 @@ Una cámara por toma ofrece una proyección 2D de esa vista. Para analizar simul
 - Se calculan ángulos proyectados de articulaciones seleccionadas de pulgar e índice, medio, anular y meñique, además de distancias normalizadas entre puntas de dedos y muñeca.
 - Estos valores describen la forma estimada de la mano; no miden fuerza, presión, tensión de cuerda ni contacto físico real. La cámara debe encuadrar las manos con suficiente resolución. La detección puede fallar si quedan ocultas por el arco, cuerda o cuerpo.
 - La captura de manos se almacena en cada frame de la secuencia y se indica qué modelo estuvo disponible.
+
+
+## Segmentación temporal experimental del disparo
+Se añade un segmentador heurístico provisional que etiqueta cada muestra como preparación, elevación, apertura, anclaje/apuntado, posible suelta, follow-through o indeterminada. Utiliza cambios de posición de muñecas, extensión estimada de codos y estabilidad de hombros. Cada etiqueta guarda confianza, motivo y variables auxiliares para revisión posterior.
+
+**Limitación esencial:** estas etiquetas no son un modelo de fases entrenado ni una detección confirmada de la suelta. En particular, el anclaje y el apuntado se agrupan porque el esqueleto corporal no permite diferenciarlos de forma fiable; una suelta se presenta solo como candidata ante un cambio brusco de movimiento. La vista superior permanece sin segmentación biomecánica validada. Los entrenadores deben revisar las fases antes de usarlas para conclusiones técnicas.
+
+Las secuencias pueden asociarse opcionalmente a una flecha registrada de la sesión. El vínculo queda como `shotId`; si no se selecciona una flecha, la secuencia permanece asociada únicamente a la sesión.
