@@ -150,6 +150,7 @@ $("#start-session").addEventListener("click", async () => {
     $("#finish-session").classList.remove("hidden");
     $("#shot-score").focus();
     await renderAthleteData();
+    await refreshSequenceShotOptions();
     toast("Sesión iniciada");
   } catch (error) { toast(error.message); }
 });
@@ -169,6 +170,7 @@ $("#shot-form").addEventListener("submit", async (event) => {
     await db.put("shots", shot);
     $("#shot-score").value = "";
     await renderAthleteData();
+    await refreshSequenceShotOptions();
     toast("Flecha guardada");
   } catch (error) { toast(error.message); }
 });
