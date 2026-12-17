@@ -13,7 +13,7 @@ El análisis biomecánico por cámara y los modelos de visión artificial se inc
 Servir la carpeta raíz mediante un servidor HTTP local. Para cámara y PWA en dispositivos móviles se requiere HTTPS (excepto localhost).
 
 ## Datos y privacidad
-Los datos se guardan en IndexedDB en el dispositivo del usuario. No se envían a un servidor. Borrar los datos del navegador puede eliminarlos; implementar exportación/restauración es una tarea prioritaria de la siguiente fase.
+Los datos se guardan en IndexedDB en el dispositivo del usuario. No se envían a un servidor. Borrar los datos del navegador puede eliminarlos; La aplicación incluye exportación e importación de copias JSON. Restaurar reemplaza los datos locales actuales; conserva una copia antes de restaurar.
 
 ## Arquitectura inicial
 - `index.html`: shell de la aplicación.
