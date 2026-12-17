@@ -190,7 +190,8 @@ $("#camera-start").addEventListener("click", async () => {
   } catch (error) {
     $("#camera-start").disabled = false;
     $("#camera-status").textContent = error.message;
-    if (cameraCoach) { await cameraCoach.dispose(); cameraCoach = null; }\n    activeCameraView = null; $("#camera-view").disabled = false;
+    if (cameraCoach) { await cameraCoach.dispose(); cameraCoach = null; }
+    activeCameraView = null; $("#camera-view").disabled = false;
     toast("No se pudo iniciar la cámara");
   }
 });
