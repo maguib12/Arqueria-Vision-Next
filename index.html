@@ -84,10 +84,11 @@
         </div>
         <div class="camera-block">
           <div class="section-heading"><div><p class="eyebrow">VISIÓN ARTIFICIAL · PROCESAMIENTO LOCAL</p><h3>Análisis de postura</h3></div><span class="count-pill">Pose Lite</span></div>
-          <p class="muted">Usa un trípode y una vista lateral fija. El modelo detecta puntos corporales; todavía no evalúa la calidad del gesto ni predice puntuaciones.</p>
+          <p class="muted">Selecciona la perspectiva física de la cámara antes de activarla. Cada vista usa un perfil de análisis específico; utiliza un trípode y mantén la posición fija durante toda la secuencia.</p>
+          <div class="camera-view-picker"><label for="camera-view">Perspectiva de la cámara</label><select id="camera-view"><option value="lateral-left">Lateral izquierda</option><option value="lateral-right">Lateral derecha</option><option value="superior">Superior</option><option value="frontal">Frontal</option></select><p id="camera-view-hint" class="muted">Vista lateral izquierda: alineación corporal, anclaje y relación muñeca-ojo.</p></div>
           <div class="camera-stage"><video id="camera-video" playsinline muted></video><canvas id="pose-canvas"></canvas><span id="camera-placeholder">La cámara está apagada</span></div>
           <div class="camera-actions"><button id="camera-start" class="button button-primary" type="button">Activar cámara</button><button id="record-pose" class="button button-secondary hidden" type="button">Grabar secuencia</button><button id="camera-stop" class="button button-quiet hidden" type="button">Detener cámara</button></div>
-          <p id="camera-status" class="muted" role="status">La inferencia se ejecuta en el navegador. El modelo se descarga al iniciar por primera vez.</p>
+          <p id="camera-status" class="muted" role="status">La inferencia se ejecuta en el navegador. El modelo base se descarga al iniciar por primera vez y aplica parámetros según la perspectiva seleccionada.</p>
           <div class="live-metrics-block"><h4>Referencias biomecánicas en vivo</h4><div id="live-metrics" class="live-metrics"><p class="muted">Activa la cámara para estimar ángulos y referencias 2D.</p></div><p class="muted">Las medidas son proyecciones 2D experimentales, no valores clínicos ni mediciones 3D calibradas. Dedos y agarre requieren un modelo de manos específico.</p></div><p id="pose-summary" class="muted">Aún no hay secuencias técnicas guardadas.</p>
         </div>
         <div class="history-block">
