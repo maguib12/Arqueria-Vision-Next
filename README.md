@@ -36,3 +36,11 @@ Los datos se guardan en IndexedDB en el dispositivo del usuario. No se envían a
 - MediaPipe descarga runtime y modelo desde CDN la primera vez; la inferencia se ejecuta localmente.
 - Las secuencias contienen coordenadas normalizadas x/y y profundidad relativa z. No equivalen a captura 3D calibrada.
 - Esta fase no detecta arco, flecha, cuerda, clicker, disparador ni evento real de suelta.
+
+
+## Métricas biomecánicas 2D experimentales
+- Se extraen ángulos proyectados de codo y hombro, inclinación de línea ocular y hombros, altura ocular normalizada y distancia muñeca-ojo normalizada por ancho de hombros.
+- Cada métrica incluye confianza basada en visibilidad de landmarks; muestras de baja confianza no deben compararse como si fueran válidas.
+- Estas magnitudes son referencias 2D dependientes de cámara/encuadre, no ángulos 3D calibrados ni altura física.
+- El seguimiento de dedos, presión de agarre y configuración fina de mano requiere incorporar MediaPipe Hand Landmarker u otro modelo de manos. No se infiere con precisión desde Pose Landmarker.
+- La referencia de encare se representa inicialmente con ojo, muñeca, hombros y codo. El punto de anclaje exacto debe validarse con el lado de tiro y la modalidad del arquero.
