@@ -4,3 +4,5 @@
 .live-metrics-block{margin-top:18px;padding:15px;border:1px solid var(--line);border-radius:12px;background:#0c1928}.live-metrics-block h4{margin:0 0 12px;font-size:14px}.live-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:7px}.metric-row{display:flex;justify-content:space-between;gap:8px;padding:9px;background:#17283b;border-radius:8px;font-size:12px}.metric-row span{color:var(--muted)}.metric-row strong{color:var(--accent2);font-variant-numeric:tabular-nums}
 
 .camera-view-picker{display:grid;gap:8px;margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:12px;background:#0c1928}.camera-view-picker label{font-size:12px;color:var(--muted)}.camera-view-picker select{width:100%}.camera-view-picker p{margin:0;line-height:1.5}
+
+.phase-indicator{margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:9px;background:#17283b;color:var(--accent2);font-size:13px;line-height:1.5}.live-metrics-block>label{display:block;margin:12px 0 6px}.live-metrics-block>#sequence-shot{width:100%;margin-bottom:10px}
