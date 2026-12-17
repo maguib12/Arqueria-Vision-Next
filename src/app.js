@@ -1,4 +1,5 @@
 import { db } from "./db.js";
+import { CameraPoseCoach } from "./camera.js";
 
 const $ = (selector) => document.querySelector(selector);
 const uuid = () => crypto.randomUUID();
@@ -6,6 +7,7 @@ const dateLabel = (value) => new Intl.DateTimeFormat("es-CO", { dateStyle: "medi
 let selectedAthlete = null;
 let activeSession = null;
 let deferredInstallPrompt = null;
+let cameraCoach = null;
 
 function toast(message) {
   const node = $("#toast");
@@ -106,7 +108,8 @@ $("#athlete-form").addEventListener("submit", async (event) => {
   } catch (error) { toast(error.message); }
 });
 
-$("#close-workspace").addEventListener("click", () => {
+$("#close-workspace").addEventListener("click", async () => {
+  if (cameraCoach) { await cameraCoach.dispose(); cameraCoach = null; }
   selectedAthlete = null;
   activeSession = null;
   $("#workspace").classList.add("hidden");
@@ -150,8 +153,80 @@ $("#shot-form").addEventListener("submit", async (event) => {
   } catch (error) { toast(error.message); }
 });
 
+
+$("#camera-start").addEventListener("click", async () => {
+  if (!selectedAthlete || !activeSession) { toast("Inicia una sesión antes de activar la cámara."); return; }
+  $("#camera-start").disabled = true;
+  try {
+    cameraCoach = new CameraPoseCoach({
+      video: $("#camera-video"), canvas: $("#pose-canvas"),
+      onStatus: (message) => { $("#camera-status").textContent = message; },
+      onFrame: () => { $("#camera-placeholder").classList.add("hidden"); }
+    });
+    await cameraCoach.start();
+    $("#camera-start").classList.add("hidden");
+    $("#camera-start").disabled = false;
+    $("#record-pose").classList.remove("hidden");
+    $("#camera-stop").classList.remove("hidden");
+  } catch (error) {
+    $("#camera-start").disabled = false;
+    $("#camera-status").textContent = error.message;
+    if (cameraCoach) { await cameraCoach.dispose(); cameraCoach = null; }
+    toast("No se pudo iniciar la cámara");
+  }
+});
+async function savePoseSequence(frames) {
+  if (!frames.length || !selectedAthlete || !activeSession) return;
+  await db.put("poseSequences", {
+    id: uuid(), athleteId: selectedAthlete.id, sessionId: activeSession.id,
+    bow: selectedAthlete.bow, cameraView: "lateral-fixed",
+    model: "MediaPipe Pose Landmarker Lite", modelVersion: "0.10.14",
+    sampleCount: frames.length, sampleIntervalMs: 100,
+    capturedAt: new Date().toISOString(), frames,
+    dataType: "normalized-2d-plus-relative-depth", schemaVersion: 1
+  });
+  $("#pose-summary").textContent = "Secuencia guardada: " + frames.length + " muestras.";
+  toast("Secuencia técnica guardada en este dispositivo");
+}
+$("#record-pose").addEventListener("click", async () => {
+  if (!cameraCoach) return;
+  if (!cameraCoach.recording) {
+    cameraCoach.startRecording();
+    $("#record-pose").textContent = "Guardar secuencia";
+    $("#record-pose").classList.add("is-recording");
+  } else {
+    const frames = cameraCoach.stopRecording();
+    $("#record-pose").textContent = "Grabar secuencia";
+    $("#record-pose").classList.remove("is-recording");
+    try { await savePoseSequence(frames); }
+    catch (error) { toast("Error al guardar: " + error.message); }
+  }
+});
+$("#camera-stop").addEventListener("click", async () => {
+  if (!cameraCoach) return;
+  if (cameraCoach.recording) {
+    const frames = cameraCoach.stopRecording();
+    try { await savePoseSequence(frames); } catch (error) { toast(error.message); }
+  }
+  await cameraCoach.dispose();
+  cameraCoach = null;
+  $("#camera-start").classList.remove("hidden");
+  $("#record-pose").classList.add("hidden");
+  $("#record-pose").textContent = "Grabar secuencia";
+  $("#record-pose").classList.remove("is-recording");
+  $("#camera-stop").classList.add("hidden");
+  $("#camera-placeholder").classList.remove("hidden");
+});
 $("#finish-session").addEventListener("click", async () => {
   if (!activeSession) return;
+  if (cameraCoach) {
+    if (cameraCoach.recording) await savePoseSequence(cameraCoach.stopRecording());
+    await cameraCoach.dispose();
+    cameraCoach = null;
+    $("#camera-start").classList.remove("hidden");
+    $("#record-pose").classList.add("hidden");
+    $("#camera-stop").classList.add("hidden");
+  }
   const finished = { ...activeSession, endedAt: new Date().toISOString(), status: "completed" };
   try {
     await db.put("sessions", finished);
