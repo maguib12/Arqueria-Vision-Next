@@ -1,115 +1,16 @@
-const DB_NAME = "arqueria-vision-next";
-const DB_VERSION = 2;
-const STORES = ["athletes", "sessions", "shots", "poseSequences"];
-
-function requestResult(request) {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error || new Error("Error de IndexedDB"));
-  });
+const DB_NAME="arqueria-vision-next", DB_VERSION=2;
+const STORES=["athletes","sessions","shots","poseSequences"];
+function requestResult(r){return new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||new Error("Error de IndexedDB"));});}
+export class ArcheryDB{
+ constructor(){this.promise=null;}
+ open(){if(this.promise)return this.promise;this.promise=new Promise((resolve,reject)=>{const r=indexedDB.open(DB_NAME,DB_VERSION);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("athletes")){const s=d.createObjectStore("athletes",{keyPath:"id"});s.createIndex("name","name",{unique:false});}if(!d.objectStoreNames.contains("sessions")){const s=d.createObjectStore("sessions",{keyPath:"id"});s.createIndex("athleteId","athleteId",{unique:false});s.createIndex("startedAt","startedAt",{unique:false});}if(!d.objectStoreNames.contains("shots")){const s=d.createObjectStore("shots",{keyPath:"id"});s.createIndex("athleteId","athleteId",{unique:false});s.createIndex("sessionId","sessionId",{unique:false});}if(!d.objectStoreNames.contains("poseSequences")){const s=d.createObjectStore("poseSequences",{keyPath:"id"});s.createIndex("athleteId","athleteId",{unique:false});s.createIndex("sessionId","sessionId",{unique:false});s.createIndex("shotId","shotId",{unique:false});}};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||new Error("No se pudo abrir la base local"));r.onblocked=()=>reject(new Error("Cierra otras pestañas de Arquería Visión para actualizar la base."));});return this.promise;}
+ async getAll(n){const d=await this.open(),t=d.transaction(n,"readonly");return requestResult(t.objectStore(n).getAll());}
+ async put(n,v){const d=await this.open(),t=d.transaction(n,"readwrite");t.objectStore(n).put(v);return new Promise((res,rej)=>{t.oncomplete=()=>res(v);t.onerror=()=>rej(t.error||new Error("No se pudo guardar"));t.onabort=()=>rej(t.error||new Error("Guardado cancelado"));});}
+ async byIndex(n,i,v){const d=await this.open(),t=d.transaction(n,"readonly");return requestResult(t.objectStore(n).index(i).getAll(v));}
+ async delete(n,id){const d=await this.open(),t=d.transaction(n,"readwrite");t.objectStore(n).delete(id);return new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);});}
+ async exportData(){const a=await Promise.all(STORES.map(n=>this.getAll(n)));return{format:"arqueria-vision-backup",version:1,exportedAt:new Date().toISOString(),data:Object.fromEntries(STORES.map((n,i)=>[n,a[i]]))};}
+ validateBackup(b){if(!b||b.format!=="arqueria-vision-backup"||b.version!==1||!b.data)throw Error("El archivo no es una copia válida de Arquería Visión.");for(const n of STORES){if(!Array.isArray(b.data[n]))throw Error("La copia está incompleta: falta "+n+".");const ids=new Set();for(const x of b.data[n]){if(!x||typeof x.id!=="string"||!x.id||ids.has(x.id))throw Error("Hay registros inválidos o IDs duplicados en "+n+".");ids.add(x.id);}}const athletes=new Set(b.data.athletes.map(x=>x.id)),sessions=new Map(b.data.sessions.map(x=>[x.id,x]));for(const s of b.data.sessions)if(!athletes.has(s.athleteId))throw Error("Una sesión referencia un arquero inexistente.");for(const x of b.data.shots)if(!athletes.has(x.athleteId)||!sessions.has(x.sessionId)||sessions.get(x.sessionId).athleteId!==x.athleteId||!Number.isInteger(x.score)||x.score<0||x.score>10)throw Error("La copia contiene una flecha inconsistente.");for(const x of b.data.poseSequences)if(!athletes.has(x.athleteId)||(x.sessionId&&(!sessions.has(x.sessionId)||sessions.get(x.sessionId).athleteId!==x.athleteId))||!Array.isArray(x.frames))throw Error("La copia contiene una secuencia técnica inconsistente.");}
+ async restoreData(b){this.validateBackup(b);const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction(STORES,"readwrite");for(const n of STORES){const s=t.objectStore(n);s.clear();for(const x of b.data[n])s.put(x);}t.oncomplete=()=>res(true);t.onerror=()=>rej(t.error||Error("No se pudo restaurar la copia."));t.onabort=()=>rej(t.error||Error("Restauración cancelada."));});}
+ async deleteAthlete(id){const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction(STORES,"readwrite");t.objectStore("athletes").delete(id);for(const n of ["sessions","shots","poseSequences"]){const req=t.objectStore(n).index("athleteId").openCursor(IDBKeyRange.only(id));req.onsuccess=()=>{const c=req.result;if(c){c.delete();c.continue();}};}t.oncomplete=res;t.onerror=()=>rej(t.error||Error("No se pudo eliminar el arquero."));t.onabort=()=>rej(t.error||Error("Eliminación cancelada."));});}
 }
-
-export class ArcheryDB {
-  constructor() { this.promise = null; }
-
-  open() {
-    if (this.promise) return this.promise;
-    this.promise = new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, DB_VERSION);
-      request.onupgradeneeded = () => {
-        const db = request.result;
-        if (!db.objectStoreNames.contains("athletes")) {
-          const store = db.createObjectStore("athletes", { keyPath: "id" });
-          store.createIndex("name", "name", { unique: false });
-        }
-        if (!db.objectStoreNames.contains("sessions")) {
-          const store = db.createObjectStore("sessions", { keyPath: "id" });
-          store.createIndex("athleteId", "athleteId", { unique: false });
-          store.createIndex("startedAt", "startedAt", { unique: false });
-        }
-        if (!db.objectStoreNames.contains("shots")) {
-          const store = db.createObjectStore("shots", { keyPath: "id" });
-          store.createIndex("athleteId", "athleteId", { unique: false });
-          store.createIndex("sessionId", "sessionId", { unique: false });
-        }
-        if (!db.objectStoreNames.contains("poseSequences")) {
-          const store = db.createObjectStore("poseSequences", { keyPath: "id" });
-          store.createIndex("athleteId", "athleteId", { unique: false });
-          store.createIndex("sessionId", "sessionId", { unique: false });
-          store.createIndex("shotId", "shotId", { unique: false });
-        }
-      };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error || new Error("No se pudo abrir la base local"));
-      request.onblocked = () => reject(new Error("Cierra otras pestañas de Arquería Visión para actualizar la base."));
-    });
-    return this.promise;
-  }
-
-  async transaction(storeNames, mode, callback) {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(storeNames, mode);
-      let result;
-      try { result = callback(tx); } catch (error) { reject(error); return; }
-      tx.oncomplete = () => resolve(result);
-      tx.onerror = () => reject(tx.error || new Error("Falló la transacción"));
-      tx.onabort = () => reject(tx.error || new Error("Transacción cancelada"));
-    });
-  }
-
-  async getAll(storeName) {
-    const db = await this.open();
-    const tx = db.transaction(storeName, "readonly");
-    return requestResult(tx.objectStore(storeName).getAll());
-  }
-
-  async put(storeName, value) {
-    const db = await this.open();
-    const tx = db.transaction(storeName, "readwrite");
-    tx.objectStore(storeName).put(value);
-    return new Promise((resolve, reject) => {
-      tx.oncomplete = () => resolve(value);
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-  }
-
-  async byIndex(storeName, indexName, value) {
-    const db = await this.open();
-    const tx = db.transaction(storeName, "readonly");
-    return requestResult(tx.objectStore(storeName).index(indexName).getAll(value));
-  }
-
-  async delete(storeName, id) {
-    const db = await this.open();
-    const tx = db.transaction(storeName, "readwrite");
-    tx.objectStore(storeName).delete(id);
-    return new Promise((resolve, reject) => {
-      tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error);
-    });
-  }
-
-  async deleteAthlete(athleteId) {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORES, "readwrite");
-      tx.objectStore("athletes").delete(athleteId);
-      for (const storeName of ["sessions", "shots"]) {
-        const store = tx.objectStore(storeName);
-        const index = store.index("athleteId");
-        const cursorRequest = index.openCursor(IDBKeyRange.only(athleteId));
-        cursorRequest.onsuccess = () => {
-          const cursor = cursorRequest.result;
-          if (cursor) { cursor.delete(); cursor.continue(); }
-        };
-      }
-      tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-  }
-}
-
-export const db = new ArcheryDB();
+export const db=new ArcheryDB();
