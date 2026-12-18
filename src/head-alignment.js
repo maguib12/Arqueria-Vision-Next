@@ -58,7 +58,7 @@ export function analyzeHeadAlignment(points,view="lateral-left"){
 }
 
 /** Draws eye-height, eye-line, head-axis and forward-head reference guides. */
-export function drawHeadAlignmentOverlay(ctx,points,width,height,view="lateral-left"){
+export function drawHeadAlignmentOverlay(ctx,points,width,height,view="lateral-left",baseline=null){
  if(!ctx||!Array.isArray(points)||points.length<33)return;
  const p=points,ok=visible,xy=i=>({x:p[i].x*width,y:p[i].y*height});
  const leftEye=p[2],rightEye=p[5],nose=p[0],leftEar=p[7],rightEar=p[8];
@@ -74,6 +74,13 @@ export function drawHeadAlignmentOverlay(ctx,points,width,height,view="lateral-l
   if(eyePoints.length===2)line(eyePoints[0],eyePoints[1],"#55d6e8",[],Math.max(2,width/500));
   line({x:width*.04,y:m.y},{x:width*.96,y:m.y},"#55d6e8",[10,8],Math.max(1.5,width/700));ctx.save();ctx.fillStyle="#55d6e8";ctx.font=`${Math.max(12,width/75)}px sans-serif`;ctx.fillText("ALTURA OJOS",width*.045,Math.max(16,m.y-8));ctx.restore();
   eyePoints.forEach(point=>dot(point,"#55d6e8",Math.max(3,width/250)));
+  const neutralEye=baseline?.metrics?.eyeHeightRelativeToShoulders?.value;
+  if(Number.isFinite(neutralEye)&&ok(leftShoulder)&&ok(rightShoulder)){
+   const torsoPairs=[[p[11],p[23]],[p[12],p[24]]].filter(([shoulder,hip])=>ok(shoulder)&&ok(hip)),scales=torsoPairs.map(([shoulder,hip])=>Math.hypot(shoulder.x-hip.x,shoulder.y-hip.y)).filter(v=>v>.02);
+   const torsoScale=scales.length?scales.reduce((a,b)=>a+b,0)/scales.length:0;
+   const shoulderY=(leftShoulder.y+rightShoulder.y)*height/2;
+   if(torsoScale>.02){const y=shoulderY+neutralEye*torsoScale*height;line({x:width*.04,y},{x:width*.96,y},"#c4a7ff",[4,8],Math.max(2,width/650));ctx.save();ctx.fillStyle="#c4a7ff";ctx.font=`${Math.max(11,width/82)}px sans-serif`;ctx.fillText("REFERENCIA NEUTRAL",width*.045,Math.max(18,y-7));ctx.restore();}
+  }
   if(ok(leftShoulder)&&ok(rightShoulder)){
    const s={x:(leftShoulder.x+rightShoulder.x)*width/2,y:(leftShoulder.y+rightShoulder.y)*height/2};
    line({x:s.x,y:m.y},{x:s.x,y:s.y},"#f0c77e",[6,6],Math.max(1.5,width/700));

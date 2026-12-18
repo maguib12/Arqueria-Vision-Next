@@ -296,3 +296,11 @@ Los umbrales de desviación y duración son controles heurísticos de integridad
 La cámara dibuja una línea horizontal discontinua que sigue el punto medio de los ojos, el segmento que une ambos ojos para observar inclinación, el eje oreja-nariz y la referencia hombro-oreja. Las mismas referencias se dibujan al recorrer los fotogramas guardados. Se registran altura ocular en imagen, altura ocular relativa al torso, inclinación ocular, inclinación de cabeza respecto a la línea de hombros y, solo en vista lateral, ángulo de cabeza y proyección de adelantamiento de cabeza en longitudes de torso.
 
 El adelantamiento se estima proyectando el desplazamiento oreja-hombro sobre la dirección oreja-nariz. En vista frontal no se informa adelantamiento anterior porque esa perspectiva no permite estimarlo de forma fiable. Son mediciones 2D dependientes de cámara; no equivalen a una evaluación clínica ni a una reconstrucción 3D. Las comparaciones deben usar la misma perspectiva y una línea base neutral individual revisada por el entrenador.
+
+
+## Línea base neutral de cabeza por arquero (v51)
+Cada arquero puede guardar una postura neutral intencional por modalidad y perspectiva de cámara. La calibración usa hasta 25 muestras recientes y exige al menos 15 muestras por métrica con confianza mínima 0.65; utiliza la mediana y rechaza la calibración cuando la dispersión mediana supera límites de estabilidad predefinidos. La referencia queda guardada en el registro local del arquero, separada por arco y vista.
+
+Durante la captura se compara cada frame con esa referencia fija. Los cambios de altura ocular relativa al torso, inclinación ocular/cabeza y adelantamiento de cabeza se muestran como diferencias numéricas; una línea morada muestra la altura ocular neutral proyectada sobre el torso actual. La referencia se copia a la secuencia y a cada frame para reproducir la misma línea en el análisis histórico. Una vista frontal no contiene una estimación de adelantamiento anterior.
+
+Los límites de cambio son umbrales heurísticos de detección de variación, no límites de seguridad, criterios de buena técnica ni diagnósticos. La postura neutral la elige el usuario/entrenador y no se considera automáticamente correcta. Para comparar sesiones deben mantenerse constantes perspectiva, encuadre, distancia y configuración de cámara.
