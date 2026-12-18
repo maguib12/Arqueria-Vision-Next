@@ -858,7 +858,8 @@ function assessCaptureQuality(frames){
 }
 
 async function savePoseSequence(frames,videoRecord=null,captureProtocol=activeCaptureProtocol) {
-   let videoSha256=null;\n   if(videoRecord?.blob&&globalThis.crypto?.subtle){try{const digest=await crypto.subtle.digest("SHA-256",await videoRecord.blob.arrayBuffer());videoSha256=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");}catch(error){console.warn("No se pudo calcular la huella del video:",error);}}
+   let videoSha256=null;
+   if(videoRecord?.blob&&globalThis.crypto?.subtle){try{const digest=await crypto.subtle.digest("SHA-256",await videoRecord.blob.arrayBuffer());videoSha256=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");}catch(error){console.warn("No se pudo calcular la huella del video:",error);}}
   if (!frames.length || !selectedAthlete || !activeSession) return;
   const sequenceId=uuid();
   const captureSetup=readCaptureSetup(),captureQuality=assessCaptureQuality(frames);
