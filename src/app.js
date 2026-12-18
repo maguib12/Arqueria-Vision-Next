@@ -1317,7 +1317,7 @@ videoFileInput?.addEventListener("change",()=>{
  const preview=$("#video-import-preview"),status=$("#video-import-status"),save=$("#video-import-save"),analyze=$("#video-import-analyze");
  if(importedVideoPreviewUrl)URL.revokeObjectURL(importedVideoPreviewUrl);importedVideoPreviewUrl=null;
  if(!file){preview?.removeAttribute("src");if(save)save.disabled=true;if(analyze)analyze.disabled=true;return;}
- if(file.size>250*1024*1024){status.textContent="El archivo supera el límite de 250 MB para esta etapa.";videoFileInput.value="";importedVideoFile=null;return;}
+ if(file.size>250*1024*1024){status.textContent="El archivo supera el límite de 250 MB para esta etapa.";videoFileInput.value="";importedVideoFile=null;analyze.disabled=true;save.disabled=true;return;}
  importedVideoPreviewUrl=URL.createObjectURL(file);preview.src=importedVideoPreviewUrl;preview.load();
  status.textContent=file.name+" · "+(file.size/1048576).toFixed(1)+" MB. Revisa el video y marca el intervalo del disparo.";
  analyze.disabled=false;save.disabled=true;
