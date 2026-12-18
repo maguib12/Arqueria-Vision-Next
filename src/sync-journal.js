@@ -30,6 +30,42 @@ export function coalesceSyncChanges(changes,afterChangeId=0){
 function canonical(value){if(Array.isArray(value))return value.map(canonical);if(value&&typeof value==="object")return Object.fromEntries(Object.keys(value).filter(k=>value[k]!==undefined&&k!=="blob").sort().map(k=>[k,canonical(value[k])]));return value;}
 function sameRecord(store,a,b){if(store==="sequenceVideos")return typeof a?.videoSha256==="string"&&a.videoSha256.length===64&&a.videoSha256===b?.videoSha256&&a.size===b.size;return JSON.stringify(canonical(a))===JSON.stringify(canonical(b));}
 function rowId(store,row){return row?.[STORE_ID_FIELD[store]];}
+
+/**
+ * Check foreign-key and ownership consistency for incoming rows against a
+ * combined view of local records and this delta. Only incoming rows are
+ * checked, so unrelated legacy records do not block a transfer.
+ */
+export function validateSyncDeltaRelationships(incomingData,existingData={}){
+ const stores=SYNC_ENTITY_STORES;
+ const maps=Object.fromEntries(stores.map(store=>[store,new Map((existingData?.[store]||[]).map(row=>[rowId(store,row),row]))]));
+ for(const store of stores)for(const row of (incomingData?.[store]||[])){
+  const id=rowId(store,row);if(typeof id!=="string"||!id)throw new TypeError("Registro sin identificador en "+store+".");
+  maps[store].set(id,row);
+ }
+ const requireRow=(store,id,label)=>{const row=maps[store].get(id);if(!row)throw new TypeError(label+" referencia un registro inexistente ("+id+").");return row;};
+ const checkOwner=(row,parent,label)=>{if(row.athleteId!==undefined&&parent.athleteId!==undefined&&row.athleteId!==parent.athleteId)throw new TypeError(label+" pertenece a un arquero distinto de su referencia.");};
+ for(const row of incomingData?.sessions||[]){
+  if(row.athleteId!==undefined)requireRow("athletes",row.athleteId,"La sesión");
+ }
+ for(const row of incomingData?.shots||[]){
+  if(row.athleteId!==undefined)requireRow("athletes",row.athleteId,"La flecha");
+  if(row.sessionId!==undefined){const session=requireRow("sessions",row.sessionId,"La flecha");checkOwner(row,session,"La flecha");}
+ }
+ for(const row of incomingData?.poseSequences||[]){
+  if(row.athleteId!==undefined)requireRow("athletes",row.athleteId,"La secuencia");
+  if(row.sessionId!==undefined){const session=requireRow("sessions",row.sessionId,"La secuencia");checkOwner(row,session,"La secuencia");}
+  if(row.shotId!==undefined&&row.shotId!==null&&row.shotId!==""){
+   const shot=requireRow("shots",row.shotId,"La secuencia");
+   checkOwner(row,shot,"La secuencia");
+   if(row.sessionId!==undefined&&shot.sessionId!==undefined&&row.sessionId!==shot.sessionId)throw new TypeError("La secuencia y la flecha vinculada pertenecen a sesiones distintas.");
+  }
+ }
+ for(const row of incomingData?.sequenceVideos||[]){
+  if(row.sequenceId!==undefined){const sequence=requireRow("poseSequences",row.sequenceId,"El video");checkOwner(row,sequence,"El video");}
+ }
+ return true;
+}
 /** Validate a delta and plan a non-destructive, idempotent application. */
 export function planSyncDeltaApply(delta,existingData,savedCursor=0,localDeviceId=""){
  if(!delta||delta.format!=="arqueria-vision-sync-delta"||delta.version!==1)throw new TypeError("El archivo no es un paquete incremental compatible.");
@@ -49,7 +85,10 @@ export function planSyncDeltaApply(delta,existingData,savedCursor=0,localDeviceI
  for(const item of delta.deletes){if(!item||!SYNC_ENTITY_STORES.includes(item.store)||typeof item.entityId!=="string"||!item.entityId||!Number.isSafeInteger(item.changeId)||item.deviceId!==delta.deviceId||!Number.isFinite(Date.parse(item.changedAt)))throw new TypeError("Eliminación incremental inválida.");const key=item.store+"|"+item.entityId;if(payloads.has(key))throw new TypeError("Una entidad aparece como alta y eliminación en el mismo paquete.");payloads.set(key,{...item,operation:"delete"});}
  for(const [key,item] of payloads){const e=events.get(item.changeId);if(!e||e.store!==item.store||e.entityId!==item.entityId||e.operation!==item.operation||e.changedAt!==item.changedAt||e.deviceId!==item.deviceId)throw new TypeError("Los registros no coinciden con el historial del paquete.");}
  const active=[...payloads.values()].filter(x=>x.changeId>savedCursor);if(active.length!==c.changes.filter(x=>x.changeId>savedCursor).length)throw new TypeError("El paquete no contiene el estado de todos los cambios del cursor.");
+ const incomingRows=Object.fromEntries(SYNC_ENTITY_STORES.map(store=>[store,active.filter(item=>item.operation==="upsert"&&item.store===store).map(item=>item.record)]));
+ validateSyncDeltaRelationships(incomingRows,existingData);
  const plan=emptyPlan(),maps=Object.fromEntries(SYNC_ENTITY_STORES.map(s=>[s,new Map((existingData?.[s]||[]).map(row=>[rowId(s,row),row]))]));
  for(const item of active){const current=maps[item.store].get(item.entityId);if(item.operation==="delete"){if(current)plan.conflicts.push({store:item.store,id:item.entityId,operation:"delete",reason:"local-record-exists",incoming:item});else plan.summary.unchangedCount++;}else if(!current){plan.additions[item.store].push(item.record);plan.summary.addedCount++;}else if(sameRecord(item.store,current,item.record))plan.summary.unchangedCount++;else plan.conflicts.push({store:item.store,id:item.entityId,operation:"upsert",reason:"different-local-record",incoming:item});}
+ validateSyncDeltaRelationships(plan.additions,existingData);
  plan.summary.conflictCount=plan.conflicts.length;return{...plan,alreadyApplied:false,nextCursor:c.through,sourceDeviceId:delta.deviceId};
 }
