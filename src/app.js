@@ -245,6 +245,41 @@ async function renderCoachNotes(){
  });
 }
 
+
+const REVIEW_PHASES=[["preparation","Preparación"],["elevation","Elevación"],["opening","Apertura / tracción"],["anchor","Anclaje"],["aim","Apuntado / expansión"],["release","Suelta"],["followThrough","Seguimiento"]];
+async function renderPhaseReview(){
+ const root=$("#phase-review");if(!root||!selectedAthlete)return;
+ const sequences=(await db.byIndex("poseSequences","athleteId",selectedAthlete.id)).filter(s=>s.bow===selectedAthlete.bow).sort((a,b)=>new Date(b.capturedAt)-new Date(a.capturedAt));
+ const select=$("#phase-review-sequence"),fields=$("#phase-review-fields"),history=$("#phase-review-history");if(!select||!fields||!history)return;
+ const previous=select.value;select.replaceChildren();
+ sequences.forEach(s=>select.add(new Option(dateLabel(s.capturedAt)+" · "+(CAMERA_VIEWS[s.cameraView]?.label||s.cameraView||"Vista desconocida")+" · "+(s.sampleCount||s.frames?.length||0)+" muestras",s.id)));
+ if(sequences.some(s=>s.id===previous))select.value=previous;
+ const renderFields=()=>{
+  const seq=sequences.find(s=>s.id===select.value);fields.replaceChildren();
+  if(!seq){const p=document.createElement("p");p.className="muted";p.textContent="No hay secuencias guardadas para evaluar.";fields.append(p);return;}
+  const review=seq.phaseReview?.phases||{};
+  REVIEW_PHASES.forEach(([key,label])=>{
+   const card=document.createElement("div");card.className="phase-review-row";card.dataset.phase=key;
+   const heading=document.createElement("strong");heading.textContent=label;
+   const status=document.createElement("select");status.className="phase-review-status";status.setAttribute("aria-label","Evaluación de "+label);
+   [["","Sin evaluar"],["correcto","Correcta"],["revisar","Requiere revisión"],["no-evaluable","No evaluable"]].forEach(([v,t])=>status.add(new Option(t,v)));
+   status.value=review[key]?.status||"";
+   const comment=document.createElement("textarea");comment.className="phase-review-comment";comment.rows=2;comment.maxLength=300;comment.placeholder="Comentario opcional (máx. 300 caracteres)";comment.value=review[key]?.comment||"";
+   card.append(heading,status,comment);fields.append(card);
+  });
+  $("#phase-review-status").textContent=seq.phaseReview?.updatedAt?"Última revisión: "+dateLabel(seq.phaseReview.updatedAt):"Esta secuencia aún no tiene evaluación manual.";
+ };
+ renderFields();select.onchange=renderFields;history.replaceChildren();
+ const reviewed=sequences.filter(s=>s.phaseReview?.phases&&Object.values(s.phaseReview.phases).some(p=>p.status));
+ if(!reviewed.length){const p=document.createElement("p");p.className="muted";p.textContent="Aún no hay fases evaluadas manualmente.";history.append(p);}
+ reviewed.forEach(seq=>{
+  const card=document.createElement("article");card.className="coach-note-card";
+  const title=document.createElement("strong");title.textContent=dateLabel(seq.capturedAt)+" · "+(CAMERA_VIEWS[seq.cameraView]?.label||seq.cameraView||"Vista desconocida");card.append(title);
+  REVIEW_PHASES.forEach(([key,label])=>{const item=seq.phaseReview.phases[key];if(!item?.status)return;const p=document.createElement("p");const b=document.createElement("b");b.textContent=label+": ";const statusLabel={correcto:"Correcta",revisar:"Requiere revisión","no-evaluable":"No evaluable"}[item.status]||item.status;p.append(b,document.createTextNode(statusLabel+(item.comment?" · "+item.comment:"")));card.append(p);});
+  history.append(card);
+ });
+}
+
 async function renderAthleteData() {
   if (!selectedAthlete) return;
   const [sessions, shots] = await Promise.all([
@@ -256,6 +291,7 @@ async function renderAthleteData() {
   await renderAthleteBaseline();
   await renderLongitudinalTrend();
   await renderCoachNotes();
+  await renderPhaseReview();
   $("#stat-sessions").textContent = sessions.length;
   $("#stat-shots").textContent = shots.length;
   $("#stat-average").textContent = shots.length ? (total / shots.length).toFixed(2) : "—";
@@ -400,6 +436,23 @@ $("#camera-stop").addEventListener("click", async () => {
     try { await savePoseSequence(frames); } catch (error) { toast(error.message); }
   }
   await shutdownCamera(false);
+});
+
+
+$("#save-phase-review").addEventListener("click",async()=>{
+ if(!selectedAthlete){toast("Selecciona un arquero.");return;}
+ const sequenceId=$("#phase-review-sequence").value;
+ const sequences=await db.byIndex("poseSequences","athleteId",selectedAthlete.id);
+ const sequence=sequences.find(s=>s.id===sequenceId&&s.bow===selectedAthlete.bow);
+ if(!sequence){toast("Selecciona una secuencia válida.");return;}
+ const phases={};
+ $("#phase-review-fields").querySelectorAll(".phase-review-row").forEach(row=>{
+  const status=row.querySelector(".phase-review-status").value,comment=row.querySelector(".phase-review-comment").value.trim();
+  if(status||comment)phases[row.dataset.phase]={status,comment};
+ });
+ if(!Object.values(phases).some(p=>p.status)){toast("Evalúa al menos una fase antes de guardar.");return;}
+ try{await db.put("poseSequences",{...sequence,phaseReview:{phases,updatedAt:new Date().toISOString()}});await renderPhaseReview();toast("Evaluación manual de fases guardada.");}
+ catch(error){toast("No se pudo guardar: "+error.message);}
 });
 
 $("#save-coach-note").addEventListener("click",async()=>{
