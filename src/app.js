@@ -875,10 +875,11 @@ async function savePoseSequence(frames,videoRecord=null,captureProtocol=activeCa
     bow: selectedAthlete.bow, shotId: $("#sequence-shot")?.value || null, cameraView: activeCameraView || selectedCameraView(), cameraViewLabel: CAMERA_VIEWS[activeCameraView || selectedCameraView()].label,
     model: "MediaPipe Pose Landmarker Lite", handModel: frames.some(frame=>frame.handModel==="MediaPipe Hand Landmarker")?"MediaPipe Hand Landmarker":"unavailable", modelVersion: "0.10.14",
     sampleCount: frames.length, sampleIntervalMs: 100, videoPresent:!!videoRecord, videoSha256,
-    capturedAt: new Date().toISOString(), captureSetup, captureQuality, captureProtocol, frames,
+    captureStartedAt: poseRecordingStartedAt || null, captureEndedAt: new Date().toISOString(), capturedAt: new Date().toISOString(), captureSetup, captureQuality, captureProtocol, frames,
     dataType: "normalized-2d-plus-relative-depth-with-derived-metrics", metricVersion: 1, schemaVersion: 1
   });
   if(videoRecord)await db.put("sequenceVideos",{sequenceId,athleteId:selectedAthlete.id,videoSha256,blob:videoRecord.blob,mimeType:videoRecord.mimeType,size:videoRecord.size,durationMs:videoRecord.durationMs,recordedAt:new Date().toISOString()});
+  poseRecordingStartedAt = null;
   $("#pose-summary").textContent = "Secuencia guardada: " + frames.length + " muestras"+(videoRecord?" y video original ("+(videoRecord.size/1048576).toFixed(1)+" MB)":"; sin video original")+".";
   toast("Secuencia técnica guardada en este dispositivo");
 }
@@ -888,6 +889,7 @@ $("#record-pose").addEventListener("click", async () => {
     if(!captureProtocolReady){toast("Completa el protocolo y espera 10 muestras consecutivas con todos los puntos visibles.");return;}
     activeCaptureProtocol=snapshotCaptureProtocol();
     beginVideoRecording(cameraCoach.stream);
+    poseRecordingStartedAt = new Date().toISOString();
     cameraCoach.startRecording();
     $("#record-pose").textContent = "Guardar secuencia";
     $("#record-pose").classList.add("is-recording");
