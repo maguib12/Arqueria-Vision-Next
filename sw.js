@@ -1,5 +1,5 @@
-const CACHE_NAME = "arqueria-vision-shell-v53";
-const APP_SHELL = ["./", "./index.html", "./styles.css", "./manifest.webmanifest", "./src/app.js", "./src/db.js", "./src/camera.js", "./src/biomechanics.js", "./src/phase-analysis.js", "./src/dataset-preprocessing.js", "./src/temporal-dataset.js", "./src/dataset-split.js", "./src/athlete-baseline.js", "./src/head-neutral-baseline.js", "./src/head-phase-analysis.js", "./src/hand-phase-analysis.js", "./icons/icon.svg"];
+const CACHE_NAME = "arqueria-vision-shell-v54";
+const APP_SHELL = ["./", "./index.html", "./styles.css", "./manifest.webmanifest", "./src/app.js", "./src/db.js", "./src/camera.js", "./src/biomechanics.js", "./src/phase-analysis.js", "./src/dataset-preprocessing.js", "./src/temporal-dataset.js", "./src/dataset-split.js", "./src/athlete-baseline.js", "./src/head-neutral-baseline.js", "./src/head-phase-analysis.js", "./src/hand-phase-analysis.js", "./src/hand-role-analysis.js", "./icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));

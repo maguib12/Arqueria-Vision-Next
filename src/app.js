@@ -8,6 +8,7 @@ import { drawHeadAlignmentOverlay } from "./head-alignment.js";
 import { createHeadNeutralBaseline, compareHeadToNeutral, headBaselineKey } from "./head-neutral-baseline.js";
 import { analyzeHeadPhaseTimeline, HEAD_PHASE_METRICS } from "./head-phase-analysis.js";
 import { analyzeHandPhaseTimeline, HAND_PHASE_METRICS } from "./hand-phase-analysis.js";
+import { analyzeHandRoleTimeline } from "./hand-role-analysis.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -332,6 +333,32 @@ async function renderPhaseReview(){
   const frameLabel=document.createElement("strong");frameLabel.className="pose-player-time";
   const headTimeline=analyzeHeadPhaseTimeline(frames,seq.phaseIntervals||{});
   const handTimeline=analyzeHandPhaseTimeline(frames,seq.phaseIntervals||{});
+  const rolePanel=document.createElement("section");rolePanel.className="hand-phase-timeline";
+  const roleTitle=document.createElement("h4");roleTitle.textContent="Anclaje facial y seguimiento de manos";rolePanel.append(roleTitle);
+  const roleSettings=selectedAthlete.handRoleCalibration||{};
+  const roleControls=document.createElement("div");roleControls.className="hand-role-controls";
+  const makeRoleSelect=(label,key,value)=>{const wrap=document.createElement("label");wrap.textContent=label;const select=document.createElement("select");select.add(new Option("Sin asignar",""));select.add(new Option("Mano de cuerda","string"));select.add(new Option("Mano de arco","bow"));select.value=value||"";select.addEventListener("change",async()=>{selectedAthlete.handRoleCalibration={...(selectedAthlete.handRoleCalibration||{}),[key]:select.value||null,updatedAt:new Date().toISOString()};await db.put("athletes",selectedAthlete);renderRoleAnalysis();});wrap.append(select);roleControls.append(wrap);};
+  makeRoleSelect("Lateralidad Left","Left",roleSettings.Left);makeRoleSelect("Lateralidad Right","Right",roleSettings.Right);
+  const releaseWrap=document.createElement("label");releaseWrap.textContent="Tipo de liberación";const releaseSelect=document.createElement("select");
+  [["unspecified","Sin configurar"],["fingers","Dedos (recurvo)"],["trigger","Disparador (compuesto)"]].forEach(([v,t])=>releaseSelect.add(new Option(t,v)));
+  releaseSelect.value=roleSettings.releaseStyle||"unspecified";releaseSelect.addEventListener("change",async()=>{selectedAthlete.handRoleCalibration={...(selectedAthlete.handRoleCalibration||{}),releaseStyle:releaseSelect.value,updatedAt:new Date().toISOString()};await db.put("athletes",selectedAthlete);renderRoleAnalysis();});
+  releaseWrap.append(releaseSelect);roleControls.append(releaseWrap);rolePanel.append(roleControls);
+  const roleNote=document.createElement("p");roleNote.className="muted";roleNote.textContent="Asigna cada etiqueta según la mano física del arquero. La configuración se guarda en su perfil y se aplica a sus secuencias. No deduzcas la función por Left/Right.";rolePanel.append(roleNote);
+  const roleSummary=document.createElement("div");roleSummary.className="hand-phase-summary";rolePanel.append(roleSummary);
+  const renderRoleAnalysis=()=>{
+   const settings=selectedAthlete.handRoleCalibration||{};
+   const analysis=analyzeHandRoleTimeline(frames,seq.phaseIntervals||{},{handRoles:{Left:settings.Left,Right:settings.Right},releaseStyle:settings.releaseStyle||"unspecified"});
+   roleSummary.replaceChildren();
+   if(analysis.status!=="ready"){const p=document.createElement("p");p.className="muted";p.textContent="Asigna Left/Right a las manos de cuerda y arco para obtener el análisis funcional.";roleSummary.append(p);}
+   analysis.groups.forEach(group=>{const h=document.createElement("h5");h.textContent=group.label+" · "+group.sampleCount+" muestras";roleSummary.append(h);
+    group.phases.forEach(ph=>{const row=document.createElement("p");row.className="muted";const m=ph.metrics,fmt=x=>x.median===null?"—":x.median.toFixed(3);
+     row.textContent=ph.label+" ("+ph.source+"): muñeca–ojo "+fmt(m.wristToEyeHeadWidths)+" anchos faciales · punta índice–nariz "+fmt(m.indexTipToNoseHeadWidths)+" · desplazamiento post-suelta "+fmt(m.postReleaseDisplacementHeadWidths)+".";roleSummary.append(row);});
+   });
+   analysis.limitations.forEach(message=>{const p=document.createElement("p");p.className="muted";p.textContent=message;roleSummary.append(p);});
+  };
+  renderRoleAnalysis();
+  fields.append(rolePanel);
+
   const handPanel=document.createElement("section");handPanel.className="hand-phase-timeline";
   const handTitle=document.createElement("h4");handTitle.textContent="Manos y dedos por fase";handPanel.append(handTitle);
   const handNote=document.createElement("p");handNote.className="muted";handNote.textContent=handTimeline.status==="ready"
