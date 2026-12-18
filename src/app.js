@@ -2,6 +2,7 @@ import { db } from "./db.js";
 import { CameraPoseCoach } from "./camera.js";
 import { buildAthleteBaselines } from "./athlete-baseline.js";
 import { normalizePoseSequence, assessNormalizedSequence } from "./dataset-preprocessing.js";
+import { buildTemporalWindows, summarizeTemporalWindows } from "./temporal-dataset.js";
 
 const $ = (selector) => document.querySelector(selector);
 const uuid = () => crypto.randomUUID();
@@ -420,6 +421,7 @@ async function renderStructuredTrainingExport(){
  const summary=document.createElement("p");summary.className="muted";summary.textContent="Exporta únicamente secuencias con al menos una anotación temporal manual válida o una revisión cualitativa humana. Los grupos se mantienen separados en el JSON por arquero y perspectiva.";root.append(summary);
  const status=document.createElement("div");status.className="dataset-validation-report";root.append(status);
  const button=document.createElement("button");button.type="button";button.className="button button-primary";button.textContent="Generar paquete estructurado JSON";root.append(button);
+  const temporalButton=document.createElement("button");temporalButton.type="button";temporalButton.className="button button-secondary";temporalButton.textContent="Exportar ventanas temporales JSON (32 frames / salto 16)";root.append(temporalButton);
  const note=document.createElement("p");note.className="muted";note.textContent="El paquete no incluye videos ni puntuaciones de flechas. Los campos phase generados por el algoritmo, si existen en los frames, se conservan identificados como estimaciones experimentales; nunca sustituyen phaseReview o phaseIntervals. El archivo es una exportación de datos, no un pipeline ni un modelo listo para entrenar.";root.append(note);
  const build=()=>{
   const members=athletes.filter(a=>a.bow===bow&&a.datasetSplit===splitSelect.value);
@@ -445,7 +447,17 @@ async function renderStructuredTrainingExport(){
   if(qualityReview.length){const q=document.createElement("p");q.className="muted";q.textContent="Revisión de calidad: "+qualityReview.slice(0,4).map(x=>x.sequenceId+": "+x.report.warnings.join(", ")).join(" · ");status.append(q);}
   if(validation.warnings.length){const p=document.createElement("p");p.className="muted";p.textContent="Advertencias: "+validation.warnings.slice(0,5).join(" ");status.append(p);}
   button.disabled=!annotated.length||validation.issues.length>0||qualityBlocked.length>0;
-  button.onclick=()=>{
+   const temporalChecks=annotated.map(seq=>({sequence:seq,...buildTemporalWindows(seq,normalizePoseSequence(seq,{minVisibility:0.45}),{windowSize:32,stride:16})}));
+   const temporalErrors=temporalChecks.filter(item=>item.status==="blocked");
+   const temporalSummary=summarizeTemporalWindows(temporalChecks);
+   const temporalInfo=document.createElement("p");temporalInfo.className="muted";temporalInfo.textContent="Ventanas temporales: "+temporalSummary.windowCount+" ventanas completas · "+temporalSummary.labelledFrames+" frames con etiqueta humana · "+temporalSummary.unlabelledFrames+" sin etiqueta · "+temporalSummary.discardedRemainder+" frames descartados en remanentes. Secuencias con intervalos inválidos o solapados: "+temporalErrors.length+". Las ventanas no mezclan secuencias ni interpolan datos.";status.append(temporalInfo);
+   temporalButton.disabled=!annotated.length||validation.issues.length>0||qualityBlocked.length>0||temporalErrors.length>0||temporalSummary.windowCount===0;
+  temporalButton.onclick=()=>{
+    const results=temporalChecks.filter(item=>item.status==="ready");
+    const payload={format:"arqueria-vision-temporal-window-export",formatVersion:1,schemaVersion:1,exportedAt:new Date().toISOString(),partition:splitSelect.value,splitUnit:"athlete",bow,viewSelection:viewSelect.value,windowing:{windowSize:32,stride:16,policy:"complete-windows-only",tailPolicy:"discard-remainder",ordering:"original-frame-order"},labelSemantics:"Only human-authored phaseIntervals create frame labels; phaseReview and estimated phases are not temporal labels.",groups:results.map(item=>({sequenceId:item.sequence.id,athleteId:item.sequence.athleteId,bow:item.sequence.bow,cameraView:item.sequence.cameraView,sessionId:item.sequence.sessionId,windows:item.windows,discardedRemainder:item.discardedRemainder,preprocessingQuality:assessNormalizedSequence(item.sequence,normalizePoseSequence(item.sequence,{minVisibility:0.45}))})),manifest:summarizeTemporalWindows(temporalChecks),exclusions:["original videos","hand landmarks","arrow scores","heuristic estimated phases"],limitations:["No interpolation, padding, resampling or reordering.","Windows never cross sequence, athlete, modality or perspective.","Labels outside manual inclusive intervals are null and masked false.","Screening thresholds and annotations require expert review; this export is not proof of model readiness."]};
+    const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="arqueria-temporal-windows-"+splitSelect.value+"-"+bow+"-"+viewSelect.value+"-"+new Date().toISOString().slice(0,10)+".json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast("Ventanas temporales exportadas.");
+   };
+   button.onclick=()=>{
    const groups=new Map();
    annotated.forEach(seq=>{
     const athlete=members.find(a=>a.id===seq.athleteId);if(!athlete)return;
