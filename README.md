@@ -330,3 +330,12 @@ Debe configurarse el tipo de liberación: dedos (recurvo) o disparador (compuest
 El panel de consistencia compara secuencias del mismo arquero vinculadas explícitamente a flechas. Resume cada secuencia primero y luego compara entre disparos mediante mediana, desviación absoluta mediana (MAD) y rango. Se exige un mínimo de tres secuencias compatibles por grupo. Los grupos se separan por modalidad, perspectiva, configuración de captura, asignación funcional Left/Right de mano de cuerda/arco y tipo de liberación. Las métricas corporales y de manos se resumen por fase cuando existe cobertura suficiente; las fases automáticas se mantienen identificadas como heurísticas.
 
 La MAD expresa dispersión descriptiva y no es una puntuación, un umbral universal de calidad ni un criterio para corregir la técnica. Las comparaciones por fase deben preferir intervalos revisados manualmente. Una configuración de cámara ausente se marca como no confirmada aunque las secuencias compartan el mismo valor vacío. Los grupos con menos de tres disparos no producen una conclusión de repetibilidad.
+
+
+## Experiencia multidispositivo e instalación (v56)
+
+La interfaz se desarrolla con estrategia responsive-first para teléfonos, tabletas y PC. Los puntos de adaptación visual se resuelven mediante CSS y características de viewport, orientación y tipo de puntero; el perfil de dispositivo en la cabecera es informativo y no bloquea funciones por marca o modelo. Se contemplan áreas seguras, alturas dinámicas del navegador móvil, controles táctiles de al menos 44 px, formularios apilados en móvil, tablas desplazables horizontalmente y panel de cámara adaptado a orientación vertical u horizontal.
+
+La PWA conserva modo standalone y ofrece instalación contextual: evento de instalación del navegador cuando está disponible y guía manual para Safari en iPhone/iPad u otros navegadores sin evento instalable. Para cámara e instalación se requiere contexto seguro HTTPS (excepto localhost) y soporte del navegador. La detección de capacidades es orientativa: no garantiza rendimiento de inferencia, compatibilidad de todos los modelos ni disponibilidad de cámara. No se fuerza orientación de pantalla ni se presupone una cámara específica.
+
+**Alcance de esta etapa:** base de adaptación visual e instalación. Aún hace falta probar físicamente el flujo de cámara, grabación, reproducción, permisos, memoria y rendimiento en distintos teléfonos/tabletas y navegadores antes de declarar compatibilidad certificada.
