@@ -398,6 +398,96 @@ async function renderDatasetCuration(){
  const reviewedButton=document.createElement("button");reviewedButton.type="button";reviewedButton.className="button button-quiet";reviewedButton.textContent="Exportar revisión de este arquero (JSON)";reviewedButton.disabled=!reviewed.length;
  reviewedButton.addEventListener("click",()=>{const payload={format:"arqueria-vision-reviewed-sequences",formatVersion:1,exportedAt:new Date().toISOString(),annotationScope:"sequence-level",athlete:{id:selectedAthlete.id,name:selectedAthlete.name,bow:selectedAthlete.bow},sequences:reviewed.map(s=>({id:s.id,athleteId:s.athleteId,sessionId:s.sessionId,shotId:s.shotId||null,bow:s.bow,cameraView:s.cameraView||null,capturedAt:s.capturedAt,phaseReview:s.phaseReview,frames:s.frames||[]}))};const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="arqueria-revision-arquero-"+selectedAthlete.bow+".json";a.click();URL.revokeObjectURL(url);});
  root.append(reviewedButton);
+ await renderStructuredTrainingExport();
+}
+
+
+async function renderStructuredTrainingExport(){
+ const root=$("#structured-training-export-content");if(!root||!selectedAthlete)return;
+ root.replaceChildren();
+ const athletes=await db.getAll("athletes");
+ const allSequences=await db.getAll("poseSequences");
+ const bow=selectedAthlete.bow;
+ const splitOptions=[["train","Entrenamiento"],["validation","Validación"],["test","Prueba"]];
+ const controls=document.createElement("div");controls.className="dataset-split-controls";
+ const splitSelect=document.createElement("select");splitSelect.setAttribute("aria-label","Partición para exportación estructurada");
+ splitOptions.forEach(([v,l])=>splitSelect.add(new Option(l,v)));
+ splitSelect.value=splitOptions.some(([v])=>v===selectedAthlete.datasetSplit)?selectedAthlete.datasetSplit:"train";
+ const viewSelect=document.createElement("select");viewSelect.setAttribute("aria-label","Perspectiva para exportación estructurada");
+ [["all","Todas (separadas por grupo)"],...Object.entries(CAMERA_VIEWS).map(([v,x])=>[v,x.label])].forEach(([v,l])=>viewSelect.add(new Option(l,v)));
+ controls.append(splitSelect,viewSelect);root.append(controls);
+ const summary=document.createElement("p");summary.className="muted";summary.textContent="Exporta únicamente secuencias con al menos una anotación temporal manual válida o una revisión cualitativa humana. Los grupos se mantienen separados en el JSON por arquero y perspectiva.";root.append(summary);
+ const status=document.createElement("div");status.className="dataset-validation-report";root.append(status);
+ const button=document.createElement("button");button.type="button";button.className="button button-primary";button.textContent="Generar paquete estructurado JSON";root.append(button);
+ const note=document.createElement("p");note.className="muted";note.textContent="El paquete no incluye videos ni puntuaciones de flechas. Los campos phase generados por el algoritmo, si existen en los frames, se conservan identificados como estimaciones experimentales; nunca sustituyen phaseReview o phaseIntervals. El archivo es una exportación de datos, no un pipeline ni un modelo listo para entrenar.";root.append(note);
+ const build=()=>{
+  const members=athletes.filter(a=>a.bow===bow&&a.datasetSplit===splitSelect.value);
+  const ids=new Set(members.map(a=>a.id));
+  const candidates=allSequences.filter(s=>ids.has(s.athleteId)&&s.bow===bow&&(viewSelect.value==="all"||(s.cameraView||"unknown")===viewSelect.value));
+  const annotated=candidates.filter(s=>{
+   const reviewed=s.phaseReview?.phases&&Object.values(s.phaseReview.phases).some(p=>["correcto","revisar","no-evaluable"].includes(p?.status));
+   const intervals=s.phaseIntervals?.phases||{};
+   const validIntervals=Object.entries(intervals).filter(([phase,x])=>Number.isInteger(x?.frameStart)&&Number.isInteger(x?.frameEnd)&&x.frameStart>=0&&x.frameEnd>=x.frameStart&&x.frameEnd<(s.frames||[]).length);
+   return reviewed||validIntervals.length>0;
+  });
+  const validation=validateDataset(annotated,athletes,bow);
+  status.replaceChildren();
+  const badge=document.createElement("p");badge.className="quality-status "+(validation.issues.length?"insufficient":validation.warnings.length?"review":"candidate");
+  badge.textContent=validation.issues.length?"Exportación bloqueada: "+validation.issues.length+" error(es)":validation.warnings.length?"Puede exportarse con "+validation.warnings.length+" advertencia(s)":"Sin alertas estructurales detectadas";
+  status.append(badge);
+  const counts=document.createElement("p");counts.className="muted";counts.textContent=members.length+" arqueros en partición · "+annotated.length+" secuencias anotadas elegibles · "+annotated.reduce((n,s)=>n+(s.frames||[]).length,0)+" frames · "+new Set(annotated.map(s=>s.cameraView||"unknown")).size+" perspectivas.";
+  status.append(counts);
+  if(validation.warnings.length){const p=document.createElement("p");p.className="muted";p.textContent="Advertencias: "+validation.warnings.slice(0,5).join(" ");status.append(p);}
+  button.disabled=!annotated.length||validation.issues.length>0;
+  button.onclick=()=>{
+   const groups=new Map();
+   annotated.forEach(seq=>{
+    const athlete=members.find(a=>a.id===seq.athleteId);if(!athlete)return;
+    const view=seq.cameraView||"unknown";
+    if(!groups.has(athlete.id))groups.set(athlete.id,{id:athlete.id,name:athlete.name,bow:athlete.bow,views:{}});
+    const athleteGroup=groups.get(athlete.id);
+    if(!athleteGroup.views[view])athleteGroup.views[view]={cameraView:view,sequences:[]};
+    const intervals=seq.phaseIntervals?.phases||{};
+    const validIntervals=Object.fromEntries(Object.entries(intervals).filter(([phase,x])=>Number.isInteger(x?.frameStart)&&Number.isInteger(x?.frameEnd)&&x.frameStart>=0&&x.frameEnd>=x.frameStart&&x.frameEnd<(seq.frames||[]).length));
+    const frames=(seq.frames||[]).map((frame,index)=>({
+     frameIndex:index,
+     timestampMs:Number.isFinite(frame.timestampMs)?frame.timestampMs:null,
+     videoTimeMs:Number.isFinite(frame.videoTimeMs)?frame.videoTimeMs:null,
+     landmarks:frame.landmarks||null,
+     hands:frame.hands||null,
+     metrics:frame.metrics||null,
+     estimatedPhase:frame.phase?{...frame.phase,source:"experimental-heuristic-not-ground-truth"}:null
+    }));
+    athleteGroup.views[view].sequences.push({
+     id:seq.id,sessionId:seq.sessionId||null,shotId:seq.shotId||null,capturedAt:seq.capturedAt||null,
+     model:seq.model||null,modelVersion:seq.modelVersion||null,handModel:seq.handModel||null,
+     sampleCount:frames.length,captureQuality:seq.captureQuality||null,captureProtocol:seq.captureProtocol||null,
+     captureSetup:seq.captureSetup||null,
+     annotations:{scope:"human-authored",phaseReview:seq.phaseReview||null,phaseIntervals:validIntervals},
+     frames
+    });
+   });
+   const payload={
+    format:"arqueria-vision-structured-training-export",formatVersion:1,schemaVersion:1,
+    exportedAt:new Date().toISOString(),partition:splitSelect.value,splitUnit:"athlete",
+    bow,viewSelection:viewSelect.value,grouping:["athleteId","bow","cameraView"],
+    annotationScope:"human-authored-sequence-review-and-frame-intervals",
+    phaseSemantics:{phaseReview:"human qualitative review; not frame-level ground truth",phaseIntervals:"human-authored inclusive frame intervals",estimatedPhase:"experimental algorithm output; not ground truth"},
+    exclusions:["original videos","arrow scores","arrow score as a technical label"],
+    data:{athletes:[...groups.values()]},
+    manifest:{athleteCount:groups.size,sequenceCount:[...groups.values()].reduce((n,a)=>n+Object.values(a.views).reduce((m,v)=>m+v.sequences.length,0),0),
+     frameCount:[...groups.values()].reduce((n,a)=>n+Object.values(a.views).reduce((m,v)=>m+v.sequences.reduce((k,s)=>k+s.frames.length,0),0),0),
+     perspectives:[...new Set(annotated.map(s=>s.cameraView||"unknown"))],
+     countsByAthlete:[...groups.values()].map(a=>({athleteId:a.id,views:Object.fromEntries(Object.entries(a.views).map(([v,g])=>[v,{sequences:g.sequences.length,frames:g.sequences.reduce((n,s)=>n+s.frames.length,0),annotatedSequences:g.sequences.filter(s=>Object.keys(s.annotations.phaseIntervals).length||s.annotations.phaseReview).length}]))}))
+    }
+   };
+   const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+   const url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;
+   link.download="arqueria-training-"+splitSelect.value+"-"+bow+"-"+viewSelect.value+"-"+new Date().toISOString().slice(0,10)+".json";
+   link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast("Paquete estructurado exportado.");
+  };
+ };
+ splitSelect.addEventListener("change",build);viewSelect.addEventListener("change",build);build();
 }
 
 function formatBytes(bytes){if(!Number.isFinite(bytes)||bytes<0)return "No disponible";if(bytes<1024)return bytes+" B";const units=["KB","MB","GB","TB"];let value=bytes/1024,index=0;while(value>=1024&&index<units.length-1){value/=1024;index++;}return value.toFixed(value>=100?0:1)+" "+units[index];}
