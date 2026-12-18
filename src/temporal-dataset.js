@@ -195,7 +195,7 @@ export function validatePhaseAdjudication(sequence){
  if(!String(record.approvedBy||"").trim())errors.push("missing-approver");
  if(record.decision!=="adjudicated"&&record.decision!=="consensus")errors.push("decision-not-confirmed");
  if(!entries.length)errors.push("no-approved-phases");
- const valid=[];for(const [phase,item] of entries){if(!Number.isInteger(item?.frameStart)||!Number.isInteger(item?.frameEnd)||item.frameStart<0||item.frameEnd<item.frameStart||item.frameEnd>=frames.length)errors.push("invalid-interval:"+phase);else valid.push({phase,frameStart:item.frameStart,frameEnd:item.frameEnd});}
+ const valid=[];for(const [phase,item] of entries){if(!REQUIRED_ADJUDICATION_PHASES.includes(phase))errors.push("unknown-phase:"+phase);if(!Number.isInteger(item?.frameStart)||!Number.isInteger(item?.frameEnd)||item.frameStart<0||item.frameEnd<item.frameStart||item.frameEnd>=frames.length)errors.push("invalid-interval:"+phase);else valid.push({phase,frameStart:item.frameStart,frameEnd:item.frameEnd});}
  valid.sort((a,b)=>a.frameStart-b.frameStart);for(let i=1;i<valid.length;i++)if(valid[i].frameStart<=valid[i-1].frameEnd)errors.push("overlapping-intervals:"+valid[i-1].phase+":"+valid[i].phase);
  return{status:errors.length?"blocked":missing.length?"partial":"complete",errors,missingPhases:missing,approvedPhaseCount:valid.length,requiredPhaseCount:REQUIRED_ADJUDICATION_PHASES.length,approvedBy:record.approvedBy||null,decision:record.decision||null,updatedAt:record.updatedAt||null,limitations:["Adjudication is a manual decision by the named responsible reviewer, not an automatic average or consensus algorithm.","Structural completeness does not prove biomechanical correctness or scientific validity."]};
 }
