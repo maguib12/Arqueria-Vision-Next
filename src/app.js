@@ -471,8 +471,8 @@ async function renderDatasetCuration(){
 async function renderStructuredTrainingExport(){
  const root=$("#structured-training-export-content");if(!root||!selectedAthlete)return;
  root.replaceChildren();
- const athletes=await db.getAll("athletes");
- const allSequences=await db.getAll("poseSequences");
+ const [athletes,storedSequences,allSessions]=await Promise.all([db.getAll("athletes"),db.getAll("poseSequences"),db.getAll("sessions")]);
+ const allSequences=await attachVideoFingerprintMetadata(storedSequences);
  const bow=selectedAthlete.bow;
  const splitOptions=[["train","Entrenamiento"],["validation","Validación"],["test","Prueba"]];
  const controls=document.createElement("div");controls.className="dataset-split-controls";
@@ -680,7 +680,7 @@ function validateDataset(sequences,athletes,bow,partition,allSequences=sequences
 }
 async function renderDatasetValidator(){
  const root=$("#dataset-validator-content");if(!root||!selectedAthlete)return;
- const [athletes,storedSequences]=await Promise.all([db.getAll("athletes"),db.getAll("poseSequences")]);
+ const [athletes,storedSequences,allSessions]=await Promise.all([db.getAll("athletes"),db.getAll("poseSequences"),db.getAll("sessions")]);
  const allSequences=await attachVideoFingerprintMetadata(storedSequences);
  const split=selectedAthlete.datasetSplit,bow=selectedAthlete.bow;
  const members=athletes.filter(a=>a.bow===bow&&a.datasetSplit===split);
