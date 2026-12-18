@@ -56,7 +56,7 @@ test("accepts an idempotent tombstone when the record is already absent",()=>{
 test("rejects self-import, cursor gaps and malformed packages",()=>{
  const e=base(1),d=deltaPackage([e],{athletes:[{...e,record:{id:"a1"}}]});
  assert.throws(()=>planSyncDeltaApply(d,emptySyncData(),0,"device-a"),/mismo dispositivo/);
- assert.throws(()=>planSyncDeltaApply(d,emptySyncData(),2,"device-b"),/Faltan cambios/);
+ const gapEvent=base(3),gapDelta={...deltaPackage([gapEvent],{athletes:[{...gapEvent,record:{id:"a1"}}]}),cursor:{after:2,through:3,changes:[gapEvent]}};assert.throws(()=>planSyncDeltaApply(gapDelta,emptySyncData(),1,"device-b"),/Faltan cambios/);
  assert.throws(()=>planSyncDeltaApply({...d,version:2},emptySyncData(),0,"device-b"),/compatible/);
 });
 test("recognizes packages already covered by the saved source cursor",()=>{
