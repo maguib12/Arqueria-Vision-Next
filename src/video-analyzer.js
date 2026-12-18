@@ -46,6 +46,7 @@ export async function analyzeVideoFile(file,{cameraView="lateral-left",sampleInt
     canvas.width=video.videoWidth||1280;canvas.height=video.videoHeight||720;
     const ctx=canvas.getContext("2d",{willReadFrequently:true});
     const durationMs=Math.round(video.duration*1000),frames=[],step=sampleIntervalMs;
+    if(Math.ceil(durationMs/step)>1800)throw new Error("El análisis generaría más de 1.800 muestras. Selecciona un intervalo mayor para proteger el rendimiento del dispositivo.");
     for(let timeMs=0;timeMs<=durationMs;timeMs+=step){
       const target=Math.min(timeMs/1000,Math.max(0,video.duration-.001));
       if(Math.abs(video.currentTime-target)>.001){const seeked=waitFor(video,"seeked");video.currentTime=target;await seeked;}
