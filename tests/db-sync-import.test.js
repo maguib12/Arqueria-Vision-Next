@@ -123,7 +123,7 @@ test("concurrent duplicate imports are serialized and applied only once",async()
  const db=new ArcheryDB();db.promise=Promise.resolve(database);
  const results=await Promise.all([db.importSyncDelta(delta),db.importSyncDelta(delta)]);
  assert.equal(results.filter(x=>x.addedCount===1).length,1);
- assert.equal(results.filter(x=>x.unchangedCount===1).length,1);
+ assert.equal(results.filter(x=>x.alreadyApplied).length,1);
  assert.equal(database.data.athletes.length,1);
  assert.equal(database.data.syncCursors[0].lastChangeId,1);
  assert.equal(database.data.syncChanges.length,1);
