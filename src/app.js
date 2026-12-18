@@ -680,7 +680,8 @@ function validateDataset(sequences,athletes,bow,partition,allSequences=sequences
 }
 async function renderDatasetValidator(){
  const root=$("#dataset-validator-content");if(!root||!selectedAthlete)return;
- const [athletes,storedSequences]=await Promise.all([db.getAll("athletes"),db.getAll("poseSequences")]);\n const allSequences=await attachVideoFingerprintMetadata(storedSequences);
+ const [athletes,storedSequences]=await Promise.all([db.getAll("athletes"),db.getAll("poseSequences")]);
+ const allSequences=await attachVideoFingerprintMetadata(storedSequences);
  const split=selectedAthlete.datasetSplit,bow=selectedAthlete.bow;
  const members=athletes.filter(a=>a.bow===bow&&a.datasetSplit===split);
  const sequences=allSequences.filter(s=>members.some(a=>a.id===s.athleteId)&&s.bow===bow);
