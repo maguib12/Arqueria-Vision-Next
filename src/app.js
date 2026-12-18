@@ -10,6 +10,7 @@ import { analyzeHeadPhaseTimeline, HEAD_PHASE_METRICS } from "./head-phase-analy
 import { analyzeHandPhaseTimeline, HAND_PHASE_METRICS } from "./hand-phase-analysis.js";
 import { analyzeHandRoleTimeline } from "./hand-role-analysis.js";
 import { compareShotConsistency } from "./shot-consistency.js";
+import { analyzeAthleteProgression } from "./athlete-progression.js";
 import { readDeviceProfile } from "./device-adaptation.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
 
@@ -173,67 +174,53 @@ async function renderAthleteBaseline(){
   root.append(section);
  });
 }
-
 async function renderLongitudinalTrend(){
  const root=$("#longitudinal-trend");if(!root||!selectedAthlete)return;
  const [sequences,sessions]=await Promise.all([db.byIndex("poseSequences","athleteId",selectedAthlete.id),db.byIndex("sessions","athleteId",selectedAthlete.id)]);
- const sessionById=new Map(sessions.map(s=>[s.id,s]));
- const usable=sequences.filter(s=>s.bow===selectedAthlete.bow&&sessionById.has(s.sessionId));
  root.replaceChildren();
- if(!usable.length){const p=document.createElement("p");p.className="muted";p.textContent="Aún no hay secuencias asociadas a sesiones para observar tendencias entre entrenamientos.";root.append(p);return;}
- const views=[...new Set(usable.map(s=>s.cameraView||"unknown"))].sort();
- const viewSelect=document.createElement("select");viewSelect.setAttribute("aria-label","Perspectiva del seguimiento longitudinal");
- views.forEach(v=>viewSelect.add(new Option(CAMERA_VIEWS[v]?.label||v,v)));
- const metricSelect=document.createElement("select");metricSelect.setAttribute("aria-label","Métrica del seguimiento longitudinal");
- const controls=document.createElement("div");controls.className="trend-controls";controls.append(viewSelect,metricSelect);root.append(controls);
- const results=document.createElement("div");root.append(results);
- const collect=()=>{
-  const chosenView=viewSelect.value,byMetric=new Map();
-  usable.filter(s=>(s.cameraView||"unknown")===chosenView).forEach(seq=>{
-   const perSequence={};
-   for(const frame of seq.frames||[]){
-    if(frame.metrics?.quality!=="usable")continue;
-    for(const [key,item] of Object.entries(frame.metrics.metrics||{})){
-     if(!Number.isFinite(item.value)||!Number.isFinite(item.confidence)||item.confidence<.65)continue;
-     (perSequence[key]??=[]).push(item.value);
-    }
-   }
-   for(const [key,values] of Object.entries(perSequence)){
-    if(!byMetric.has(key))byMetric.set(key,[]);
-    byMetric.get(key).push({sessionId:seq.sessionId,mean:values.reduce((a,b)=>a+b,0)/values.length});
-   }
-  });
-  return byMetric;
- };
- let metricMap=collect();
-  const metricLabels={leftElbowAngle:"Ángulo codo izquierdo",rightElbowAngle:"Ángulo codo derecho",leftShoulderAngle:"Ángulo hombro izquierdo",rightShoulderAngle:"Ángulo hombro derecho",leftWristHeight:"Altura muñeca izquierda",rightWristHeight:"Altura muñeca derecha",leftWristToEyeDistance:"Distancia muñeca-ojo izquierda",rightWristToEyeDistance:"Distancia muñeca-ojo derecha",shoulderLineTilt:"Inclinación de hombros",eyeLineTilt:"Inclinación línea ocular",eyeHeight:"Altura de ojos en imagen",eyeHeightRelativeToShoulders:"Altura de ojos respecto al torso",headTiltRelativeToShoulders:"Inclinación de cabeza respecto a hombros",headPitchAngle:"Inclinación adelante/atrás de cabeza",headForwardOffset:"Adelantamiento de cabeza (longitudes de torso)",shoulderHeightDifference:"Diferencia altura hombros",wristHeightDifference:"Diferencia altura muñecas"};
+ const result=analyzeAthleteProgression(sequences.filter(s=>s.bow===selectedAthlete.bow),sessions,{handRoleCalibration:selectedAthlete.handRoleCalibration||{}});
+ const intro=document.createElement("p");intro.className="muted";intro.textContent="Seguimiento por sesiones: cada secuencia se resume primero y luego cada sesión. Solo se agrupan capturas con la misma modalidad, perspectiva, montaje de cámara y calibración funcional de manos.";root.append(intro);
+ if(!result.groups.length){const p=document.createElement("p");p.className="muted";p.textContent="Aún no hay secuencias válidas vinculadas a sesiones de entrenamiento. Registra capturas en más de una sesión para iniciar el seguimiento.";root.append(p);return;}
+ const controls=document.createElement("div");controls.className="trend-controls";
+ const groupSelect=document.createElement("select");groupSelect.setAttribute("aria-label","Grupo de captura longitudinal");
+ result.groups.forEach((group,index)=>groupSelect.add(new Option((CAMERA_VIEWS[group.cameraView]?.label||group.cameraView)+" · "+bowLabel(group.bow)+" · "+group.sessionCount+" sesiones · "+(group.setupKnown?"montaje verificado":"montaje sin confirmar"),String(index))));
+ const metricSelect=document.createElement("select");metricSelect.setAttribute("aria-label","Métrica longitudinal");
+ controls.append(groupSelect,metricSelect);root.append(controls);
+ const details=document.createElement("div");details.className="progression-details";root.append(details);
+ const labels={leftElbowAngle:"Ángulo de codo izquierdo",rightElbowAngle:"Ángulo de codo derecho",leftShoulderAngle:"Ángulo de hombro izquierdo",rightShoulderAngle:"Ángulo de hombro derecho",leftWristToEyeDistance:"Distancia muñeca-ojo izquierda",rightWristToEyeDistance:"Distancia muñeca-ojo derecha",leftWristHeight:"Altura muñeca izquierda",rightWristHeight:"Altura muñeca derecha",shoulderLineTilt:"Inclinación de hombros",eyeLineTilt:"Inclinación de línea ocular",eyeHeightRelativeToShoulders:"Altura ocular relativa a hombros",headTiltRelativeToShoulders:"Inclinación de cabeza respecto a hombros",headPitchAngle:"Inclinación adelante/atrás de cabeza",headForwardOffset:"Adelantamiento de cabeza",shoulderHeightDifference:"Diferencia de altura de hombros",wristHeightDifference:"Diferencia de altura de muñecas"};
  const render=()=>{
-  metricMap=collect();const previous=metricSelect.value;
-  metricSelect.replaceChildren();
-  [...metricMap.keys()].sort().forEach(key=>metricSelect.add(new Option(metricLabels[key]||key,key)));
-  if([...metricMap.keys()].includes(previous))metricSelect.value=previous;
-  results.replaceChildren();
-  const key=metricSelect.value,records=metricMap.get(key)||[];
-  const grouped=new Map();
-  records.forEach(r=>{if(!grouped.has(r.sessionId))grouped.set(r.sessionId,[]);grouped.get(r.sessionId).push(r.mean);});
-  const rows=[...grouped.entries()].map(([id,values])=>({session:sessionById.get(id),count:values.length,mean:values.reduce((a,b)=>a+b,0)/values.length})).filter(x=>x.session).sort((a,b)=>new Date(a.session.startedAt)-new Date(b.session.startedAt));
-  const note=document.createElement("p");note.className="muted";note.textContent="Cada sesión aporta el promedio de los promedios por secuencia. Solo se incluyen muestras utilizables y confianza ≥65%; se mantiene fija la modalidad y perspectiva. La tendencia es descriptiva, no determina por sí sola mejora técnica.";results.append(note);
-  if(!rows.length){const p=document.createElement("p");p.className="muted";p.textContent="No hay muestras válidas para esta métrica en la perspectiva seleccionada.";results.append(p);return;}
-  const table=document.createElement("div");table.className="comparison-table";
-  const header=document.createElement("div");header.className="comparison-row trend-row comparison-head";["Sesión","Secuencias","Promedio","Cambio vs. anterior","Nota del entrenador"].forEach(t=>{const el=document.createElement("strong");el.textContent=t;header.append(el);});table.append(header);
-  rows.forEach((r,i)=>{
-   const delta=i? r.mean-rows[i-1].mean:null;
-   const coach=r.session.coachNotes||{};
-   const noteText=coach.focus||coach.observations||coach.exercise||coach.strengths||"Sin anotación";
-   const values=[dateLabel(r.session.startedAt),String(r.count),r.mean.toFixed(2),delta===null?"—":(delta>0?"+":"")+delta.toFixed(2),noteText];
-   const row=document.createElement("div");row.className="comparison-row trend-row";
-   values.forEach((v,j)=>{const el=document.createElement(j===0||j===4?"span":"strong");el.textContent=v;if(j===4){el.className="trend-coach-note";el.title=noteText;}row.append(el);});table.append(row);
-  });
-  results.append(table);
+  const group=result.groups[Number(groupSelect.value)]||result.groups[0];
+  const previous=metricSelect.value;metricSelect.replaceChildren();
+  group.metrics.forEach(metric=>metricSelect.add(new Option(labels[metric.key]||metric.key,metric.key)));
+  if(group.metrics.some(metric=>metric.key===previous))metricSelect.value=previous;
+  details.replaceChildren();
+  const status=document.createElement("p");status.className="progression-status";
+  status.textContent=group.status==="trend-estimable"?"Tendencia descriptiva estimable · "+group.sessionCount+" sesiones":group.status==="two-session-change"?"Cambio entre dos sesiones · aún no hay sesiones suficientes para estimar tendencia":group.status==="capture-setup-unconfirmed"?"Montaje de cámara incompleto · no se puede confirmar comparabilidad entre sesiones":"Se necesitan al menos dos sesiones válidas";
+  details.append(status);
+  const setup=document.createElement("p");setup.className="muted";
+  const cfg=group.captureSetup;
+  setup.textContent=cfg?"Montaje registrado: "+cfg.distanceCm+" cm de distancia · "+cfg.cameraHeightCm+" cm de altura · "+cfg.downTiltDeg+"° de inclinación · "+cfg.framing+".":"No existe un montaje de cámara completo registrado.";
+  details.append(setup);
+  if(!group.metrics.length){const p=document.createElement("p");p.className="muted";p.textContent="No hay métricas con al menos tres muestras confiables por secuencia y presencia en dos o más sesiones.";details.append(p);}
+  const metric=group.metrics.find(item=>item.key===metricSelect.value)||group.metrics[0];
+  if(metric){
+   const summary=document.createElement("div");summary.className="progression-summary";
+   const parts=group.setupKnown?[
+    "Cambio entre primera y última sesión: "+(metric.delta>0?"+":"")+metric.delta.toFixed(3),
+    "Pendiente robusta: "+(metric.slopePer30Days===null?"no estimable":(metric.slopePer30Days>0?"+":"")+metric.slopePer30Days.toFixed(3)+" por 30 días"),
+    "MAD entre sesiones: "+metric.mad.toFixed(3)
+   ]:["Cambio descriptivo: "+(metric.delta>0?"+":"")+metric.delta.toFixed(3),"Pendiente no presentada porque el montaje no está confirmado."];
+   parts.forEach(value=>{const p=document.createElement("p");p.textContent=value;summary.append(p);});details.append(summary);
+   const table=document.createElement("div");table.className="comparison-table progression-table";
+   const header=document.createElement("div");header.className="comparison-row progression-row comparison-head";
+   ["Sesión","Secuencias","Mediana","Cambio vs. anterior"].forEach(value=>{const el=document.createElement("strong");el.textContent=value;header.append(el);});table.append(header);
+   metric.perSession.forEach((point,index)=>{const row=document.createElement("div");row.className="comparison-row progression-row";const delta=index?point.value-metric.perSession[index-1].value:null;
+    [dateLabel(point.startedAt),String(point.sequenceCount),point.value.toFixed(3),delta===null?"—":(delta>0?"+":"")+delta.toFixed(3)].forEach((value,i)=>{const el=document.createElement(i===0?"span":"strong");el.textContent=value;row.append(el);});table.append(row);
+   });details.append(table);
+  }
+  group.limitations.forEach(message=>{const p=document.createElement("p");p.className="muted";p.textContent=message;details.append(p);});
  };
- viewSelect.addEventListener("change",render);
- metricSelect.addEventListener("change",render);
- render();
+ groupSelect.addEventListener("change",render);metricSelect.addEventListener("change",render);render();
 }
 
 async function renderTechnicalComparison(){
