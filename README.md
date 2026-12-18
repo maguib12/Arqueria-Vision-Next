@@ -381,3 +381,12 @@ El panel de copia de seguridad muestra los conflictos recibidos que siguen pendi
 Las decisiones quedan guardadas con estado y fecha de resolución. Cuando se acepta una versión remota, la decisión también se registra en el diario local de cambios para que pueda propagarse en una exportación incremental posterior. Los conflictos resueltos dejan de aparecer en la bandeja pendiente, pero permanecen en IndexedDB como historial.
 
 Esta pantalla no sustituye una copia de seguridad y no realiza sincronización automática. La selección de una versión es una decisión explícita del usuario; se recomienda revisar el ID y el dispositivo de origen antes de aceptar una sustitución o eliminación.
+
+
+## Integridad referencial en transferencias incrementales (v62)
+
+Antes de aceptar un paquete incremental se validan los vínculos de los registros entrantes contra la combinación de datos locales y registros recibidos. Se comprueba que las sesiones apunten a arqueros existentes; que flechas y secuencias con sesión pertenezcan al mismo arquero; que una secuencia vinculada a una flecha coincida en arquero y sesión; y que cada video haga referencia a una secuencia del mismo arquero.
+
+La validación se realiza primero sobre la estructura del paquete de origen y después sobre las altas que realmente se incorporarían al dispositivo receptor. Esto evita aceptar hijos huérfanos cuando una referencia remota entra en conflicto con una versión local diferente. Los registros históricos sin campos opcionales de sesión o flecha se mantienen compatibles; no se bloquean por referencias que nunca declararon.
+
+Los errores de integridad rechazan el paquete completo antes de escribir registros, conflictos o cursor. No se eliminan automáticamente filas existentes y la resolución de conflictos continúa siendo explícita. Esta protección no sustituye una auditoría completa de la base local ni una prueba real de transferencia entre dispositivos.
