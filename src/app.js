@@ -353,51 +353,52 @@ async function renderPhaseReview(){
 
 async function renderDatasetCuration(){
  const root=$("#dataset-curation-content");if(!root||!selectedAthlete)return;
+ const allAthletes=await db.getAll("athletes");
+ const athletes=allAthletes.filter(a=>a.bow===selectedAthlete.bow);
  const sequences=(await db.byIndex("poseSequences","athleteId",selectedAthlete.id)).filter(s=>s.bow===selectedAthlete.bow);
  const reviewed=sequences.filter(s=>s.phaseReview?.phases&&Object.values(s.phaseReview.phases).some(p=>p.status));
+ const temporal=sequences.filter(s=>s.phaseIntervals?.phases&&Object.keys(s.phaseIntervals.phases).length);
  const counts={correcto:0,revisar:0,"no-evaluable":0};
  reviewed.forEach(s=>Object.values(s.phaseReview.phases).forEach(p=>{if(counts[p.status]!==undefined)counts[p.status]++;}));
- const temporal=sequences.filter(s=>s.phaseIntervals?.phases&&Object.keys(s.phaseIntervals.phases).length);
- const intervalCount=temporal.reduce((n,s)=>n+Object.keys(s.phaseIntervals.phases).length,0);
- const views=new Set(reviewed.map(s=>s.cameraView||"unknown"));
+ const splitNames={train:"Entrenamiento",validation:"Validación",test:"Prueba"};
+ const splitCounts={train:0,validation:0,test:0,unassigned:0};
+ athletes.forEach(a=>{const key=["train","validation","test"].includes(a.datasetSplit)?a.datasetSplit:"unassigned";splitCounts[key]++;});
  root.replaceChildren();
  const summary=document.createElement("p");summary.className="muted";
- summary.textContent="Secuencias del arquero: "+sequences.length+" · con revisión manual: "+reviewed.length+" · con intervalos temporales: "+temporal.length+" · intervalos etiquetados: "+intervalCount+". Estados de fase: "+counts.correcto+" correctas, "+counts.revisar+" por revisar y "+counts["no-evaluable"]+" no evaluables. Perspectivas revisadas: "+(views.size||0)+".";
+ summary.textContent="Este arquero: "+sequences.length+" secuencias · "+reviewed.length+" con revisión manual · "+temporal.length+" con intervalos temporales. Fases revisadas: "+counts.correcto+" correctas, "+counts.revisar+" por revisar y "+counts["no-evaluable"]+" no evaluables.";
  root.append(summary);
- const caution=document.createElement("p");caution.className="muted";
- caution.textContent="La revisión de calidad por fase sigue siendo de nivel secuencia. Los intervalos temporales son anotaciones humanas separadas, con índices de frame inclusivos y tiempos relativos cuando están disponibles. Revisa consistencia y separa entrenamiento/validación/prueba por arquero antes de entrenar.";
- root.append(caution);
- const button=document.createElement("button");button.type="button";button.className="button button-secondary";button.textContent="Exportar secuencias revisadas (JSON)";button.disabled=!reviewed.length;
- button.addEventListener("click",()=>{
-  const payload={
-   format:"arqueria-vision-reviewed-sequences",
-   formatVersion:1,
-   exportedAt:new Date().toISOString(),
-   annotationScope:"sequence-level",
-   athlete:{id:selectedAthlete.id,name:selectedAthlete.name,bow:selectedAthlete.bow},
-   sequences:reviewed.map(s=>({
-    id:s.id,athleteId:s.athleteId,sessionId:s.sessionId,shotId:s.shotId||null,bow:s.bow,
-    cameraView:s.cameraView||null,cameraViewLabel:s.cameraViewLabel||null,
-    capturedAt:s.capturedAt,model:s.model||null,modelVersion:s.modelVersion||null,
-    handModel:s.handModel||null,sampleCount:s.sampleCount||s.frames?.length||0,
-    dataType:s.dataType||null,metricVersion:s.metricVersion||null,
-    phaseReview:s.phaseReview,frames:s.frames||[]
-   }))
-  };
-  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
-  const url=URL.createObjectURL(blob),a=document.createElement("a");
-  a.href=url;a.download="arqueria-dataset-revisado-"+selectedAthlete.bow+"-"+new Date().toISOString().slice(0,10)+".json";a.click();
-  URL.revokeObjectURL(url);toast("Dataset revisado exportado.");
+ const heading=document.createElement("h4");heading.textContent="Separación del conjunto por arquero";root.append(heading);
+ const explanation=document.createElement("p");explanation.className="muted";explanation.textContent="La partición se asigna al arquero completo, no a cada secuencia. Así, todas sus grabaciones permanecen en un único conjunto y se evita mezclar al mismo deportista entre entrenamiento, validación y prueba. La asignación es manual y se aplica a todas sus modalidades.";root.append(explanation);
+ const current=document.createElement("div");current.className="dataset-split-controls";
+ const select=document.createElement("select");select.setAttribute("aria-label","Partición del arquero");
+ [["unassigned","Sin asignar"],["train","Entrenamiento"],["validation","Validación"],["test","Prueba"]].forEach(([v,l])=>select.add(new Option(l,v)));
+ select.value=["train","validation","test"].includes(selectedAthlete.datasetSplit)?selectedAthlete.datasetSplit:"unassigned";
+ const save=document.createElement("button");save.type="button";save.className="button button-secondary";save.textContent="Guardar partición";
+ save.addEventListener("click",async()=>{save.disabled=true;try{const updated={...selectedAthlete,datasetSplit:select.value==="unassigned"?null:select.value,datasetSplitUpdatedAt:new Date().toISOString()};await db.put("athletes",updated);selectedAthlete=updated;toast("Partición del arquero guardada.");await renderDatasetCuration();}catch(error){save.disabled=false;toast("No se pudo guardar: "+error.message);}});
+ current.append(select,save);root.append(current);
+ const splitTable=document.createElement("div");splitTable.className="dataset-split-summary";
+ [["Entrenamiento",splitCounts.train],["Validación",splitCounts.validation],["Prueba",splitCounts.test],["Sin asignar",splitCounts.unassigned]].forEach(([label,value])=>{const item=document.createElement("div");item.className="quality-metric";const name=document.createElement("span");name.textContent="Arqueros · "+label;const n=document.createElement("strong");n.textContent=value;item.append(name,n);splitTable.append(item);});root.append(splitTable);
+ const partition=selectedAthlete.datasetSplit;
+ const exportButton=document.createElement("button");exportButton.type="button";exportButton.className="button button-primary";exportButton.textContent=partition?"Exportar conjunto de "+splitNames[partition]:"Asigna primero una partición";
+ const matchingAthletes=partition?athletes.filter(a=>a.datasetSplit===partition):[];
+ const exportable=matchingAthletes.length>0;
+ exportButton.disabled=!exportable;
+ exportButton.addEventListener("click",async()=>{
+  if(!partition)return;exportButton.disabled=true;
+  try{
+   const groups=await Promise.all(matchingAthletes.map(async athlete=>({athlete,sequences:(await db.byIndex("poseSequences","athleteId",athlete.id)).filter(s=>s.bow===selectedAthlete.bow&&(s.phaseReview?.phases&&Object.values(s.phaseReview.phases).some(p=>p.status)||s.phaseIntervals?.phases&&Object.keys(s.phaseIntervals.phases).length))})));
+   const payload={format:"arqueria-vision-athlete-split-dataset",formatVersion:1,exportedAt:new Date().toISOString(),partition,partitionLabel:splitNames[partition],splitUnit:"athlete",bow:selectedAthlete.bow,leakagePrevention:"All sequences from one athlete belong to exactly one partition. No sequence-level random split is performed.",annotationScope:["sequence-level-review","frame-intervals"],athletes:groups.filter(g=>g.sequences.length).map(({athlete,sequences})=>({id:athlete.id,name:athlete.name,bow:athlete.bow,sequences:sequences.map(s=>({id:s.id,athleteId:s.athleteId,sessionId:s.sessionId,shotId:s.shotId||null,cameraView:s.cameraView||null,capturedAt:s.capturedAt,model:s.model||null,modelVersion:s.modelVersion||null,handModel:s.handModel||null,sampleCount:s.sampleCount||s.frames?.length||0,phaseReview:s.phaseReview||null,phaseIntervals:s.phaseIntervals||null,captureQuality:s.captureQuality||null,captureProtocol:s.captureProtocol||null,frames:s.frames||[]}))}))};
+   if(!payload.athletes.length){toast("No hay secuencias anotadas para exportar en esta partición.");return;}
+   const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="arqueria-"+partition+"-"+selectedAthlete.bow+"-"+new Date().toISOString().slice(0,10)+".json";a.click();URL.revokeObjectURL(url);toast("Conjunto exportado: "+payload.athletes.length+" arqueros.");
+  }catch(error){toast("No se pudo exportar: "+error.message);}finally{exportButton.disabled=false;}
  });
- root.append(button);
- const temporalButton=document.createElement("button");temporalButton.type="button";temporalButton.className="button button-secondary";temporalButton.textContent="Exportar etiquetas temporales (JSON)";temporalButton.disabled=!temporal.length;
- temporalButton.addEventListener("click",()=>{
-  const payload={format:"arqueria-vision-temporal-phase-annotations",formatVersion:1,exportedAt:new Date().toISOString(),annotationScope:"frame-intervals",intervalConvention:"inclusive-frame-indices",athlete:{id:selectedAthlete.id,name:selectedAthlete.name,bow:selectedAthlete.bow},sequences:temporal.map(s=>({id:s.id,athleteId:s.athleteId,sessionId:s.sessionId,shotId:s.shotId||null,bow:s.bow,cameraView:s.cameraView||null,cameraViewLabel:s.cameraViewLabel||null,capturedAt:s.capturedAt,model:s.model||null,modelVersion:s.modelVersion||null,sampleCount:s.sampleCount||s.frames?.length||0,phaseIntervals:s.phaseIntervals,frames:s.frames||[]}))};
-  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="arqueria-etiquetas-temporales-"+selectedAthlete.bow+"-"+new Date().toISOString().slice(0,10)+".json";a.click();URL.revokeObjectURL(url);toast("Etiquetas temporales exportadas.");
- });
- root.append(temporalButton);
+ root.append(exportButton);
+ const exportNote=document.createElement("p");exportNote.className="muted";exportNote.textContent="La exportación incluye secuencias que tengan revisión manual de fases o al menos un intervalo temporal anotado. Incluye frames y metadatos de captura, pero no videos originales. Modalidad exportada: "+bowLabel(selectedAthlete.bow)+". El conjunto no garantiza por sí mismo equilibrio, representatividad ni calidad de las etiquetas.";root.append(exportNote);
+ const caution=document.createElement("p");caution.className="muted";caution.textContent="Mantén arqueros distintos en particiones distintas. Si cambias la asignación, vuelve a generar todas las exportaciones: un cambio puede modificar el contenido de los conjuntos. Revisa que los grupos tengan suficientes deportistas antes de entrenar.";root.append(caution);
+ const reviewedButton=document.createElement("button");reviewedButton.type="button";reviewedButton.className="button button-quiet";reviewedButton.textContent="Exportar revisión de este arquero (JSON)";reviewedButton.disabled=!reviewed.length;
+ reviewedButton.addEventListener("click",()=>{const payload={format:"arqueria-vision-reviewed-sequences",formatVersion:1,exportedAt:new Date().toISOString(),annotationScope:"sequence-level",athlete:{id:selectedAthlete.id,name:selectedAthlete.name,bow:selectedAthlete.bow},sequences:reviewed.map(s=>({id:s.id,athleteId:s.athleteId,sessionId:s.sessionId,shotId:s.shotId||null,bow:s.bow,cameraView:s.cameraView||null,capturedAt:s.capturedAt,phaseReview:s.phaseReview,frames:s.frames||[]}))};const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="arqueria-revision-arquero-"+selectedAthlete.bow+".json";a.click();URL.revokeObjectURL(url);});
+ root.append(reviewedButton);
 }
-
 
 function formatBytes(bytes){if(!Number.isFinite(bytes)||bytes<0)return "No disponible";if(bytes<1024)return bytes+" B";const units=["KB","MB","GB","TB"];let value=bytes/1024,index=0;while(value>=1024&&index<units.length-1){value/=1024;index++;}return value.toFixed(value>=100?0:1)+" "+units[index];}
 async function renderStorageManagement(){
