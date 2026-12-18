@@ -15,8 +15,10 @@ export function buildTemporalWindows(sequence,normalized,options={}){
  const stride=Number.isInteger(options.stride)&&options.stride>0?options.stride:DEFAULT_STRIDE;
  const frames=Array.isArray(sequence?.frames)?sequence.frames:[];
  const normalizedFrames=Array.isArray(normalized?.frames)?normalized.frames:[];
- const intervals=phaseIntervalsFor(sequence);
- const errors=[];
+ const labelSource=options.labelSource||"primary";
+ const adjudication=labelSource==="adjudicated"?validatePhaseAdjudication(sequence):null;
+ const intervals=labelSource==="adjudicated"?Object.entries(sequence?.phaseAdjudication?.phases||{}).map(([phase,value])=>({phase,frameStart:value?.frameStart,frameEnd:value?.frameEnd})):phaseIntervalsFor(sequence);
+ const errors=adjudication&&adjudication.status!=="complete"?["adjudication-not-complete"]:[];
  for(const item of intervals){
   if(!Number.isInteger(item.frameStart)||!Number.isInteger(item.frameEnd)||
    item.frameStart<0||item.frameEnd<item.frameStart||item.frameEnd>=frames.length){
@@ -64,11 +66,12 @@ export function buildTemporalWindows(sequence,normalized,options={}){
  return{
   status:windows.length?"ready":"insufficient-frames",windowSize,stride,
   sequence:{id:sequence?.id||null,athleteId:sequence?.athleteId||null,bow:sequence?.bow||null,cameraView:sequence?.cameraView||"unknown",sessionId:sequence?.sessionId||null},
-  annotationScope:"human-authored-inclusive-frame-intervals-only",
+  annotationScope:labelSource==="adjudicated"?"coach-approved-inclusive-frame-intervals-only":"primary-annotator-raw-inclusive-frame-intervals-only",
+  labelSource,
   windows,discardedRemainder:frames.length-used,
   labelledFrameCount:windows.reduce((n,w)=>n+w.labelledFrameCount,0),
   unlabelledFrameCount:windows.reduce((n,w)=>n+w.unlabelledFrameCount,0),
-  limitations:["Windows are chronological slices of original samples; no temporal resampling or interpolation is applied.","Unlabelled frames have label null and labelMask false; no phase is inferred between manual intervals.","Only normalized pose landmarks are included; hand landmarks, videos, arrow scores and estimated phases are excluded.","Window boundaries do not cross sequence, athlete, bow modality or camera perspective."]
+  limitations:["Windows are chronological slices of original samples; no temporal resampling or interpolation is applied.","Unlabelled frames have label null and labelMask false; no phase is inferred between approved intervals.","Only normalized pose landmarks are included; hand landmarks, videos, arrow scores and estimated phases are excluded.","Window boundaries do not cross sequence, athlete, bow modality or camera perspective.",labelSource==="adjudicated"?"Labels come only from explicit coach adjudication; raw annotator intervals are not used as fallback.":"Primary annotator intervals are raw review data and are not adjudicated ground truth."]
  };
 }
 
@@ -184,4 +187,15 @@ export function comparePhaseAnnotations(primary={},secondary={},frameCount=0){
   phases:details,
   limitations:["IoU compares temporal overlap per phase; it is not proof that either annotator is correct.","Frame agreement is calculated over each phase's combined frame span, not as a global multi-class statistic.","Missing or invalid phase intervals are reported separately and are not treated as agreement.","No Cohen kappa or reliability certification is claimed."]
  };
+}
+
+const REQUIRED_ADJUDICATION_PHASES=["preparation","elevation","opening","anchor","aim","release","followThrough"];
+export function validatePhaseAdjudication(sequence){
+ const record=sequence?.phaseAdjudication||{},phases=record.phases||{},frames=sequence?.frames||[],entries=Object.entries(phases),errors=[],missing=REQUIRED_ADJUDICATION_PHASES.filter(key=>!phases[key]);
+ if(!String(record.approvedBy||"").trim())errors.push("missing-approver");
+ if(record.decision!=="adjudicated"&&record.decision!=="consensus")errors.push("decision-not-confirmed");
+ if(!entries.length)errors.push("no-approved-phases");
+ const valid=[];for(const [phase,item] of entries){if(!Number.isInteger(item?.frameStart)||!Number.isInteger(item?.frameEnd)||item.frameStart<0||item.frameEnd<item.frameStart||item.frameEnd>=frames.length)errors.push("invalid-interval:"+phase);else valid.push({phase,frameStart:item.frameStart,frameEnd:item.frameEnd});}
+ valid.sort((a,b)=>a.frameStart-b.frameStart);for(let i=1;i<valid.length;i++)if(valid[i].frameStart<=valid[i-1].frameEnd)errors.push("overlapping-intervals:"+valid[i-1].phase+":"+valid[i].phase);
+ return{status:errors.length?"blocked":missing.length?"partial":"complete",errors,missingPhases:missing,approvedPhaseCount:valid.length,requiredPhaseCount:REQUIRED_ADJUDICATION_PHASES.length,approvedBy:record.approvedBy||null,decision:record.decision||null,updatedAt:record.updatedAt||null,limitations:["Adjudication is a manual decision by the named responsible reviewer, not an automatic average or consensus algorithm.","Structural completeness does not prove biomechanical correctness or scientific validity."]};
 }
