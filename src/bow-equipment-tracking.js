@@ -138,7 +138,7 @@ export class BowEquipmentDatabase {
       const request=indexedDB.open(BOW_EQUIPMENT[this.bow].database,1);
       request.onupgradeneeded=()=>{
         const db=request.result;
-        if(!db.objectStoreNames.contains("samples")){
+        if(!db.objectStoreNames.contains("calibrations")){\n          const calibrations=db.createObjectStore("calibrations",{keyPath:"id"});\n          calibrations.createIndex("bow","bow",{unique:false});\n          calibrations.createIndex("view","view",{unique:false});\n        }\n        if(!db.objectStoreNames.contains("samples")){
           const store=db.createObjectStore("samples",{keyPath:"id"});
           store.createIndex("athleteId","athleteId",{unique:false});
           store.createIndex("sequenceId","sequenceId",{unique:false});
@@ -157,6 +157,32 @@ export class BowEquipmentDatabase {
       const tx=db.transaction("samples","readwrite");tx.objectStore("samples").put(sample);
       tx.oncomplete=()=>resolve(sample);tx.onerror=()=>reject(tx.error||new Error("No se pudo guardar la muestra."));
       tx.onabort=()=>reject(tx.error||new Error("Guardado cancelado."));
+    });
+  }
+  async putCalibration(calibration){
+    if(!calibration||calibration.bow!==this.bow||calibration.method!=="single-view-planar-scale"||
+      !calibration.id||!calibration.view||!Number.isFinite(calibration.mmPerPixel)||
+      calibration.mmPerPixel<=0||!Number.isFinite(calibration.frameWidth)||!Number.isFinite(calibration.frameHeight))
+      throw new TypeError("Calibración incompatible con la base de datos de esta modalidad.");
+    const db=await this.open();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction("calibrations","readwrite");tx.objectStore("calibrations").put(calibration);
+      tx.oncomplete=()=>resolve(calibration);tx.onerror=()=>reject(tx.error||new Error("No se pudo guardar la calibración."));
+      tx.onabort=()=>reject(tx.error||new Error("Guardado de calibración cancelado."));
+    });
+  }
+  async getCalibration(id){
+    const db=await this.open();
+    return new Promise((resolve,reject)=>{
+      const request=db.transaction("calibrations","readonly").objectStore("calibrations").get(id);
+      request.onsuccess=()=>resolve(request.result||null);request.onerror=()=>reject(request.error);
+    });
+  }
+  async calibrationsByView(view){
+    const db=await this.open();
+    return new Promise((resolve,reject)=>{
+      const request=db.transaction("calibrations","readonly").objectStore("calibrations").index("view").getAll(view);
+      request.onsuccess=()=>resolve(request.result.filter(row=>row.bow===this.bow));request.onerror=()=>reject(request.error);
     });
   }
   async byAthlete(athleteId){
