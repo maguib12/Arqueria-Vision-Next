@@ -1,0 +1,78 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildTemporalWindows,
+  comparePhaseAnnotations,
+  validatePhaseAdjudication
+} from "../src/temporal-dataset.js";
+
+const phases = ["preparation","elevation","opening","anchor","aim","release","followThrough"];
+const makeFrames = count => Array.from({length:count},(_,i)=>({timestampMs:i*100,videoTimeMs:i*100}));
+const makeNormalized = count => ({
+  frames:Array.from({length:count},()=>({
+    status:"normalized",
+    landmarks:Array.from({length:33},()=>({x:0.5,y:0.5,z:0,visibility:1}))
+  }))
+});
+const makeAdjudicatedSequence = () => {
+  const approved = Object.fromEntries(phases.map((phase,i)=>[phase,{frameStart:i*3,frameEnd:i*3+1}]));
+  return {
+    id:"seq-1",athleteId:"athlete-1",bow:"recurvo",cameraView:"lateral-left",
+    frames:makeFrames(40),
+    phaseIntervals:{phases:{preparation:{frameStart:30,frameEnd:31}}},
+    phaseAdjudication:{phases:approved,approvedBy:"coach-1",decision:"adjudicated"}
+  };
+};
+
+test("temporal windows preserve original frame indices and masks",()=>{
+  const sequence={id:"s",frames:makeFrames(12),phaseIntervals:{phases:{preparation:{frameStart:2,frameEnd:5}}}};
+  const result=buildTemporalWindows(sequence,makeNormalized(12),{windowSize:8,stride:4});
+  assert.equal(result.status,"ready");
+  assert.deepEqual(result.windows.map(w=>[w.frameStart,w.frameEnd]),[[0,7],[4,11]]);
+  assert.equal(result.windows[0].frames[2].label,"preparation");
+  assert.equal(result.windows[0].frames[0].labelMask,false);
+  assert.equal(result.windows[1].frames[0].frameIndex,4);
+});
+
+test("adjudicated windows use only coach-approved labels",()=>{
+  const sequence=makeAdjudicatedSequence();
+  const result=buildTemporalWindows(sequence,makeNormalized(40),{windowSize:32,stride:16,labelSource:"adjudicated"});
+  assert.equal(result.status,"ready");
+  assert.equal(result.labelSource,"adjudicated");
+  assert.equal(result.windows[0].frames[0].label,"preparation");
+  assert.equal(result.windows[0].frames[30].label,null);
+  assert.equal(result.windows[0].frames[31].label,null);
+});
+
+test("adjudicated export blocks incomplete approvals",()=>{
+  const sequence=makeAdjudicatedSequence();
+  delete sequence.phaseAdjudication.phases.release;
+  const result=buildTemporalWindows(sequence,makeNormalized(40),{windowSize:32,stride:16,labelSource:"adjudicated"});
+  assert.equal(validatePhaseAdjudication(sequence).status,"partial");
+  assert.equal(result.status,"blocked");
+  assert.ok(result.errors.includes("adjudication-not-complete"));
+});
+
+test("adjudication rejects overlapping and unknown phase intervals",()=>{
+  const sequence=makeAdjudicatedSequence();
+  sequence.phaseAdjudication.phases.elevation.frameStart=1;
+  sequence.phaseAdjudication.phases.extra={frameStart:25,frameEnd:26};
+  const report=validatePhaseAdjudication(sequence);
+  assert.equal(report.status,"blocked");
+  assert.ok(report.errors.some(x=>x.startsWith("overlapping-intervals:")));
+  assert.ok(report.errors.includes("unknown-phase:extra"));
+});
+
+test("annotator comparison calculates inclusive IoU and boundary deltas",()=>{
+  const result=comparePhaseAnnotations(
+    {preparation:{frameStart:0,frameEnd:9}},
+    {preparation:{frameStart:5,frameEnd:14}},
+    20
+  );
+  assert.equal(result.status,"compared");
+  assert.equal(result.phases[0].intersection,5);
+  assert.equal(result.phases[0].union,15);
+  assert.equal(result.phases[0].iou,0.3333);
+  assert.equal(result.phases[0].startDelta,5);
+  assert.equal(result.phases[0].endDelta,5);
+});
