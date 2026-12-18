@@ -206,3 +206,11 @@ Los intervalos inválidos o solapados bloquean la exportación temporal. Fases a
 Cada secuencia permite conservar una segunda anotación temporal (`phaseAnnotations.second`) separada de la primera (`phaseIntervals`). El segundo entrenador puede marcar inicio y final inclusivos por fase en el mismo reproductor, guardar su trabajo sin sobrescribir la primera anotación y consultar una comparación descriptiva.
 
 La comparación informa intersección sobre unión (IoU) por fase, IoU medio y global, diferencias absolutas de frames en los límites inicial/final y acuerdo binario dentro del tramo combinado de cada fase. Fases ausentes o inválidas se informan por separado. Estos indicadores miden coincidencia temporal entre anotadores, no corrección técnica ni validez científica. No se calcula kappa ni se certifica fiabilidad; ambas anotaciones deben revisarse con entrenadores y criterios acordados.
+
+
+## Adjudicación de etiquetas temporales por entrenador responsable (v33)
+Se incorpora un tercer registro separado, `phaseAdjudication`, para que un entrenador responsable establezca los intervalos finales por fase después de revisar las anotaciones A y B. La interfaz permite copiar provisionalmente los límites de cualquiera de los anotadores como punto de partida, pero la copia no constituye aprobación. El responsable debe indicar nombre o identificador, seleccionar explícitamente una decisión, revisar los intervalos y guardar. No se promedian automáticamente los límites ni se reemplazan las anotaciones originales.
+
+La adjudicación admite guardado parcial para continuar la revisión, pero solo se considera completa cuando las siete fases configuradas tienen intervalos válidos, dentro del rango de frames, sin solapamientos y con responsable y decisión registrados. La validación estructural no acredita que las etiquetas sean biomecánicamente correctas ni que exista consenso científico.
+
+La exportación temporal anterior conserva intervalos del anotador primario como datos crudos; no deben interpretarse como verdad de referencia. La validación de adjudicación queda separada y solo los registros completos pueden alimentar una exportación supervisada futura. Las anotaciones A y B permanecen disponibles para auditoría.
