@@ -78,3 +78,59 @@ export function normalizePoseSequence(sequence,options={}){
   limitations:["Normalization is a preprocessing representation, not a validated biomechanical measurement.","Do not combine different camera perspectives as interchangeable inputs without model-specific validation."]
  };
 }
+
+const LANDMARK_GROUPS={
+ eyes:[2,5],shoulders:[11,12],elbows:[13,14],wrists:[15,16],hips:[23,24]
+};
+
+/**
+ * Conservative preflight for normalized sequences.
+ * Thresholds are screening heuristics, not scientific validation criteria.
+ */
+export function assessNormalizedSequence(sequence,normalized=normalizePoseSequence(sequence)){
+ const frames=Array.isArray(sequence?.frames)?sequence.frames:[];
+ const issues=[],warnings=[],timestamps=frames.map(frame=>frame?.timestampMs);
+ const validTimes=timestamps.filter(Number.isFinite);
+ for(let i=1;i<validTimes.length;i++){
+  if(validTimes[i]<validTimes[i-1]){issues.push("timestamps-not-monotonic");break;}
+ }
+ let largeGaps=0;
+ for(let i=1;i<validTimes.length;i++)if(validTimes[i]-validTimes[i-1]>250)largeGaps++;
+ const gapRatio=validTimes.length>1?largeGaps/(validTimes.length-1):0;
+ if(validTimes.length!==frames.length)warnings.push("missing-timestamps");
+ if(gapRatio>0.1)warnings.push("timestamp-gaps-over-250ms");
+ const normalizedFrames=normalized.frames||[];
+ const validFrames=normalizedFrames.filter(frame=>frame.status==="normalized");
+ const normalizationRatio=frames.length?validFrames.length/frames.length:0;
+ if(!frames.length)issues.push("empty-sequence");
+ else if(!validFrames.length)issues.push("no-normalizable-frames");
+ else if(normalizationRatio<0.7)warnings.push("low-normalized-frame-coverage");
+ const scaleValues=validFrames.map(frame=>frame.scale).filter(Number.isFinite);
+ const median=values=>{
+  if(!values.length)return null;
+  const sorted=[...values].sort((a,b)=>a-b),mid=Math.floor(sorted.length/2);
+  return sorted.length%2?sorted[mid]:(sorted[mid-1]+sorted[mid])/2;
+ };
+ const medianScale=median(scaleValues);
+ const scaleMad=medianScale===null?null:median(scaleValues.map(value=>Math.abs(value-medianScale)));
+ const relativeScaleMad=medianScale>0&&scaleMad!==null?scaleMad/medianScale:null;
+ if(relativeScaleMad!==null&&relativeScaleMad>0.2)warnings.push("unstable-torso-scale-reference");
+ const coverage={};
+ for(const [name,ids] of Object.entries(LANDMARK_GROUPS)){
+  const ratios=frames.map(frame=>ids.filter(id=>usable(frame?.landmarks?.[id],0.45)).length/ids.length);
+  coverage[name]=frames.length?+(ratios.reduce((a,b)=>a+b,0)/frames.length).toFixed(3):0;
+ }
+ const minGroupCoverage=Math.min(...Object.values(coverage));
+ if(minGroupCoverage<0.5)warnings.push("low-critical-region-coverage");
+ if(normalized.status==="partial")warnings.push("partial-normalization");
+ const status=issues.length?"blocked":warnings.length?"review":"candidate";
+ return{
+  status,issues,warnings,frameCount:frames.length,normalizedFrameCount:validFrames.length,
+  normalizationRatio:+normalizationRatio.toFixed(3),validTimestampCount:validTimes.length,
+  largeGapCount:largeGaps,gapRatio:+gapRatio.toFixed(3),
+  medianTorsoScale:medianScale===null?null:+medianScale.toFixed(6),
+  relativeTorsoScaleMad:relativeScaleMad===null?null:+relativeScaleMad.toFixed(3),
+  regionCoverage:coverage,
+  limitations:["Screening thresholds are heuristic and not validated against expert ground truth.","Stable torso scale does not prove stable camera placement or anatomical accuracy.","Frames with missing landmarks remain missing; no interpolation is performed."]
+ };
+}
