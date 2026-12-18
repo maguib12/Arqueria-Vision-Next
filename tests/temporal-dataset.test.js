@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateAthleteSplitIsolation, validateCaptureFingerprintIsolation, validateSessionEventIsolation } from "../src/dataset-split.js";
+import { validateAthleteSplitIsolation, validateCaptureFingerprintIsolation, validateSessionEventIsolation, validateSequenceLinkIntegrity } from "../src/dataset-split.js";
 import {
   buildTemporalWindows,
   comparePhaseAnnotations,
@@ -205,4 +205,27 @@ test("warns when a session has no manually assigned event group",()=>{
 test("blocks a sequence linked to a session owned by another athlete",()=>{
  const report=validateSessionEventIsolation([{id:"q1",athleteId:"a1",sessionId:"ss1"}],[{id:"ss1",athleteId:"a2",eventGroupId:"event-2"}],[{id:"a1",datasetSplit:"train"},{id:"a2",datasetSplit:"train"}]);
  assert.ok(report.issues.includes("session-athlete-mismatch:q1"));
+});
+
+
+test("validates sequence, athlete, session and shot references",()=>{
+ const athletes=[{id:"a1",bow:"recurvo"}];
+ const sessions=[{id:"ss1",athleteId:"a1",bow:"recurvo"}];
+ const shots=[{id:"sh1",athleteId:"a1",sessionId:"ss1"}];
+ const valid=validateSequenceLinkIntegrity([{id:"q1",athleteId:"a1",sessionId:"ss1",shotId:"sh1",bow:"recurvo"}],sessions,shots,athletes);
+ assert.equal(valid.status,"clear");
+ assert.equal(valid.linkedShots,1);
+});
+
+test("blocks a sequence linked to a shot from another session",()=>{
+ const athletes=[{id:"a1",bow:"recurvo"}];
+ const sessions=[{id:"ss1",athleteId:"a1",bow:"recurvo"},{id:"ss2",athleteId:"a1",bow:"recurvo"}];
+ const shots=[{id:"sh1",athleteId:"a1",sessionId:"ss2"}];
+ const report=validateSequenceLinkIntegrity([{id:"q1",athleteId:"a1",sessionId:"ss1",shotId:"sh1",bow:"recurvo"}],sessions,shots,athletes);
+ assert.ok(report.issues.includes("sequence-shot-session-mismatch:q1"));
+});
+
+test("blocks a shot whose athlete differs from its session owner",()=>{
+ const report=validateSequenceLinkIntegrity([],[{id:"ss1",athleteId:"a1",bow:"recurvo"}],[{id:"sh1",athleteId:"a2",sessionId:"ss1"}],[{id:"a1",bow:"recurvo"},{id:"a2",bow:"compuesto"}]);
+ assert.ok(report.issues.includes("shot-session-athlete-mismatch:sh1"));
 });
