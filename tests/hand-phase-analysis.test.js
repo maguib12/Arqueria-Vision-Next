@@ -40,3 +40,12 @@ test("returns a useful empty result when no hand is detected",()=>{
  assert.equal(result.status,"insufficient");
  assert.deepEqual(result.groups,[]);
 });
+
+test("uses imported-video before, during and after intervals for hand metrics",()=>{
+ const frames=[frame(0),frame(100),frame(200),frame(300),frame(400),frame(500)];
+ const result=analyzeHandPhaseTimeline(frames,{phases:{
+  before:{frameStart:0,frameEnd:1},during:{frameStart:2,frameEnd:3},after:{frameStart:4,frameEnd:5}
+ }});
+ assert.deepEqual(result.samples.map(sample=>sample.phaseKey),["before","before","during","during","after","after"]);
+ assert.ok(result.samples.every(sample=>sample.phaseSource==="manual"));
+});
