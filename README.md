@@ -424,3 +424,10 @@ El panel no crea sincronización automática ni conexión en la nube: el interca
 La generación de un paquete incremental consulta el diario de cambios y los registros de los cinco almacenes de entidades dentro de una única transacción IndexedDB de solo lectura. Esto entrega una vista consistente de los datos y evita combinar eventos del diario con instantáneas de registros leídas en momentos distintos si hay escrituras concurrentes. La conversión de videos a Data URL se realiza después de completar la transacción, para no mantener abierta la transacción mientras se procesan blobs.
 
 La exportación sigue siendo manual mediante archivos JSON. Esta mejora garantiza consistencia de la lectura local; no implementa sincronización automática ni sustituye las pruebas de transferencia real entre dispositivos.
+
+
+## Recepción incremental atómica ante importaciones simultáneas (v67)
+
+La recepción incremental prepara y decodifica los videos antes de abrir la transacción. Después lee el cursor del dispositivo de origen y los cinco almacenes de entidades dentro de una única transacción IndexedDB de lectura/escritura. La validación, la planificación y las escrituras se ejecutan dentro de esa misma transacción, sin ceder el control entre la lectura del estado y su aplicación.
+
+Esto serializa las importaciones concurrentes que comparten los almacenes, evita planificar dos veces desde un cursor obsoleto y evita que una importación atrasada haga retroceder el cursor confirmado. Los datos, conflictos, cambios locales y cursor se confirman juntos. La transferencia sigue siendo manual y requiere pruebas reales entre dispositivos.
