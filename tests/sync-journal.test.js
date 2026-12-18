@@ -68,3 +68,39 @@ test("supports overlapping packages by filtering events at or below the saved cu
  const p=planSyncDeltaApply(d,{...emptySyncData(),athletes:[{id:"a1"}]},1,"device-b");
  assert.deepEqual(p.additions.sessions,[{id:"s1"}]);assert.equal(p.summary.addedCount,1);
 });
+
+import {validateSyncDeltaRelationships} from "../src/sync-journal.js";
+const relationData=()=>({
+ athletes:[{id:"a1"},{id:"a2"}],
+ sessions:[{id:"s1",athleteId:"a1"}],
+ shots:[{id:"f1",athleteId:"a1",sessionId:"s1"}],
+ poseSequences:[{id:"p1",athleteId:"a1",sessionId:"s1",shotId:"f1"}],
+ sequenceVideos:[{sequenceId:"p1",athleteId:"a1"}]
+});
+const relationEmpty=()=>({athletes:[],sessions:[],shots:[],poseSequences:[],sequenceVideos:[]});
+test("validates incoming relationships using the union of local and delta rows",()=>{
+ const local=relationData(),incoming=relationEmpty();
+ incoming.poseSequences=[{id:"p2",athleteId:"a1",sessionId:"s1",shotId:"f1"}];
+ incoming.sequenceVideos=[{sequenceId:"p2",athleteId:"a1"}];
+ assert.equal(validateSyncDeltaRelationships(incoming,local),true);
+});
+test("rejects incoming orphan sessions, shots and sequences",()=>{
+ assert.throws(()=>validateSyncDeltaRelationships({sessions:[{id:"s2",athleteId:"missing"}]},relationData()),/arquero inexistente/);
+ assert.throws(()=>validateSyncDeltaRelationships({shots:[{id:"f2",athleteId:"a1",sessionId:"missing"}]},relationData()),/sesión inexistente/);
+ assert.throws(()=>validateSyncDeltaRelationships({poseSequences:[{id:"p2",athleteId:"a1",sessionId:"missing"}]},relationData()),/sesión inexistente/);
+});
+test("rejects cross-athlete and cross-session shot links",()=>{
+ assert.throws(()=>validateSyncDeltaRelationships({shots:[{id:"f2",athleteId:"a2",sessionId:"s1"}]},relationData()),/arquero distinto/);
+ assert.throws(()=>validateSyncDeltaRelationships({poseSequences:[{id:"p2",athleteId:"a1",sessionId:"s1",shotId:"f2"}],shots:[{id:"f2",athleteId:"a1",sessionId:"s2"}],sessions:[{id:"s2",athleteId:"a1"}]},relationData()),/sesiones distintas/);
+});
+test("rejects videos whose sequence is missing or belongs to another athlete",()=>{
+ assert.throws(()=>validateSyncDeltaRelationships({sequenceVideos:[{sequenceId:"missing",athleteId:"a1"}]},relationData()),/secuencia inexistente/);
+ assert.throws(()=>validateSyncDeltaRelationships({sequenceVideos:[{sequenceId:"p1",athleteId:"a2"}]},relationData()),/arquero distinto/);
+});
+test("allows legacy records without optional session or shot references",()=>{
+ assert.equal(validateSyncDeltaRelationships({poseSequences:[{id:"legacy",athleteId:"a1"}],sequenceVideos:[{sequenceId:"legacy",athleteId:"a1"}]},relationData()),true);
+});
+test("delta planner rejects orphan records before applying them",()=>{
+ const e=base(1,"poseSequences","p2"),d=deltaPackage([e],{poseSequences:[{...e,record:{id:"p2",athleteId:"missing",sessionId:"s1"}}]});
+ assert.throws(()=>planSyncDeltaApply(d,relationData(),0,"device-b"),/arquero inexistente/);
+});
