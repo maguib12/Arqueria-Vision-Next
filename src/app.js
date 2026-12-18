@@ -436,9 +436,12 @@ async function renderDatasetCuration(){
  const select=document.createElement("select");select.setAttribute("aria-label","Partición del arquero");
  [["unassigned","Sin asignar"],["train","Entrenamiento"],["validation","Validación"],["test","Prueba"]].forEach(([v,l])=>select.add(new Option(l,v)));
  select.value=["train","validation","test"].includes(selectedAthlete.datasetSplit)?selectedAthlete.datasetSplit:"unassigned";
- const save=document.createElement("button");save.type="button";save.className="button button-secondary";save.textContent="Guardar partición";
- save.addEventListener("click",async()=>{save.disabled=true;try{const updated={...selectedAthlete,datasetSplit:select.value==="unassigned"?null:select.value,datasetSplitUpdatedAt:new Date().toISOString()};await db.put("athletes",updated);selectedAthlete=updated;toast("Partición del arquero guardada.");await renderDatasetCuration();}catch(error){save.disabled=false;toast("No se pudo guardar: "+error.message);}});
- current.append(select,save);root.append(current);
+ const identityLabel=document.createElement("label");identityLabel.textContent="ID de grupo de identidad (opcional)";
+ const identityInput=document.createElement("input");identityInput.type="text";identityInput.maxLength=80;identityInput.placeholder="Ej. arquero-001 (igual en sus perfiles)";identityInput.value=selectedAthlete.athleteIdentityGroupId||"";
+ const identityHelp=document.createElement("p");identityHelp.className="muted";identityHelp.textContent="Usa exactamente el mismo ID en todos los perfiles de una misma persona, incluso si practica recurvo y compuesto. La aplicación no identifica personas automáticamente.";
+ const save=document.createElement("button");save.type="button";save.className="button button-secondary";save.textContent="Guardar partición e identidad";
+ save.addEventListener("click",async()=>{save.disabled=true;try{const updated={...selectedAthlete,datasetSplit:select.value==="unassigned"?null:select.value,athleteIdentityGroupId:identityInput.value.trim()||null,datasetSplitUpdatedAt:new Date().toISOString()};await db.put("athletes",updated);selectedAthlete=updated;toast("Partición e identidad guardadas.");await renderDatasetCuration();}catch(error){save.disabled=false;toast("No se pudo guardar: "+error.message);}});
+ current.append(select);root.append(current,identityLabel,identityInput,identityHelp,save);
  const splitTable=document.createElement("div");splitTable.className="dataset-split-summary";
  [["Entrenamiento",splitCounts.train],["Validación",splitCounts.validation],["Prueba",splitCounts.test],["Sin asignar",splitCounts.unassigned]].forEach(([label,value])=>{const item=document.createElement("div");item.className="quality-metric";const name=document.createElement("span");name.textContent="Arqueros · "+label;const n=document.createElement("strong");n.textContent=value;item.append(name,n);splitTable.append(item);});root.append(splitTable);
  const partition=selectedAthlete.datasetSplit;
