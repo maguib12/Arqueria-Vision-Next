@@ -199,3 +199,12 @@ export function validatePhaseAdjudication(sequence){
  valid.sort((a,b)=>a.frameStart-b.frameStart);for(let i=1;i<valid.length;i++)if(valid[i].frameStart<=valid[i-1].frameEnd)errors.push("overlapping-intervals:"+valid[i-1].phase+":"+valid[i].phase);
  return{status:errors.length?"blocked":missing.length?"partial":"complete",errors,missingPhases:missing,approvedPhaseCount:valid.length,requiredPhaseCount:REQUIRED_ADJUDICATION_PHASES.length,approvedBy:record.approvedBy||null,decision:record.decision||null,updatedAt:record.updatedAt||null,limitations:["Adjudication is a manual decision by the named responsible reviewer, not an automatic average or consensus algorithm.","Structural completeness does not prove biomechanical correctness or scientific validity."]};
 }
+
+
+/** Creates a new adjudication revision while preserving the prior decision snapshot. */
+export function archiveAdjudicationRevision(previous,next){
+ const prior=previous&&Object.keys(previous.phases||{}).length?{...previous,archivedAt:new Date().toISOString()}:null;
+ const history=[...(previous?.history||[])];
+ if(prior)history.push(prior);
+ return{...next,revision:(Number(previous?.revision)||0)+1,history};
+}
