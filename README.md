@@ -309,3 +309,10 @@ Los límites de cambio son umbrales heurísticos de detección de variación, no
 ## Evolución temporal de la cabeza por fase (v52)
 
 El reproductor de revisión presenta una gráfica sincronizada con el frame seleccionado para cuatro métricas: adelantamiento de cabeza, inclinación cabeza-hombros, inclinación adelante/atrás y altura ocular relativa. Los resúmenes por fase requieren al menos tres muestras confiables por métrica; en caso contrario se informa que los datos son insuficientes. Las etiquetas manuales de intervalos tienen prioridad sobre las estimaciones automáticas. Las fases automáticas se muestran como heurísticas, y el sistema no separa de forma fiable anclaje de apuntado mediante pose corporal sola. La medición continúa siendo 2D y depende de perspectiva, calibración y visibilidad; no es una validación clínica ni biomecánica certificada.
+
+
+## Análisis de manos y dedos por fase (v53)
+
+El reproductor de revisión incluye una evolución temporal de la separación pulgar–índice y de la flexión del índice, con cursor sincronizado al frame seleccionado. El resumen separa las manos según la etiqueta Left/Right devuelta por MediaPipe, agrupa muestras por intervalos manuales o fases automáticas explícitamente heurísticas, y presenta cobertura y continuidad de detección. Se calculan estadísticas descriptivas de ángulos de flexión para pulgar, índice, medio, anular y meñique, distancias normalizadas entre puntas de dedos y cambios por segundo solo cuando hay detecciones consecutivas con un intervalo temporal corto. Se requieren tres muestras para resumir una métrica.
+
+Estas medidas son geometría 2D/3D relativa estimada por el modelo, no miden presión de agarre, fuerza, tensión de cuerda, contacto real con cuerda o disparador, ni identifican con certeza la mano de arco o de cuerda. La etiqueta Left/Right es la clasificación del modelo y puede verse afectada por espejo, perspectiva y oclusiones. La suelta automática sigue siendo candidata y debe ser confirmada por revisión humana.
