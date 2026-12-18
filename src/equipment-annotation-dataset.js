@@ -1,0 +1,58 @@
+/**
+ * Human-reviewed bow-equipment annotation schema.
+ * Annotations are ground-truth candidates only after review; this module does
+ * not generate detections and does not certify label accuracy.
+ */
+export const EQUIPMENT_CLASSES=Object.freeze({
+ recurvo:Object.freeze(["string","upperLimb","lowerLimb","grip","stabilizer","sight"]),
+ compuesto:Object.freeze(["string","upperLimb","lowerLimb","grip","stabilizer","sight"])
+});
+const point=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1;
+const box=b=>b&&[b.x1,b.y1,b.x2,b.y2].every(Number.isFinite)&&b.x1>=0&&b.y1>=0&&b.x2<=1&&b.y2<=1&&b.x2>b.x1&&b.y2>b.y1;
+export function validateEquipmentAnnotation(annotation){
+ const errors=[],warnings=[];
+ if(!annotation||!EQUIPMENT_CLASSES[annotation.bow])errors.push("invalid-bow-modality");
+ if(!annotation?.image?.id||!Number.isFinite(annotation.image.width)||!Number.isFinite(annotation.image.height)||annotation.image.width<=0||annotation.image.height<=0)errors.push("invalid-image-metadata");
+ if(!annotation?.athleteId)errors.push("missing-athlete-id");
+ if(!annotation?.sequenceId)errors.push("missing-sequence-id");
+ if(!["lateral-left","lateral-right","frontal","superior"].includes(annotation?.view))errors.push("invalid-camera-view");
+ if(!annotation?.review||typeof annotation.review.annotatorId!=="string"||!annotation.review.annotatorId.trim())errors.push("missing-annotator");
+ if(!Array.isArray(annotation?.objects))errors.push("objects-must-be-array");
+ const ids=new Set();
+ for(const object of annotation?.objects||[]){
+  if(!object?.id||ids.has(object.id))errors.push("missing-or-duplicate-object-id");
+  ids.add(object?.id);
+  if(!EQUIPMENT_CLASSES[annotation.bow]?.includes(object?.class))errors.push("class-not-allowed-for-bow:"+String(object?.class));
+  if(!box(object?.box))errors.push("invalid-normalized-box:"+String(object?.id));
+  if(!Array.isArray(object?.keypoints)||object.keypoints.length<2)errors.push("insufficient-keypoints:"+String(object?.id));
+  else if(object.keypoints.some(k=>!k||typeof k.name!=="string"||!k.name.trim()||!point(k)||!["visible","occluded","not-visible"].includes(k.visibility)))errors.push("invalid-keypoint:"+String(object?.id));
+  if(object?.occluded===true&&object?.keypoints?.some(k=>k.visibility==="visible"))warnings.push("occlusion-with-visible-keypoints:"+String(object.id));
+ }
+ if(!(annotation?.objects||[]).length)warnings.push("image-with-no-equipment-objects");
+ if(annotation?.review?.status!=="approved")warnings.push("annotation-not-approved");
+ return{status:errors.length?"blocked":warnings.length?"review":"ready",errors,warnings,objectCount:(annotation?.objects||[]).length};
+}
+export function createEquipmentAnnotation({bow,athleteId,sequenceId,frameIndex,timestampMs,view,image,objects,annotatorId,protocolVersion="equipment-annotation-v1",status="draft"}){
+ if(!EQUIPMENT_CLASSES[bow])throw new TypeError("Modalidad de arco no válida.");
+ const annotation={id:globalThis.crypto?.randomUUID?.()||"ann-"+Date.now(),schemaVersion:1,bow,athleteId,sequenceId,
+  frameIndex:Number.isInteger(frameIndex)&&frameIndex>=0?frameIndex:null,
+  timestampMs:Number.isFinite(timestampMs)?timestampMs:null,view,image,objects,
+  review:{annotatorId,status,protocolVersion,updatedAt:new Date().toISOString()}};
+ const validation=validateEquipmentAnnotation(annotation);
+ if(validation.status==="blocked")throw new TypeError("Anotación inválida: "+validation.errors.join(", "));
+ return annotation;
+}
+export function buildEquipmentTrainingExport(annotations,{bow,partition,exportedAt=new Date().toISOString()}={}){
+ if(!EQUIPMENT_CLASSES[bow])throw new TypeError("Modalidad de arco no válida.");
+ if(!["train","validation","test"].includes(partition))throw new TypeError("Partición inválida.");
+ const selected=(annotations||[]).filter(a=>a?.bow===bow);
+ const reports=selected.map(annotation=>({id:annotation.id,...validateEquipmentAnnotation(annotation)}));
+ const blocked=reports.filter(r=>r.status==="blocked");
+ const pending=reports.filter(r=>r.status!=="ready");
+ if(blocked.length)throw new Error("Exportación bloqueada: hay "+blocked.length+" anotación(es) inválida(s).");
+ const approved=selected.filter(a=>a.review?.status==="approved");
+ return{format:"arqueria-vision-equipment-annotations",formatVersion:1,schemaVersion:1,exportedAt,bow,partition,
+  splitUnit:"athlete",classes:[...EQUIPMENT_CLASSES[bow]],annotations:approved,
+  manifest:{annotationCount:approved.length,reviewRequiredCount:pending.length,sequenceCount:new Set(approved.map(a=>a.sequenceId)).size,athleteCount:new Set(approved.map(a=>a.athleteId)).size},
+  limitations:["Only human-approved annotations are included as training labels.","Boxes and keypoints are normalized 2D image coordinates; they are not physical measurements.","Recurvo and compound datasets must be exported and trained separately.","This export does not include images; image assets must be packaged separately with stable IDs."]};
+}
