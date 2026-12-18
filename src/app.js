@@ -635,6 +635,15 @@ async function renderSequenceQuality(){
  };
  select.addEventListener("change",render);select.value=seqs[0].id;render();
 }
+
+async function attachVideoFingerprintMetadata(sequences){
+ const videos=await db.getAll("sequenceVideos");
+ const bySequence=new Map(videos.map(video=>[video.sequenceId,video]));
+ return (sequences||[]).map(sequence=>{
+  const video=bySequence.get(sequence.id);
+  return video?{...sequence,videoPresent:true,videoSha256:sequence.videoSha256||video.videoSha256||null}:sequence;
+ });
+}
 function validateDataset(sequences,athletes,bow,partition,allSequences=sequences){
  const issues=[],warnings=[],ids=new Set(),views=new Set(),stats={total:sequences.length,reviewed:0,temporal:0,frames:0,annotatedFrames:0};
  const splitIsolation=validateAthleteSplitIsolation(sequences,athletes,partition,bow);
@@ -671,7 +680,7 @@ function validateDataset(sequences,athletes,bow,partition,allSequences=sequences
 }
 async function renderDatasetValidator(){
  const root=$("#dataset-validator-content");if(!root||!selectedAthlete)return;
- const [athletes,allSequences]=await Promise.all([db.getAll("athletes"),db.getAll("poseSequences")]);
+ const [athletes,storedSequences]=await Promise.all([db.getAll("athletes"),db.getAll("poseSequences")]);\n const allSequences=await attachVideoFingerprintMetadata(storedSequences);
  const split=selectedAthlete.datasetSplit,bow=selectedAthlete.bow;
  const members=athletes.filter(a=>a.bow===bow&&a.datasetSplit===split);
  const sequences=allSequences.filter(s=>members.some(a=>a.id===s.athleteId)&&s.bow===bow);
@@ -848,7 +857,8 @@ function assessCaptureQuality(frames){
  return {version:1,frameCount:frames.length,meanKeypointVisibility:+average.toFixed(3),framesWithEdgeLandmarks:edgeFrames.length,visibilityBand:average>=.85?"high":average>=.65?"moderate":"low",limitations:"Indicador automático aproximado de visibilidad y posible recorte; no evalúa calibración geométrica, escala física ni calidad biomecánica."};
 }
 
-async function savePoseSequence(frames,videoRecord=null,captureProtocol=activeCaptureProtocol) {\n   let videoSha256=null;\n   if(videoRecord?.blob&&globalThis.crypto?.subtle){try{const digest=await crypto.subtle.digest("SHA-256",await videoRecord.blob.arrayBuffer());videoSha256=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");}catch(error){console.warn("No se pudo calcular la huella del video:",error);}}
+async function savePoseSequence(frames,videoRecord=null,captureProtocol=activeCaptureProtocol) {
+   let videoSha256=null;\n   if(videoRecord?.blob&&globalThis.crypto?.subtle){try{const digest=await crypto.subtle.digest("SHA-256",await videoRecord.blob.arrayBuffer());videoSha256=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");}catch(error){console.warn("No se pudo calcular la huella del video:",error);}}
   if (!frames.length || !selectedAthlete || !activeSession) return;
   const sequenceId=uuid();
   const captureSetup=readCaptureSetup(),captureQuality=assessCaptureQuality(frames);
