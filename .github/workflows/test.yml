@@ -13,4 +13,4 @@ jobs:
         with:
           node-version: 22
       - run: for file in src/*.js; do node --check "$file"; done
-      - run: npm test # Unit tests and syntax checks for v43 capture isolation
+      - run: npm test # Unit tests and syntax checks for dataset isolation
