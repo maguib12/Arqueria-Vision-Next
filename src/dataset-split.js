@@ -15,7 +15,6 @@ export function validateAthleteSplitIsolation(sequences,athletes,expectedPartiti
  const sequenceIds=new Set(),athleteIds=new Set(),identityPartitions=new Map();
  if(!VALID_PARTITIONS.has(expectedPartition))issues.push("invalid-target-partition");
  for(const athlete of profiles){
-  if(athlete.bow!==bow)continue;
   const partition=VALID_PARTITIONS.has(athlete.datasetSplit)?athlete.datasetSplit:"unassigned";
   const group=typeof athlete.athleteIdentityGroupId==="string"?athlete.athleteIdentityGroupId.trim():"";
   if(!group)continue;
