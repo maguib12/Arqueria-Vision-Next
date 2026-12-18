@@ -48,7 +48,7 @@ function makeSerializedDatabase(seed={}){
       getAll(){
        const request={};
        const execute=()=>{
-        pending++;
+        hadRequests=true;pending++;
         queueMicrotask(()=>{
          request.result=data[name].map(row=>({...row}));
          request.onsuccess?.();pending--;maybeComplete();
