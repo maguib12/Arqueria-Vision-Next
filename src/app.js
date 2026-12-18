@@ -195,7 +195,10 @@ async function renderTechnicalComparison(){
  root.replaceChildren();
  const shotById=new Map(shots.map(s=>[s.id,s]));
  const linked=sequences.filter(s=>s.shotId&&shotById.has(s.shotId)&&s.bow===selectedAthlete.bow);
- if(!linked.length){const p=document.createElement("p");p.className="muted";p.textContent="Aún no hay secuencias vinculadas a flechas puntuadas. Vincula una grabación con una flecha para habilitar la comparación.";root.append(p);return;}
+ const trace=document.createElement("section");trace.className="shot-sequence-trace";const traceTitle=document.createElement("strong");traceTitle.textContent="Trazabilidad de flechas y perspectivas";trace.append(traceTitle);const traceNote=document.createElement("p");traceNote.className="muted";traceNote.textContent="Relación explícita guardada entre flechas puntuadas y secuencias. Una flecha puede tener varias capturas; la perspectiva solo se muestra si fue registrada.";trace.append(traceNote);
+ const recentShots=[...shots].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)).slice(0,20);
+ recentShots.forEach(shot=>{const captures=sequences.filter(seq=>seq.shotId===shot.id&&seq.bow===selectedAthlete.bow);const row=document.createElement("div");row.className="comparison-row";const score=document.createElement("strong");score.textContent="Flecha "+(shot.score===0?"M":shot.score);const info=document.createElement("span");const views=captures.map(seq=>(CAMERA_VIEWS[seq.cameraView]?.label||seq.cameraView||"Perspectiva no registrada")+" · "+(seq.id||"sin ID"));info.textContent=captures.length?captures.length+" captura(s): "+views.join(" | "):"Sin secuencia vinculada";const date=document.createElement("small");date.textContent=dateLabel(shot.createdAt);row.append(score,info,date);trace.append(row);});root.append(trace);
+ if(!linked.length){const p=document.createElement("p");p.className="muted";p.textContent="Aún no hay secuencias vinculadas a flechas puntuadas. Vincula una grabación para habilitar la comparación técnica.";root.append(p);return;}
  const perspectives=[...new Set(linked.map(s=>s.cameraView||"unknown"))];
  const select=document.createElement("select");select.setAttribute("aria-label","Perspectiva para comparar");
  perspectives.forEach(view=>select.add(new Option(CAMERA_VIEWS[view]?.label||view,view)));
