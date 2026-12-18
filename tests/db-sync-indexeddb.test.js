@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { indexedDB } from "fake-indexeddb";
+
+globalThis.indexedDB = indexedDB;
 import { ArcheryDB } from "../src/db.js";
 
 const DB_NAME = "arqueria-vision-next";
