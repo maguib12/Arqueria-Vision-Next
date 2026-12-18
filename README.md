@@ -110,3 +110,9 @@ Esta relación permite contextualizar cambios medidos con observaciones profesio
 Cada secuencia guardada puede recibir una revisión humana independiente para preparación, elevación, apertura/tracción, anclaje, apuntado/expansión, suelta y seguimiento. Para cada fase se puede marcar «Correcta», «Requiere revisión» o «No evaluable», con comentario opcional. Se permite guardar evaluaciones parciales y actualizar la revisión posteriormente.
 
 La evaluación queda asociada al registro de la secuencia (propiedad phaseReview) y se conserva en la copia JSON existente. No modifica las etiquetas heurísticas generadas durante la captura ni las convierte en verdad de referencia. La calidad de esta información depende del criterio y consistencia del entrenador; todavía no es una rúbrica validada ni un conjunto de datos de entrenamiento curado.
+
+
+## Curación y exportación de secuencias revisadas
+El panel de curación resume, para el arquero y modalidad seleccionados, cuántas secuencias tienen una evaluación humana y cuántas fases fueron marcadas como correctas, por revisar o no evaluables. Permite exportar a JSON únicamente las secuencias que contienen al menos un estado de revisión, incluyendo metadatos, frames capturados y comentarios manuales.
+
+El archivo se limita al arquero seleccionado y conserva modalidad, perspectiva, versión de modelo, sesión y vínculo opcional con flecha. La exportación identifica explícitamente el alcance de anotación como «sequence-level»: la revisión actual evalúa una secuencia completa, no delimita el instante inicial/final de cada fase. Por ello, no debe tratarse como un dataset supervisado listo para entrenar clasificación temporal. Antes de entrenar será necesario etiquetar intervalos temporales por fase, revisar calidad/consistencia entre entrenadores y separar conjuntos de entrenamiento, validación y prueba evitando fuga de secuencias de una misma sesión o arquero.
