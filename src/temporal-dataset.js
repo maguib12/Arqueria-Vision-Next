@@ -143,3 +143,45 @@ export function assessPhaseAnnotationConsistency(sequence){
   limitations:["This report checks annotation structure and chronology only; it cannot determine whether the coach assigned the correct phase.","Partial annotations are allowed; missing phases and unlabelled gaps are warnings, not inferred labels.","Expected phase order is a review aid and may not represent every athlete's valid execution or recording crop."]
  };
 }
+
+
+/** Compares two independent sets of human-authored inclusive frame intervals. */
+export function comparePhaseAnnotations(primary={},secondary={},frameCount=0){
+ const phases=[...new Set([...Object.keys(primary||{}),...Object.keys(secondary||{})])];
+ const details=[];
+ let intersectionTotal=0,unionTotal=0,comparedFrames=0,matchingFrames=0;
+ for(const phase of phases){
+  const a=primary?.[phase],b=secondary?.[phase];
+  const valid=x=>Number.isInteger(x?.frameStart)&&Number.isInteger(x?.frameEnd)&&x.frameStart>=0&&x.frameEnd>=x.frameStart&&(!frameCount||x.frameEnd<frameCount);
+  const validA=valid(a),validB=valid(b);
+  if(!validA||!validB){
+   details.push({phase,status:validA?"missing-second":validB?"missing-primary":"invalid-or-missing",intersection:0,union:0,iou:null,startDelta:null,endDelta:null});
+   continue;
+  }
+  const intersection=Math.max(0,Math.min(a.frameEnd,b.frameEnd)-Math.max(a.frameStart,b.frameStart)+1);
+  const lenA=a.frameEnd-a.frameStart+1,lenB=b.frameEnd-b.frameStart+1;
+  const union=lenA+lenB-intersection;
+  const iou=union?intersection/union:0;
+  const startDelta=Math.abs(a.frameStart-b.frameStart),endDelta=Math.abs(a.frameEnd-b.frameEnd);
+  intersectionTotal+=intersection;unionTotal+=union;
+  const lo=Math.min(a.frameStart,b.frameStart),hi=Math.max(a.frameEnd,b.frameEnd);
+  comparedFrames+=hi-lo+1;
+  for(let frame=lo;frame<=hi;frame++){
+   const inA=frame>=a.frameStart&&frame<=a.frameEnd;
+   const inB=frame>=b.frameStart&&frame<=b.frameEnd;
+   if(inA===inB)matchingFrames++;
+  }
+  details.push({phase,status:"compared",intersection,union,iou:+iou.toFixed(4),startDelta,endDelta});
+ }
+ const compared=details.filter(x=>x.status==="compared");
+ return{
+  status:compared.length?"compared":"insufficient",
+  phaseCount:phases.length,comparedPhaseCount:compared.length,
+  missingOrInvalidPhaseCount:phases.length-compared.length,
+  meanPhaseIoU:compared.length?+(compared.reduce((n,x)=>n+x.iou,0)/compared.length).toFixed(4):null,
+  microIoU:unionTotal?+(intersectionTotal/unionTotal).toFixed(4):null,
+  frameAgreement:comparedFrames?+(matchingFrames/comparedFrames).toFixed(4):null,
+  phases:details,
+  limitations:["IoU compares temporal overlap per phase; it is not proof that either annotator is correct.","Frame agreement is calculated over each phase's combined frame span, not as a global multi-class statistic.","Missing or invalid phase intervals are reported separately and are not treated as agreement.","No Cohen kappa or reliability certification is claimed."]
+ };
+}
