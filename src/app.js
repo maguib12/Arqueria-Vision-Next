@@ -265,7 +265,8 @@ async function renderCoachNotes(){
 }
 
 
-let stopCurrentPosePlayback=()=>{};\nfunction adjudicationStatusLabel(status){return status==="complete"?"Completa":status==="partial"?"Parcial":status==="blocked"?"Bloqueada":"Pendiente";}
+let stopCurrentPosePlayback=()=>{};
+function adjudicationStatusLabel(status){return status==="complete"?"Completa":status==="partial"?"Parcial":status==="blocked"?"Bloqueada":"Pendiente";}
 const REVIEW_PHASES=[["preparation","Preparación"],["elevation","Elevación"],["opening","Apertura / tracción"],["anchor","Anclaje"],["aim","Apuntado / expansión"],["release","Suelta"],["followThrough","Seguimiento"]];
 async function renderPhaseReview(){
  const root=$("#phase-review");if(!root||!selectedAthlete)return;
