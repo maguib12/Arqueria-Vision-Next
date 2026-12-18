@@ -1367,4 +1367,5 @@ $("#import-backup-file").addEventListener("change",async e=>{const file=e.target
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&cameraCoach)shutdownCamera(true);});
 window.addEventListener("pagehide",()=>{if(cameraCoach)shutdownCamera(false);});
 
-renderSyncConflicts().catch(error=>console.warn("No se pudieron cargar conflictos de sincronización:",error));\nrenderSyncStatus().catch(error=>console.warn("No se pudo cargar el estado de sincronización:",error));
+renderSyncConflicts().catch(error=>console.warn("No se pudieron cargar conflictos de sincronización:",error));
+renderSyncStatus().catch(error=>console.warn("No se pudo cargar el estado de sincronización:",error));
