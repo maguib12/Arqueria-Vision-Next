@@ -217,6 +217,18 @@ test("validates sequence, athlete, session and shot references",()=>{
  assert.equal(valid.linkedShots,1);
 });
 
+test("warns for legacy shot links without manual-link metadata",()=>{
+ const report=validateSequenceLinkIntegrity([{id:"q1",athleteId:"a1",sessionId:"ss1",shotId:"sh1",bow:"recurvo"}],[{id:"ss1",athleteId:"a1",bow:"recurvo"}],[{id:"sh1",athleteId:"a1",sessionId:"ss1"}],[{id:"a1",bow:"recurvo"}]);
+ assert.ok(report.warnings.includes("sequence-shot-link-method-legacy-or-unspecified:q1"));
+});
+
+test("accepts explicit manual shot-link metadata and multiple views of one shot",()=>{
+ const sequences=[{id:"q1",athleteId:"a1",sessionId:"ss1",shotId:"sh1",shotLinkMethod:"manual",shotLinkedAt:"2026-01-02T10:00:00Z",bow:"recurvo"},{id:"q2",athleteId:"a1",sessionId:"ss1",shotId:"sh1",shotLinkMethod:"manual",shotLinkedAt:"2026-01-02T10:00:01Z",bow:"recurvo"}];
+ const report=validateSequenceLinkIntegrity(sequences,[{id:"ss1",athleteId:"a1",bow:"recurvo"}],[{id:"sh1",athleteId:"a1",sessionId:"ss1"}],[{id:"a1",bow:"recurvo"}]);
+ assert.equal(report.status,"clear");
+ assert.equal(report.linkedShots,2);
+});
+
 test("blocks a sequence linked to a shot from another session",()=>{
  const athletes=[{id:"a1",bow:"recurvo"}];
  const sessions=[{id:"ss1",athleteId:"a1",bow:"recurvo"},{id:"ss2",athleteId:"a1",bow:"recurvo"}];
