@@ -37,3 +37,26 @@ export function validateAthleteSplitIsolation(sequences,athletes,expectedPartiti
  if(athleteIds.size<2)warnings.push("fewer-than-two-athletes-for-generalization-check");
  return{status:issues.length?"blocked":warnings.length?"review":"clear",issues,warnings,athleteCount:athleteIds.size,sequenceCount:(sequences||[]).length,partition:expectedPartition,splitUnit:"athlete-profile-with-optional-manual-identity-group"};
 }
+
+
+/** Detects exact duplicate video files assigned to different dataset partitions. */
+export function validateCaptureFingerprintIsolation(sequences,athletes){
+ const issues=[],warnings=[],athleteById=new Map((athletes||[]).map(a=>[a.id,a])),fingerprints=new Map();
+ let videosWithoutFingerprint=0;
+ for(const sequence of sequences||[]){
+  if(!sequence.videoPresent)continue;
+  const fingerprint=typeof sequence.videoSha256==="string"?sequence.videoSha256.trim().toLowerCase():"";
+  if(!fingerprint){videosWithoutFingerprint++;continue;}
+  const athlete=athleteById.get(sequence.athleteId);
+  if(!athlete)continue;
+  const partition=VALID_PARTITIONS.has(athlete.datasetSplit)?athlete.datasetSplit:"unassigned";
+  if(!fingerprints.has(fingerprint))fingerprints.set(fingerprint,[]);
+  fingerprints.get(fingerprint).push({sequenceId:sequence.id,athleteId:athlete.id,partition});
+ }
+ for(const [fingerprint,records] of fingerprints){
+  const partitions=new Set(records.map(x=>x.partition));
+  if(partitions.size>1)issues.push("duplicate-video-across-partitions:"+fingerprint.slice(0,12)+":"+[...partitions].sort().join(","));
+ }
+ if(videosWithoutFingerprint)warnings.push("videos-without-fingerprint:"+videosWithoutFingerprint);
+ return{status:issues.length?"blocked":warnings.length?"review":"clear",issues,warnings,videoCount:[...fingerprints.values()].reduce((n,x)=>n+x.length,0),fingerprintedFiles:fingerprints.size,videosWithoutFingerprint};
+}
