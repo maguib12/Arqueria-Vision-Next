@@ -88,3 +88,9 @@ La línea base se calcula por arquero, modalidad y perspectiva, usando exclusiva
 La interfaz presenta promedio, desviación estándar entre secuencias y número de secuencias válidas por métrica. Se requieren al menos tres secuencias para marcar una métrica como línea base inicial disponible; antes de ese mínimo se muestra como preliminar. No se mezclan perspectivas ni modalidades y no se usa un valor poblacional como objetivo ideal.
 
 La línea base describe el patrón histórico del propio arquero bajo las condiciones de captura existentes. No certifica una técnica correcta, no recomienda cambios automáticamente y puede verse afectada por posición de cámara, distancia, iluminación, equipo y calidad de detección. Para una línea base robusta se recomienda recopilar secuencias en varias sesiones con encuadre consistente.
+
+
+## Seguimiento longitudinal entre sesiones
+El panel longitudinal agrupa secuencias por sesión del mismo arquero, modalidad y perspectiva. Primero calcula un promedio por secuencia y luego un promedio por sesión, para reducir el peso de grabaciones largas. Permite seleccionar una métrica y revisar su promedio por sesión, cantidad de secuencias válidas y diferencia numérica respecto a la sesión anterior.
+
+El cambio entre sesiones es estrictamente descriptivo: no se etiqueta como mejora o retroceso porque aún no existen objetivos técnicos validados ni corrección por cambios de cámara, equipo, fatiga o condiciones de entrenamiento. Solo se incluyen frames con calidad utilizable y confianza de métrica ≥65%.
