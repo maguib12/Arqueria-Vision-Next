@@ -1,7 +1,7 @@
 import { db } from "./db.js";
 import { CameraPoseCoach } from "./camera.js";
 import { buildAthleteBaselines } from "./athlete-baseline.js";
-import { normalizePoseSequence } from "./dataset-preprocessing.js";
+import { normalizePoseSequence, assessNormalizedSequence } from "./dataset-preprocessing.js";
 
 const $ = (selector) => document.querySelector(selector);
 const uuid = () => crypto.randomUUID();
@@ -432,14 +432,19 @@ async function renderStructuredTrainingExport(){
    return reviewed||hasIntervals;
   });
   const validation=validateDataset(annotated,athletes,bow);
+  const qualityChecks=annotated.map(seq=>{const normalized=normalizePoseSequence(seq,{minVisibility:0.45});return{sequenceId:seq.id,report:assessNormalizedSequence(seq,normalized)};});
+  const qualityBlocked=qualityChecks.filter(item=>item.report.status==="blocked");
+  const qualityReview=qualityChecks.filter(item=>item.report.status==="review");
   status.replaceChildren();
   const badge=document.createElement("p");badge.className="quality-status "+(validation.issues.length?"insufficient":validation.warnings.length?"review":"candidate");
-  badge.textContent=validation.issues.length?"Exportación bloqueada: "+validation.issues.length+" error(es)":validation.warnings.length?"Puede exportarse con "+validation.warnings.length+" advertencia(s)":"Sin alertas estructurales detectadas";
+  badge.textContent=validation.issues.length?"Exportación bloqueada: "+validation.issues.length+" error(es)":qualityBlocked.length?"Exportación bloqueada: "+qualityBlocked.length+" secuencia(s) sin normalización válida":validation.warnings.length||qualityReview.length?"Puede exportarse con "+(validation.warnings.length+qualityReview.length)+" advertencia(s)":"Sin alertas estructurales ni de preprocesamiento";
   status.append(badge);
   const counts=document.createElement("p");counts.className="muted";counts.textContent=members.length+" arqueros en partición · "+annotated.length+" secuencias anotadas elegibles · "+annotated.reduce((n,s)=>n+(s.frames||[]).length,0)+" frames · "+new Set(annotated.map(s=>s.cameraView||"unknown")).size+" perspectivas.";
   status.append(counts);
+  const qualityLine=document.createElement("p");qualityLine.className="muted";qualityLine.textContent="Preprocesamiento: "+qualityChecks.filter(x=>x.report.status==="candidate").length+" candidatas · "+qualityReview.length+" para revisar · "+qualityBlocked.length+" bloqueadas. Se comprueban continuidad temporal, cobertura anatómica visible y estabilidad de escala torso.";status.append(qualityLine);
+  if(qualityReview.length){const q=document.createElement("p");q.className="muted";q.textContent="Revisión de calidad: "+qualityReview.slice(0,4).map(x=>x.sequenceId+": "+x.report.warnings.join(", ")).join(" · ");status.append(q);}
   if(validation.warnings.length){const p=document.createElement("p");p.className="muted";p.textContent="Advertencias: "+validation.warnings.slice(0,5).join(" ");status.append(p);}
-  button.disabled=!annotated.length||validation.issues.length>0;
+  button.disabled=!annotated.length||validation.issues.length>0||qualityBlocked.length>0;
   button.onclick=()=>{
    const groups=new Map();
    annotated.forEach(seq=>{
@@ -465,6 +470,7 @@ async function renderStructuredTrainingExport(){
      sampleCount:frames.length,captureQuality:seq.captureQuality||null,captureProtocol:seq.captureProtocol||null,
      captureSetup:seq.captureSetup||null,
      preprocessing:normalizePoseSequence(seq,{minVisibility:0.45}),
+     preprocessingQuality:assessNormalizedSequence(seq,normalizePoseSequence(seq,{minVisibility:0.45})),
      annotations:{scope:"human-authored",phaseReview:seq.phaseReview||null,phaseIntervals:validIntervals},
      frames
     });
