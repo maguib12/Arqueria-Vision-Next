@@ -22,7 +22,7 @@ function makeSerializedDatabase(seed={}){
   transaction(names,mode){
    calls.push({names:[...names],mode});
    if(mode!=="readwrite")throw new Error("Unexpected transaction mode");
-   let pending=0,completionQueued=false,activated=false;
+   let pending=0,completionQueued=false,activated=false,hadRequests=false;
    const deferred=[];
    const tx={
     abort(){tx.onabort?.();},
@@ -36,7 +36,7 @@ function makeSerializedDatabase(seed={}){
       get(key){
        const request={};
        const execute=()=>{
-        pending++;
+        hadRequests=true;pending++;
         queueMicrotask(()=>{
          request.result=data[name].find(row=>row[keyFor(name,row)]===key);
          request.onsuccess?.();pending--;maybeComplete();
@@ -72,7 +72,7 @@ function makeSerializedDatabase(seed={}){
     }
    };
    const maybeComplete=()=>{
-    if(!activated||pending||completionQueued)return;
+    if(!activated||!hadRequests||pending||completionQueued)return;
     completionQueued=true;
     queueMicrotask(()=>{
      tx.oncomplete?.();
