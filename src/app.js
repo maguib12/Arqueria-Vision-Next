@@ -477,9 +477,9 @@ $("#shot-form").addEventListener("submit", async (event) => {
 function beginVideoRecording(stream){
  videoRecorder=null;videoChunks=[];videoRecordingStartPerf=null;
  if(typeof MediaRecorder==="undefined"){toast("Este navegador no permite grabar video. Se guardarán únicamente los landmarks.");return false;}
- const candidates=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"];
- const mimeType=candidates.find(type=>MediaRecorder.isTypeSupported?.(type))||"";
- try{videoRecorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);videoRecordingStartPerf=performance.now();videoRecorder.ondataavailable=e=>{if(e.data?.size)videoChunks.push(e.data);};videoRecorder.start(250);return true;}
+ const candidates=["video/mp4;codecs=avc1.42E01E","video/mp4","video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"];
+ const mimeType=candidates.find(type=>typeof MediaRecorder.isTypeSupported==="function"&&MediaRecorder.isTypeSupported(type))||"";
+ try{videoRecorder=new MediaRecorder(stream,{...(mimeType?{mimeType}:{}),videoBitsPerSecond:2500000});videoRecordingStartPerf=performance.now();videoRecorder.ondataavailable=e=>{if(e.data?.size)videoChunks.push(e.data);};videoRecorder.onerror=()=>{videoChunks=[];toast("El navegador reportó un error de grabación de video.");};videoRecorder.start(250);return true;}
  catch(error){videoRecorder=null;videoChunks=[];videoRecordingStartPerf=null;toast("No se pudo grabar video en este navegador; se conservarán los landmarks.");return false;}
 }
 function finishVideoRecording(){
