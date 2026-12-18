@@ -451,6 +451,64 @@ async function renderSequenceQuality(){
  };
  select.addEventListener("change",render);select.value=seqs[0].id;render();
 }
+function validateDataset(sequences,athletes,bow){
+ const issues=[],warnings=[],ids=new Set(),views=new Set(),stats={total:sequences.length,reviewed:0,temporal:0,frames:0,annotatedFrames:0};
+ const athleteIds=new Set();
+ sequences.forEach(seq=>{
+  if(ids.has(seq.id))issues.push("ID de secuencia duplicado: "+seq.id);ids.add(seq.id);athleteIds.add(seq.athleteId);
+  if(seq.bow!==bow)issues.push("Modalidad inesperada en secuencia "+seq.id+".");
+  if(seq.cameraView)views.add(seq.cameraView);else warnings.push("Secuencia sin perspectiva registrada: "+seq.id+".");
+  const frames=Array.isArray(seq.frames)?seq.frames:[];stats.frames+=frames.length;
+  const review=seq.phaseReview?.phases||{};if(Object.values(review).some(p=>["correcto","revisar","no-evaluable"].includes(p?.status)))stats.reviewed++;
+  const intervals=seq.phaseIntervals?.phases||{};if(Object.keys(intervals).length)stats.temporal++;
+  Object.entries(intervals).forEach(([phase,item])=>{
+   const start=item?.frameStart,end=item?.frameEnd;
+   if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<start||end>=frames.length)issues.push("Intervalo temporal inválido ("+phase+") en secuencia "+seq.id+".");
+   if(Number.isFinite(item?.timestampStartMs)&&Number.isFinite(item?.timestampEndMs)&&item.timestampEndMs<item.timestampStartMs)issues.push("Tiempos invertidos en intervalo "+phase+" de "+seq.id+".");
+  });
+  stats.annotatedFrames+=Object.values(intervals).reduce((sum,item)=>sum+(Number.isInteger(item?.frameStart)&&Number.isInteger(item?.frameEnd)&&item.frameEnd>=item.frameStart?item.frameEnd-item.frameStart+1:0),0);
+  if(!frames.length)issues.push("Secuencia sin frames: "+seq.id+".");
+  if(frames.length<10)warnings.push("Secuencia corta (<10 frames): "+seq.id+".");
+  const q=analyzeSequenceQuality(seq);if(q.status==="insufficient")warnings.push("Seguimiento insuficiente según indicadores v24: "+seq.id+".");
+  if(!seq.captureProtocol)warnings.push("Sin protocolo de captura registrado: "+seq.id+".");
+  if(!seq.phaseReview?.phases&&!Object.keys(intervals).length)warnings.push("Sin etiquetas humanas de fase: "+seq.id+".");
+  const timestamps=frames.map(f=>f.timestampMs).filter(Number.isFinite);
+  for(let i=1;i<timestamps.length;i++)if(timestamps[i]<timestamps[i-1]){issues.push("Timestamps no monotónicos en secuencia "+seq.id+".");break;}
+  if(timestamps.length&&timestamps.length!==frames.length)warnings.push("Frames con timestamp ausente/no numérico: "+seq.id+".");
+ });
+ if(views.size>1)warnings.push("El conjunto contiene varias perspectivas ("+[...views].join(", ")+"). Entrénalas como dominios separados o verifica que el diseño del modelo las admita.");
+ const splitValues=new Set(athletes.filter(a=>athleteIds.has(a.id)).map(a=>a.datasetSplit||"unassigned"));
+ if(splitValues.size>1)issues.push("Contaminación potencial: los arqueros incluidos pertenecen a particiones distintas.");
+ if(athleteIds.size<2)warnings.push("Menos de dos arqueros en el conjunto; no permite evaluar generalización entre deportistas.");
+ if(!stats.reviewed&&!stats.temporal)warnings.push("No hay secuencias con etiquetas humanas; el conjunto no tiene anotaciones de fase utilizables.");
+ const status=issues.length?"blocked":warnings.length?"review":"clear";
+ return {status,issues,warnings,stats,athleteCount:athleteIds.size,viewCount:views.size};
+}
+async function renderDatasetValidator(){
+ const root=$("#dataset-validator-content");if(!root||!selectedAthlete)return;
+ const [athletes,allSequences]=await Promise.all([db.getAll("athletes"),db.getAll("poseSequences")]);
+ const split=selectedAthlete.datasetSplit,bow=selectedAthlete.bow;
+ const members=athletes.filter(a=>a.bow===bow&&a.datasetSplit===split);
+ const sequences=allSequences.filter(s=>members.some(a=>a.id===s.athleteId)&&s.bow===bow);
+ root.replaceChildren();
+ const select=document.createElement("select");select.setAttribute("aria-label","Partición que se va a validar");
+ [["train","Entrenamiento"],["validation","Validación"],["test","Prueba"]].forEach(([v,l])=>select.add(new Option(l,v)));
+ select.value=["train","validation","test"].includes(split)?split:"train";
+ const report=document.createElement("div");report.className="dataset-validation-report";root.append(select,report);
+ const render=()=>{
+  const group=athletes.filter(a=>a.bow===bow&&a.datasetSplit===select.value);
+  const ids=new Set(group.map(a=>a.id));
+  const rows=allSequences.filter(s=>ids.has(s.athleteId)&&s.bow===bow);
+  const result=validateDataset(rows,athletes,bow);report.replaceChildren();
+  const badge=document.createElement("p");badge.className="quality-status "+(result.status==="blocked"?"insufficient":result.status==="review"?"review":"candidate");badge.textContent=result.status==="blocked"?"Bloqueado por inconsistencias":result.status==="review"?"Requiere revisión":"Sin alertas detectadas";report.append(badge);
+  const summary=document.createElement("div");summary.className="quality-metrics-grid";
+  [["Arqueros",result.athleteCount],["Secuencias",result.stats.total],["Frames",result.stats.frames],["Secuencias revisadas",result.stats.reviewed],["Con intervalos temporales",result.stats.temporal],["Frames anotados (suma inclusiva)",result.stats.annotatedFrames],["Perspectivas",result.viewCount]].forEach(([name,value])=>{const card=document.createElement("div");card.className="quality-metric";const label=document.createElement("span");label.textContent=name;const val=document.createElement("strong");val.textContent=value;card.append(label,val);summary.append(card);});report.append(summary);
+  const addList=(title,items)=>{const section=document.createElement("section");section.className="dataset-validation-list";const h=document.createElement("strong");h.textContent=title+" ("+items.length+")";section.append(h);if(!items.length){const p=document.createElement("p");p.className="muted";p.textContent="Ninguna.";section.append(p);}else{const ul=document.createElement("ul");items.forEach(item=>{const li=document.createElement("li");li.textContent=item;ul.append(li);});section.append(ul);}report.append(section);};
+  addList("Errores que bloquean la exportación conceptual",result.issues);addList("Advertencias para revisión",result.warnings);
+  const note=document.createElement("p");note.className="muted";note.textContent="Este validador realiza controles estructurales y de consistencia. No valida la corrección biomecánica, la calidad visual real, la exactitud de las etiquetas ni la suficiencia estadística. “Sin alertas” no equivale a dataset científicamente validado.";report.append(note);
+ };
+ select.addEventListener("change",render);render();
+}
 async function renderAthleteData() {
   if (!selectedAthlete) return;
   const [sessions, shots] = await Promise.all([
@@ -464,6 +522,7 @@ async function renderAthleteData() {
   await renderCoachNotes();
   await renderPhaseReview();
   await renderDatasetCuration();
+  await renderDatasetValidator();
   await renderSequenceQuality();
   $("#stat-sessions").textContent = sessions.length;
   $("#stat-shots").textContent = shots.length;
