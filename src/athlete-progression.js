@@ -24,7 +24,7 @@ function theilSenPer30Days(points){
  return median(slopes);
 }
 function setupIsKnown(setup){
- return !!setup&&["distanceCm","cameraHeightCm","downTiltDeg"].every(key=>Number.isFinite(setup[key])&&setup[key]>0)&&typeof setup.framing==="string"&&setup.framing==="full-body";
+ return !!setup&&Number.isFinite(setup.distanceCm)&&setup.distanceCm>0&&Number.isFinite(setup.cameraHeightCm)&&setup.cameraHeightCm>0&&Number.isFinite(setup.downTiltDeg)&&setup.downTiltDeg>=0&&typeof setup.framing==="string"&&setup.framing==="full-body";
 }
 /**
  * Descriptive within-athlete progression. One median per sequence, then one median
