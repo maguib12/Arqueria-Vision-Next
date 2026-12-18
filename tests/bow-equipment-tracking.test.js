@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import "fake-indexeddb/auto";
+import { BowEquipmentTracker, BowEquipmentDatabase, BOW_EQUIPMENT, createEquipmentSample } from "../src/bow-equipment-tracking.js";
+const detection=(component,x=.2,confidence=.95)=>({component,confidence,
+  box:{x1:x,y1:.2,x2:x+.1,y2:.5},
+  anchors:[{x,y:.2,confidence},{x:x+.1,y:.5,confidence}]});
+test("modalidades usan bases de datos físicamente separadas",()=>{
+ assert.notEqual(BOW_EQUIPMENT.recurvo.database,BOW_EQUIPMENT.compuesto.database);
+});
+test("el rastreador identifica componentes y exige confianza y anclajes",()=>{
+ const tracker=new BowEquipmentTracker("recurvo");
+ const result=tracker.update({timestampMs:100,detections:[
+  detection("string"),detection("upperLimb"),detection("lowerLimb"),
+  detection("grip"),detection("stabilizer"),detection("sight"),
+  detection("grip",.5,.4)
+ ]});
+ assert.equal(result.quality,"complete");assert.equal(result.observedCount,6);
+ assert.equal(result.components.grip.confidence,.95);
+});
+test("no inventa coordenadas cuando el componente queda ocluido",()=>{
+ const tracker=new BowEquipmentTracker("compuesto");
+ tracker.update({timestampMs:0,detections:[detection("string")]});
+ const result=tracker.update({timestampMs:50,detections:[]});
+ assert.equal(result.components.string.status,"occluded");
+ assert.equal(result.components.string.box,null);
+ assert.equal(result.quality,"insufficient");
+});
+test("suaviza seguimiento continuo sin reemplazar observación real",()=>{
+ const tracker=new BowEquipmentTracker("recurvo",{smoothingAlpha:.5});
+ tracker.update({timestampMs:0,detections:[detection("grip",.2)]});
+ const result=tracker.update({timestampMs:100,detections:[detection("grip",.4)]});
+ assert.equal(result.components.grip.continuous,true);
+ assert.ok(Math.abs(result.components.grip.box.x1-.3)<1e-9);
+ assert.equal(result.components.grip.observed,true);
+});
+test("rechaza mezcla de modalidad al guardar",async()=>{
+ const db=new BowEquipmentDatabase("recurvo");
+ await assert.rejects(()=>db.put({id:"x",bow:"compuesto"}),/mezclar modalidades/);
+});
+test("guarda y recupera muestras solo en la base de su modalidad",async()=>{
+ const tracker=new BowEquipmentTracker("compuesto");
+ const tracking=tracker.update({timestampMs:20,detections:[detection("sight")]});
+ const sample=createEquipmentSample({bow:"compuesto",athleteId:"a1",sequenceId:"s1",
+  timestampMs:20,frameWidth:1920,frameHeight:1080,view:"lateral-left",tracking});
+ const compound=new BowEquipmentDatabase("compuesto"),recurve=new BowEquipmentDatabase("recurvo");
+ await compound.put(sample);
+ assert.equal((await compound.byAthlete("a1")).length,1);
+ assert.equal((await recurve.byAthlete("a1")).length,0);
+});
