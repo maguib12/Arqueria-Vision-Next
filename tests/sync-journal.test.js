@@ -85,16 +85,16 @@ test("validates incoming relationships using the union of local and delta rows",
  assert.equal(validateSyncDeltaRelationships(incoming,local),true);
 });
 test("rejects incoming orphan sessions, shots and sequences",()=>{
- assert.throws(()=>validateSyncDeltaRelationships({sessions:[{id:"s2",athleteId:"missing"}]},relationData()),/arquero inexistente/);
- assert.throws(()=>validateSyncDeltaRelationships({shots:[{id:"f2",athleteId:"a1",sessionId:"missing"}]},relationData()),/sesión inexistente/);
- assert.throws(()=>validateSyncDeltaRelationships({poseSequences:[{id:"p2",athleteId:"a1",sessionId:"missing"}]},relationData()),/sesión inexistente/);
+ assert.throws(()=>validateSyncDeltaRelationships({sessions:[{id:"s2",athleteId:"missing"}]},relationData()),/registro inexistente/);
+ assert.throws(()=>validateSyncDeltaRelationships({shots:[{id:"f2",athleteId:"a1",sessionId:"missing"}]},relationData()),/registro inexistente/);
+ assert.throws(()=>validateSyncDeltaRelationships({poseSequences:[{id:"p2",athleteId:"a1",sessionId:"missing"}]},relationData()),/registro inexistente/);
 });
 test("rejects cross-athlete and cross-session shot links",()=>{
  assert.throws(()=>validateSyncDeltaRelationships({shots:[{id:"f2",athleteId:"a2",sessionId:"s1"}]},relationData()),/arquero distinto/);
  assert.throws(()=>validateSyncDeltaRelationships({poseSequences:[{id:"p2",athleteId:"a1",sessionId:"s1",shotId:"f2"}],shots:[{id:"f2",athleteId:"a1",sessionId:"s2"}],sessions:[{id:"s2",athleteId:"a1"}]},relationData()),/sesiones distintas/);
 });
 test("rejects videos whose sequence is missing or belongs to another athlete",()=>{
- assert.throws(()=>validateSyncDeltaRelationships({sequenceVideos:[{sequenceId:"missing",athleteId:"a1"}]},relationData()),/secuencia inexistente/);
+ assert.throws(()=>validateSyncDeltaRelationships({sequenceVideos:[{sequenceId:"missing",athleteId:"a1"}]},relationData()),/registro inexistente/);
  assert.throws(()=>validateSyncDeltaRelationships({sequenceVideos:[{sequenceId:"p1",athleteId:"a2"}]},relationData()),/arquero distinto/);
 });
 test("allows legacy records without optional session or shot references",()=>{
@@ -102,5 +102,5 @@ test("allows legacy records without optional session or shot references",()=>{
 });
 test("delta planner rejects orphan records before applying them",()=>{
  const e=base(1,"poseSequences","p2"),d=deltaPackage([e],{poseSequences:[{...e,record:{id:"p2",athleteId:"missing",sessionId:"s1"}}]});
- assert.throws(()=>planSyncDeltaApply(d,relationData(),0,"device-b"),/arquero inexistente/);
+ assert.throws(()=>planSyncDeltaApply(d,relationData(),0,"device-b"),/registro inexistente/);
 });
