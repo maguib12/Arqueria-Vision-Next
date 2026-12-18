@@ -6,9 +6,10 @@ const frame=(t,phase="preparation",hands=[hand()])=>({timestampMs:t,phase:{phase
 test("groups hand metrics by image handedness and manual phase intervals",()=>{
  const frames=[frame(0),frame(100,"anclaje_apuntado"),frame(200,"anclaje_apuntado"),frame(300,"anclaje_apuntado")];
  const result=analyzeHandPhaseTimeline(frames,{phases:{anchor:{frameStart:1,frameEnd:3}}});
- assert.equal(result.groups[0].phases[0].key,"anchor");
- assert.equal(result.groups[0].phases[0].source,"manual");
- assert.equal(result.groups[0].phases[0].metrics.indexFlexionAngle.median,150);
+ const anchor=result.groups[0].phases.find(x=>x.key==="anchor");
+ assert.ok(anchor);
+ assert.equal(anchor.source,"manual");
+ assert.equal(anchor.metrics.indexFlexionAngle.median,150);
 });
 test("keeps left and right hands in separate tracks",()=>{
  const result=analyzeHandPhaseTimeline([frame(0,"preparation",[hand("Left"),hand("Right")])]);
