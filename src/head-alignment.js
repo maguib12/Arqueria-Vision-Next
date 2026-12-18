@@ -76,7 +76,7 @@ export function drawHeadAlignmentOverlay(ctx,points,width,height,view="lateral-l
   eyePoints.forEach(point=>dot(point,"#55d6e8",Math.max(3,width/250)));
   const neutralEye=baseline?.metrics?.eyeHeightRelativeToShoulders?.value;
   if(Number.isFinite(neutralEye)&&ok(leftShoulder)&&ok(rightShoulder)){
-   const hips=[p[23],p[24]].filter(ok),scales=hips.map((hip,i)=>{const shoulder=i===0&&ok(p[23])?p[11]:p[12];return Math.hypot(shoulder.x-hip.x,shoulder.y-hip.y);}).filter(v=>v>.02);
+   const torsoPairs=[[p[11],p[23]],[p[12],p[24]]].filter(([shoulder,hip])=>ok(shoulder)&&ok(hip)),scales=torsoPairs.map(([shoulder,hip])=>Math.hypot(shoulder.x-hip.x,shoulder.y-hip.y)).filter(v=>v>.02);
    const torsoScale=scales.length?scales.reduce((a,b)=>a+b,0)/scales.length:0;
    const shoulderY=(leftShoulder.y+rightShoulder.y)*height/2;
    if(torsoScale>.02){const y=shoulderY+neutralEye*torsoScale*height;line({x:width*.04,y},{x:width*.96,y},"#c4a7ff",[4,8],Math.max(2,width/650));ctx.save();ctx.fillStyle="#c4a7ff";ctx.font=`${Math.max(11,width/82)}px sans-serif`;ctx.fillText("REFERENCIA NEUTRAL",width*.045,Math.max(18,y-7));ctx.restore();}
