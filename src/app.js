@@ -345,6 +345,12 @@ async function renderPhaseReview(){
   const frames=seq.frames||[];
   const duration=frames.length>1&&Number.isFinite(frames[0]?.timestampMs)&&Number.isFinite(frames.at(-1)?.timestampMs)?Math.max(0,frames.at(-1).timestampMs-frames[0].timestampMs):null;
   const info=document.createElement("p");info.className="muted";info.textContent=frames.length+" frames"+(duration!==null?" · "+(duration/1000).toFixed(2)+" s":"")+" · índices desde 0 · intervalo inclusivo";fields.append(info);
+  if(seq.videoShotTiming){
+   const timing=seq.videoShotTiming,phaseInfo=document.createElement("section");phaseInfo.className="hand-phase-timeline";
+   const heading=document.createElement("h4");heading.textContent="Fases generales marcadas en el video";phaseInfo.append(heading);
+   const detail=document.createElement("p");detail.className="muted";detail.textContent="Antes del disparo: 0 – "+timing.shotStartSeconds.toFixed(2)+" s · Durante el disparo: "+timing.shotStartSeconds.toFixed(2)+" – "+timing.shotEndSeconds.toFixed(2)+" s · Después del disparo: "+timing.shotEndSeconds.toFixed(2)+" – "+timing.durationSeconds.toFixed(2)+" s. Marcación manual del usuario; no es detección automática.";phaseInfo.append(detail);
+   fields.append(phaseInfo);
+  }
   const modeBox=document.createElement("label");modeBox.className="blind-mode-control";const modeToggle=document.createElement("input");modeToggle.type="checkbox";modeToggle.checked=revealPrimary;modeToggle.setAttribute("aria-label","Mostrar anotación primaria y adjudicación");modeToggle.addEventListener("change",()=>{revealPrimary=modeToggle.checked;history.classList.toggle("hidden",!revealPrimary);renderFields();});const modeText=document.createElement("span");modeText.textContent="Mostrar anotación A y adjudicación (solo responsable)";modeBox.append(modeToggle,modeText);fields.append(modeBox);const modeNotice=document.createElement("p");modeNotice.className="muted blind-mode-notice";modeNotice.textContent=revealPrimary?"Vista de responsable: se muestran las anotaciones A, B, comparación y adjudicación.":"Modo de anotación ciega: la interfaz oculta la evaluación y los intervalos A, la comparación y la adjudicación.";fields.append(modeNotice);
   const player=document.createElement("div");player.className="pose-sequence-player";
   const recordedVideo=document.createElement("video");recordedVideo.className="pose-sequence-video hidden";recordedVideo.controls=true;recordedVideo.playsInline=true;recordedVideo.preload="metadata";recordedVideo.setAttribute("aria-label","Video original de la secuencia");
