@@ -122,3 +122,9 @@ El archivo se limita al arquero seleccionado y conserva modalidad, perspectiva, 
 Cada secuencia permite marcar, de forma independiente de la evaluación cualitativa, el frame inicial y final inclusivos de preparación, elevación, apertura/tracción, anclaje, apuntado/expansión, suelta y seguimiento. Se permiten anotaciones parciales; cada intervalo debe tener ambos extremos, estar dentro del rango de frames y no superponerse con otro intervalo de esa secuencia. Cuando los frames incluyen `timestampMs`, también se guardan los tiempos relativos correspondientes.
 
 Los intervalos se almacenan en `phaseIntervals`; las evaluaciones cualitativas permanecen en `phaseReview`. La exportación temporal usa `annotationScope: "frame-intervals"` y contiene solo secuencias con al menos un intervalo manual. Las etiquetas no son generadas por el modelo ni están verificadas automáticamente. Antes de usarlas para entrenamiento, se recomienda doble revisión por entrenadores, medición de acuerdo entre anotadores y separación de entrenamiento/validación/prueba por arquero para reducir fuga de identidad.
+
+
+## Reproductor de revisión de secuencias
+El panel de revisión incorpora una línea de tiempo cuadro a cuadro para recorrer los landmarks corporales y de manos guardados, con controles de avance, reproducción, pausa y velocidad. Los botones de cada fase permiten copiar el frame actual como inicio o final del intervalo antes de guardar las etiquetas temporales.
+
+**Alcance:** actualmente se almacenan landmarks, métricas y metadatos; no se almacena el video original. Por eso el reproductor reconstruye el esqueleto y las manos detectadas sobre un fondo neutro, no reproduce la imagen real de cámara ni permite juzgar detalles visuales que no estén representados en los landmarks.
