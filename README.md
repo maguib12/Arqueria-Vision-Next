@@ -80,3 +80,11 @@ Las secuencias pueden asociarse opcionalmente a una flecha registrada de la sesi
 El panel de comparación agrupa secuencias vinculadas a flechas registradas del mismo arquero y modalidad, y permite seleccionar una perspectiva para evitar mezclar proyecciones distintas. Compara promedios descriptivos de métricas 2D con muestras utilizables y confianza de landmark/métrica igual o superior al 65%, separando flechas puntuadas entre 8–10 y 0–7.
 
 La comparación requiere secuencias asociadas manualmente a flechas. No usa la postura para predecir puntuación, no concluye que una variable cause un mejor resultado y no genera recomendaciones automáticas. Las fases mostradas siguen siendo heurísticas experimentales; la frecuencia de sus etiquetas no es todavía una medida validada de rendimiento. Los grupos pequeños deben interpretarse con cautela.
+
+
+## Línea base biomecánica individual
+La línea base se calcula por arquero, modalidad y perspectiva, usando exclusivamente sus secuencias guardadas. Cada secuencia aporta primero un promedio por métrica para evitar que una grabación más larga pese más que otra. Solo entran muestras de postura marcadas como utilizables y métricas con confianza igual o superior al 65%.
+
+La interfaz presenta promedio, desviación estándar entre secuencias y número de secuencias válidas por métrica. Se requieren al menos tres secuencias para marcar una métrica como línea base inicial disponible; antes de ese mínimo se muestra como preliminar. No se mezclan perspectivas ni modalidades y no se usa un valor poblacional como objetivo ideal.
+
+La línea base describe el patrón histórico del propio arquero bajo las condiciones de captura existentes. No certifica una técnica correcta, no recomienda cambios automáticamente y puede verse afectada por posición de cámara, distancia, iluminación, equipo y calidad de detección. Para una línea base robusta se recomienda recopilar secuencias en varias sesiones con encuadre consistente.
