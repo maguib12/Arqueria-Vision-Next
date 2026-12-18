@@ -284,3 +284,9 @@ Cada secuencia puede vincularse explícitamente con una flecha de la misma sesi�
 El validador del conjunto contrasta cada registro de `sequenceVideos` con su secuencia técnica y perfil de arquero. Bloquea videos huérfanos, referencias duplicadas, diferencias de propietario entre video y secuencia, perfiles inexistentes, blobs ausentes/no válidos y huellas SHA-256 con formato incorrecto. Los videos sin huella generan advertencia, pero no se bloquean por ese único motivo para mantener compatibilidad con capturas históricas o navegadores sin Web Crypto.
 
 Este control verifica integridad referencial y metadatos locales; no inspecciona el contenido audiovisual, no detecta videos recodificados ni demuestra independencia entre tomas. La huella SHA-256 sigue identificando únicamente archivos binarios idénticos. La validación se ejecuta sobre el almacén local completo antes de evaluar la partición seleccionada.
+
+
+## Sincronización temporal de video y landmarks (v49)
+El preflight del dataset compara, para cada captura con video, las marcas monotónicas del análisis de pose (`timestampMs`) con el tiempo relativo a la grabación (`videoTimeMs`). Comprueba que exista el video esperado, que el Blob no esté vacío, que ambas líneas temporales sean monotónicas, que el desplazamiento entre relojes permanezca estable y que el último frame de pose no exceda la duración registrada del video más una tolerancia conservadora. Los registros antiguos sin `videoTimeMs` se marcan para revisión, no se descartan automáticamente; las capturas sin video continúan siendo válidas como secuencias solo de landmarks.
+
+Los umbrales de desviación y duración son controles heurísticos de integridad temporal. No decodifican el archivo, no comparan imágenes reales con landmarks ni certifican sincronización audiovisual a nivel de códec. La validación se muestra en el informe de particiones y no reescribe datos históricos.
