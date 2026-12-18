@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateAthleteSplitIsolation, validateCaptureFingerprintIsolation, validateSessionEventIsolation, validateSequenceLinkIntegrity } from "../src/dataset-split.js";
+import { validateAthleteSplitIsolation, validateCaptureFingerprintIsolation, validateSessionEventIsolation, validateSequenceLinkIntegrity, validateCaptureTimeBounds } from "../src/dataset-split.js";
 import {
   buildTemporalWindows,
   comparePhaseAnnotations,
@@ -228,4 +228,24 @@ test("blocks a sequence linked to a shot from another session",()=>{
 test("blocks a shot whose athlete differs from its session owner",()=>{
  const report=validateSequenceLinkIntegrity([],[{id:"ss1",athleteId:"a1",bow:"recurvo"}],[{id:"sh1",athleteId:"a2",sessionId:"ss1"}],[{id:"a1",bow:"recurvo"},{id:"a2",bow:"compuesto"}]);
  assert.ok(report.issues.includes("shot-session-athlete-mismatch:sh1"));
+});
+
+
+test("blocks capture time bounds whose end precedes start",()=>{
+ const report=validateCaptureTimeBounds([{id:"q1",captureStartedAt:"2026-01-02T10:00:00Z",captureEndedAt:"2026-01-02T09:59:00Z"}]);
+ assert.equal(report.status,"blocked");
+ assert.ok(report.issues.includes("capture-end-before-start:q1"));
+});
+
+test("warns for legacy sequences without wall-clock capture bounds",()=>{
+ const report=validateCaptureTimeBounds([{id:"legacy"}]);
+ assert.equal(report.status,"review");
+ assert.equal(report.untimedSequences,1);
+});
+
+test("accepts valid capture bounds and checks capturedAt is inside them",()=>{
+ const valid=validateCaptureTimeBounds([{id:"q1",captureStartedAt:"2026-01-02T10:00:00Z",captureEndedAt:"2026-01-02T10:00:10Z",capturedAt:"2026-01-02T10:00:05Z"}]);
+ assert.equal(valid.status,"clear");
+ const outside=validateCaptureTimeBounds([{id:"q2",captureStartedAt:"2026-01-02T10:00:00Z",captureEndedAt:"2026-01-02T10:00:10Z",capturedAt:"2026-01-02T10:00:15Z"}]);
+ assert.ok(outside.warnings.includes("captured-at-outside-capture-window:q2"));
 });
