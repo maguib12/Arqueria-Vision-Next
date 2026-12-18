@@ -86,3 +86,60 @@ export function summarizeTemporalWindows(results){
   phaseCounts
  };
 }
+
+
+const EXPECTED_PHASE_ORDER=["preparation","elevation","opening","anchor","aim","release","followThrough"];
+
+/**
+ * Descriptive review of manual phase intervals. Missing phases and gaps are
+ * warnings because partial annotation is permitted; only malformed/overlapping
+ * intervals are structural errors. No labels are changed or inferred.
+ */
+export function assessPhaseAnnotationConsistency(sequence){
+ const frames=Array.isArray(sequence?.frames)?sequence.frames:[];
+ const intervals=phaseIntervalsFor(sequence).sort((a,b)=>(a.frameStart??Infinity)-(b.frameStart??Infinity));
+ const issues=[],warnings=[];
+ const valid=[];
+ for(const item of intervals){
+  if(!Number.isInteger(item.frameStart)||!Number.isInteger(item.frameEnd)||
+   item.frameStart<0||item.frameEnd<item.frameStart||item.frameEnd>=frames.length){
+   issues.push("invalid-interval:"+item.phase);
+  }else valid.push(item);
+ }
+ for(let i=1;i<valid.length;i++){
+  if(valid[i].frameStart<=valid[i-1].frameEnd)issues.push("overlapping-intervals:"+valid[i-1].phase+":"+valid[i].phase);
+ }
+ const ordered=valid.slice().sort((a,b)=>a.frameStart-b.frameStart);
+ const expectedRank=phase=>EXPECTED_PHASE_ORDER.indexOf(phase);
+ const known=ordered.filter(item=>expectedRank(item.phase)>=0);
+ const outOfOrder=[];
+ for(let i=1;i<known.length;i++){
+  if(expectedRank(known[i].phase)<expectedRank(known[i-1].phase)){
+   outOfOrder.push(known[i-1].phase+"→"+known[i].phase);
+  }
+ }
+ if(outOfOrder.length)warnings.push("phase-order-unusual");
+ const present=[...new Set(valid.map(item=>item.phase))];
+ const missingExpected=EXPECTED_PHASE_ORDER.filter(phase=>!present.includes(phase));
+ if(missingExpected.length)warnings.push("partial-phase-coverage");
+ const gaps=[];
+ for(let i=1;i<ordered.length;i++){
+  const gap=ordered[i].frameStart-ordered[i-1].frameEnd-1;
+  if(gap>0)gaps.push({after:ordered[i-1].phase,before:ordered[i].phase,frameCount:gap,frameStart:ordered[i-1].frameEnd+1,frameEnd:ordered[i].frameStart-1});
+ }
+ const labelledFrames=valid.reduce((n,item)=>n+item.frameEnd-item.frameStart+1,0);
+ const phaseDurations=Object.fromEntries(EXPECTED_PHASE_ORDER.filter(phase=>present.includes(phase)).map(phase=>[phase,valid.filter(item=>item.phase===phase).reduce((n,item)=>n+item.frameEnd-item.frameStart+1,0)]));
+ const shortIntervals=valid.filter(item=>item.frameEnd===item.frameStart).map(item=>item.phase);
+ if(shortIntervals.length)warnings.push("single-frame-phase-interval");
+ if(gaps.length)warnings.push("unlabelled-gaps-between-phases");
+ if(!frames.length)issues.push("empty-sequence");
+ const status=issues.length?"blocked":warnings.length?"review":"candidate";
+ return{
+  status,issues,warnings,frameCount:frames.length,intervalCount:valid.length,
+  labelledFrames,unlabelledFrames:Math.max(0,frames.length-labelledFrames),
+  labelledFrameRatio:frames.length?+(labelledFrames/frames.length).toFixed(3):0,
+  phaseOrder:known.map(item=>item.phase),outOfOrderTransitions:outOfOrder,
+  missingExpectedPhases:missingExpected,gaps,phaseDurations,singleFrameIntervals:shortIntervals,
+  limitations:["This report checks annotation structure and chronology only; it cannot determine whether the coach assigned the correct phase.","Partial annotations are allowed; missing phases and unlabelled gaps are warnings, not inferred labels.","Expected phase order is a review aid and may not represent every athlete's valid execution or recording crop."]
+ };
+}
