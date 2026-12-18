@@ -95,3 +95,13 @@ test("initial adjudication starts revision one without a fake history entry",()=
   assert.equal(result.revision,1);
   assert.deepEqual(result.history,[]);
 });
+
+
+test("archives a chain of adjudication revisions in chronological order",()=>{
+  const first=archiveAdjudicationRevision(null,{phases:{preparation:{frameStart:0,frameEnd:1}},approvedBy:"coach-a",decision:"adjudicated"});
+  const second=archiveAdjudicationRevision(first,{phases:{preparation:{frameStart:1,frameEnd:2}},approvedBy:"coach-b",decision:"adjudicated"});
+  const third=archiveAdjudicationRevision(second,{phases:{preparation:{frameStart:2,frameEnd:3}},approvedBy:"coach-c",decision:"consensus"});
+  assert.equal(third.revision,3);
+  assert.deepEqual(third.history.map(item=>item.approvedBy),["coach-a","coach-b"]);
+  assert.equal(third.approvedBy,"coach-c");
+});
