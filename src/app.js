@@ -257,7 +257,10 @@ async function renderPhaseReview(){
  const renderFields=()=>{
   const seq=sequences.find(s=>s.id===select.value);fields.replaceChildren();
   if(!seq){const p=document.createElement("p");p.className="muted";p.textContent="No hay secuencias guardadas para evaluar.";fields.append(p);return;}
-  const review=seq.phaseReview?.phases||{};
+  const review=seq.phaseReview?.phases||{},intervals=seq.phaseIntervals?.phases||{};
+  const frames=seq.frames||[];
+  const duration=frames.length>1&&Number.isFinite(frames[0]?.timestampMs)&&Number.isFinite(frames.at(-1)?.timestampMs)?Math.max(0,frames.at(-1).timestampMs-frames[0].timestampMs):null;
+  const info=document.createElement("p");info.className="muted";info.textContent=frames.length+" frames"+(duration!==null?" · "+(duration/1000).toFixed(2)+" s":"")+" · índices desde 0 · intervalo inclusivo";fields.append(info);
   REVIEW_PHASES.forEach(([key,label])=>{
    const card=document.createElement("div");card.className="phase-review-row";card.dataset.phase=key;
    const heading=document.createElement("strong");heading.textContent=label;
@@ -267,7 +270,20 @@ async function renderPhaseReview(){
    const comment=document.createElement("textarea");comment.className="phase-review-comment";comment.rows=2;comment.maxLength=300;comment.placeholder="Comentario opcional (máx. 300 caracteres)";comment.value=review[key]?.comment||"";
    card.append(heading,status,comment);fields.append(card);
   });
+  const intervalHeading=document.createElement("h4");intervalHeading.textContent="Etiquetado temporal manual";fields.append(intervalHeading);
+  const intervalNote=document.createElement("p");intervalNote.className="muted";intervalNote.textContent="Marca el primer y último frame de cada fase. Puedes dejar fases sin etiquetar. Estos intervalos son anotaciones humanas, no predicciones del modelo.";fields.append(intervalNote);
+  REVIEW_PHASES.forEach(([key,label])=>{
+   const saved=intervals[key]||{},row=document.createElement("div");row.className="phase-interval-row";row.dataset.phase=key;
+   const name=document.createElement("strong");name.textContent=label;
+   const start=document.createElement("input");start.type="number";start.className="phase-interval-start";start.min="0";start.max=String(Math.max(0,frames.length-1));start.step="1";start.placeholder="Frame inicial";start.setAttribute("aria-label",label+" frame inicial");start.value=Number.isInteger(saved.frameStart)?String(saved.frameStart):"";
+   const end=document.createElement("input");end.type="number";end.className="phase-interval-end";end.min="0";end.max=String(Math.max(0,frames.length-1));end.step="1";end.placeholder="Frame final";end.setAttribute("aria-label",label+" frame final");end.value=Number.isInteger(saved.frameEnd)?String(saved.frameEnd):"";
+   const time=document.createElement("small");time.className="muted phase-interval-time";
+   const updateTime=()=>{const a=Number(start.value),b=Number(end.value);if(Number.isInteger(a)&&Number.isInteger(b)&&frames[a]&&frames[b]){const ta=frames[a].timestampMs,tb=frames[b].timestampMs;time.textContent="Tiempo relativo: "+(Number.isFinite(ta)?(ta/1000).toFixed(2)+" s":"frame "+a)+" – "+(Number.isFinite(tb)?(tb/1000).toFixed(2)+" s":"frame "+b);}else time.textContent="Sin intervalo definido";};
+   start.addEventListener("input",updateTime);end.addEventListener("input",updateTime);updateTime();
+   row.append(name,start,end,time);fields.append(row);
+  });
   $("#phase-review-status").textContent=seq.phaseReview?.updatedAt?"Última revisión: "+dateLabel(seq.phaseReview.updatedAt):"Esta secuencia aún no tiene evaluación manual.";
+  $("#phase-interval-status").textContent=seq.phaseIntervals?.updatedAt?"Último etiquetado temporal: "+dateLabel(seq.phaseIntervals.updatedAt):"Esta secuencia aún no tiene intervalos temporales.";
  };
  renderFields();select.onchange=renderFields;history.replaceChildren();
  const reviewed=sequences.filter(s=>s.phaseReview?.phases&&Object.values(s.phaseReview.phases).some(p=>p.status));
@@ -287,13 +303,15 @@ async function renderDatasetCuration(){
  const reviewed=sequences.filter(s=>s.phaseReview?.phases&&Object.values(s.phaseReview.phases).some(p=>p.status));
  const counts={correcto:0,revisar:0,"no-evaluable":0};
  reviewed.forEach(s=>Object.values(s.phaseReview.phases).forEach(p=>{if(counts[p.status]!==undefined)counts[p.status]++;}));
+ const temporal=sequences.filter(s=>s.phaseIntervals?.phases&&Object.keys(s.phaseIntervals.phases).length);
+ const intervalCount=temporal.reduce((n,s)=>n+Object.keys(s.phaseIntervals.phases).length,0);
  const views=new Set(reviewed.map(s=>s.cameraView||"unknown"));
  root.replaceChildren();
  const summary=document.createElement("p");summary.className="muted";
- summary.textContent="Secuencias del arquero: "+sequences.length+" · con revisión manual: "+reviewed.length+" · sin revisar: "+(sequences.length-reviewed.length)+". Estados de fase: "+counts.correcto+" correctas, "+counts.revisar+" por revisar y "+counts["no-evaluable"]+" no evaluables. Perspectivas revisadas: "+(views.size||0)+".";
+ summary.textContent="Secuencias del arquero: "+sequences.length+" · con revisión manual: "+reviewed.length+" · con intervalos temporales: "+temporal.length+" · intervalos etiquetados: "+intervalCount+". Estados de fase: "+counts.correcto+" correctas, "+counts.revisar+" por revisar y "+counts["no-evaluable"]+" no evaluables. Perspectivas revisadas: "+(views.size||0)+".";
  root.append(summary);
  const caution=document.createElement("p");caution.className="muted";
- caution.textContent="La exportación contiene secuencias completas con revisión manual, separadas por arquero y modalidad. Las etiquetas actuales son de nivel secuencia, no etiquetas temporales por frame; por tanto, el archivo sirve para auditoría y curación inicial, no como dataset supervisado listo para entrenar un detector de fases.";
+ caution.textContent="La revisión de calidad por fase sigue siendo de nivel secuencia. Los intervalos temporales son anotaciones humanas separadas, con índices de frame inclusivos y tiempos relativos cuando están disponibles. Revisa consistencia y separa entrenamiento/validación/prueba por arquero antes de entrenar.";
  root.append(caution);
  const button=document.createElement("button");button.type="button";button.className="button button-secondary";button.textContent="Exportar secuencias revisadas (JSON)";button.disabled=!reviewed.length;
  button.addEventListener("click",()=>{
@@ -318,6 +336,12 @@ async function renderDatasetCuration(){
   URL.revokeObjectURL(url);toast("Dataset revisado exportado.");
  });
  root.append(button);
+ const temporalButton=document.createElement("button");temporalButton.type="button";temporalButton.className="button button-secondary";temporalButton.textContent="Exportar etiquetas temporales (JSON)";temporalButton.disabled=!temporal.length;
+ temporalButton.addEventListener("click",()=>{
+  const payload={format:"arqueria-vision-temporal-phase-annotations",formatVersion:1,exportedAt:new Date().toISOString(),annotationScope:"frame-intervals",intervalConvention:"inclusive-frame-indices",athlete:{id:selectedAthlete.id,name:selectedAthlete.name,bow:selectedAthlete.bow},sequences:temporal.map(s=>({id:s.id,athleteId:s.athleteId,sessionId:s.sessionId,shotId:s.shotId||null,bow:s.bow,cameraView:s.cameraView||null,cameraViewLabel:s.cameraViewLabel||null,capturedAt:s.capturedAt,model:s.model||null,modelVersion:s.modelVersion||null,sampleCount:s.sampleCount||s.frames?.length||0,phaseIntervals:s.phaseIntervals,frames:s.frames||[]}))};
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="arqueria-etiquetas-temporales-"+selectedAthlete.bow+"-"+new Date().toISOString().slice(0,10)+".json";a.click();URL.revokeObjectURL(url);toast("Etiquetas temporales exportadas.");
+ });
+ root.append(temporalButton);
 }
 
 async function renderAthleteData() {
@@ -494,6 +518,29 @@ $("#save-phase-review").addEventListener("click",async()=>{
  if(!Object.values(phases).some(p=>p.status)){toast("Evalúa al menos una fase antes de guardar.");return;}
  try{await db.put("poseSequences",{...sequence,phaseReview:{phases,updatedAt:new Date().toISOString()}});await renderPhaseReview();toast("Evaluación manual de fases guardada.");}
  catch(error){toast("No se pudo guardar: "+error.message);}
+});
+
+$("#save-phase-intervals").addEventListener("click",async()=>{
+ if(!selectedAthlete){toast("Selecciona un arquero.");return;}
+ const sequenceId=$("#phase-review-sequence").value;
+ const sequences=await db.byIndex("poseSequences","athleteId",selectedAthlete.id);
+ const sequence=sequences.find(s=>s.id===sequenceId&&s.bow===selectedAthlete.bow);
+ if(!sequence){toast("Selecciona una secuencia válida.");return;}
+ const frames=sequence.frames||[],phases={};
+ for(const row of $("#phase-review-fields").querySelectorAll(".phase-interval-row")){
+  const startText=row.querySelector(".phase-interval-start").value.trim(),endText=row.querySelector(".phase-interval-end").value.trim();
+  if(!startText&&!endText)continue;
+  if(!startText||!endText){toast("Completa inicio y final para cada fase etiquetada.");return;}
+  const frameStart=Number(startText),frameEnd=Number(endText);
+  if(!Number.isInteger(frameStart)||!Number.isInteger(frameEnd)||frameStart<0||frameEnd<frameStart||frameEnd>=frames.length){toast("Revisa los índices: deben estar entre 0 y "+(frames.length-1)+", con final mayor o igual al inicio.");return;}
+  const startMs=frames[frameStart]?.timestampMs,endMs=frames[frameEnd]?.timestampMs;
+  phases[row.dataset.phase]={frameStart,frameEnd,timestampStartMs:Number.isFinite(startMs)?startMs:null,timestampEndMs:Number.isFinite(endMs)?endMs:null};
+ }
+ if(!Object.keys(phases).length){toast("Marca al menos un intervalo temporal.");return;}
+ const ordered=Object.entries(phases).sort((a,b)=>a[1].frameStart-b[1].frameStart);
+ for(let i=1;i<ordered.length;i++){if(ordered[i][1].frameStart<=ordered[i-1][1].frameEnd){toast("Los intervalos de fases no deben superponerse.");return;}}
+ try{await db.put("poseSequences",{...sequence,phaseIntervals:{phases,updatedAt:new Date().toISOString()}});await renderPhaseReview();await renderDatasetCuration();toast("Intervalos temporales guardados.");}
+ catch(error){toast("No se pudieron guardar los intervalos: "+error.message);}
 });
 
 $("#save-coach-note").addEventListener("click",async()=>{
