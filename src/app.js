@@ -13,7 +13,7 @@ let activeSession = null;
 let deferredInstallPrompt = null;
 let cameraCoach = null;
 let activeCameraView = null;
-let videoRecorder = null, videoChunks = [], videoRecordingStartPerf = null, activeReviewObjectUrl = null;
+let videoRecorder = null, videoChunks = [], videoRecordingStartPerf = null, activeReviewObjectUrl = null, poseRecordingStartedAt = null;
 let captureVisibleStreak = 0, captureProtocolReady = false, activeCaptureProtocol = null;
 const CAPTURE_CHECKS = ["view","fixed","framing","anatomy","lighting"];
 const CAPTURE_LANDMARK_IDS = [2,5,11,12,13,14,15,16,23,24];
