@@ -213,7 +213,8 @@ test("validates sequence, athlete, session and shot references",()=>{
  const sessions=[{id:"ss1",athleteId:"a1",bow:"recurvo"}];
  const shots=[{id:"sh1",athleteId:"a1",sessionId:"ss1"}];
  const valid=validateSequenceLinkIntegrity([{id:"q1",athleteId:"a1",sessionId:"ss1",shotId:"sh1",bow:"recurvo"}],sessions,shots,athletes);
- assert.equal(valid.status,"clear");
+ assert.equal(valid.status,"review");
+ assert.ok(valid.warnings.includes("sequence-shot-link-method-legacy-or-unspecified:q1"));
  assert.equal(valid.linkedShots,1);
 });
 
