@@ -390,3 +390,12 @@ Antes de aceptar un paquete incremental se validan los vínculos de los registro
 La validación se realiza primero sobre la estructura del paquete de origen y después sobre las altas que realmente se incorporarían al dispositivo receptor. Esto evita aceptar hijos huérfanos cuando una referencia remota entra en conflicto con una versión local diferente. Los registros históricos sin campos opcionales de sesión o flecha se mantienen compatibles; no se bloquean por referencias que nunca declararon.
 
 Los errores de integridad rechazan el paquete completo antes de escribir registros, conflictos o cursor. No se eliminan automáticamente filas existentes y la resolución de conflictos continúa siendo explícita. Esta protección no sustituye una auditoría completa de la base local ni una prueba real de transferencia entre dispositivos.
+
+
+## Selección de cámara frontal/trasera (v63)
+
+En captura móvil se puede seleccionar la cámara trasera (principal) o la frontal (modo selfie). El botón **Cambiar cámara** alterna entre ambas mientras se trabaja en una sesión. Si hay una secuencia en grabación, se cierra y se guarda antes de reiniciar la cámara seleccionada; no se cambia el perfil del arquero ni la sesión activa.
+
+La perspectiva biomecánica (lateral izquierda/derecha, frontal o superior) es un ajuste separado de la cámara física del teléfono. En modo selfie se refleja únicamente la previsualización para que resulte natural; los frames y coordenadas que recibe el modelo se mantienen en el espacio original del flujo de cámara, sin aplicar un espejo CSS a los datos. Cada frame y secuencia registra `cameraFacingMode`.
+
+La cámara frontal puede ofrecer menor resolución o un encuadre/distorsión diferente según el teléfono. Para comparaciones longitudinales, mantén cámara, perspectiva, distancia, altura, zoom y orientación constantes. El cambio de cámara no convierte automáticamente una vista selfie en una vista frontal biomecánica validada.
