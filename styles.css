@@ -160,3 +160,6 @@ footer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 }
 
 .progression-details{display:grid;gap:10px;min-width:0}.progression-status{margin:8px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#17283b;color:var(--accent2);font-size:12px;font-weight:700}.progression-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}.progression-summary p{margin:0;padding:11px;background:#0c1928;border:1px solid var(--line);border-radius:9px;color:var(--text);font-size:12px;line-height:1.45}.progression-row{grid-template-columns:minmax(130px,1.3fr) minmax(75px,.7fr) minmax(90px,.8fr) minmax(120px,1fr);min-width:480px}.progression-table{overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+
+.backup-panel .form-row{flex-wrap:wrap;align-items:center}.backup-panel .form-row .button{min-height:44px}.backup-panel #backup-merge-status{overflow-wrap:anywhere;line-height:1.5}
+@media(max-width:650px){.backup-panel .form-row{display:grid;grid-template-columns:1fr}.backup-panel .form-row .button{width:100%}}
