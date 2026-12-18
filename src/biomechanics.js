@@ -1,3 +1,4 @@
+import { analyzeHeadAlignment } from "./head-alignment.js";
 const SIDES={left:{shoulder:11,elbow:13,wrist:15,hip:23},right:{shoulder:12,elbow:14,wrist:16,hip:24}};
 const valid=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&(p.visibility??p.presence??0)>=.45;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -7,6 +8,7 @@ function lineTilt(a,b){return Math.round(Math.atan2(b.y-a.y,b.x-a.x)*18000/Math.
 export function calculatePoseMetrics(points,view="lateral-left"){
  if(!Array.isArray(points)||points.length<33)return{quality:"insufficient",confidence:0,metrics:{},cameraView:view};
  const get=i=>points[i],metrics={},conf=[];
+ const headAlignment=analyzeHeadAlignment(points,view);Object.assign(metrics,headAlignment.metrics);for(const item of Object.values(headAlignment.metrics))conf.push(item.confidence);
  const add=(key,value,unit,ids)=>{const ps=ids.map(get);if(ps.every(valid)&&Number.isFinite(value)){const confidence=+(ps.reduce((s,p)=>s+(p.visibility??p.presence??0),0)/ps.length).toFixed(2);metrics[key]={value,unit,confidence};conf.push(confidence);}};
  const shoulders=[get(11),get(12)],eyes=[get(2),get(5)];
  const elbow=(side,s)=>angle(get(s.shoulder),get(s.elbow),get(s.wrist));
