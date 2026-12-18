@@ -224,3 +224,9 @@ La pantalla de revisión inicia en modo B: oculta de la interfaz la evaluación 
 
 ## Control adicional de calidad para la exportación adjudicada (v35)
 La exportación de ventanas con etiquetas aprobadas calcula los controles de calidad de preprocesamiento directamente sobre todas las secuencias adjudicadas elegibles, incluso si no tienen anotaciones A o revisión cualitativa. Una secuencia bloqueada por el control de normalización impide la exportación. El validador también rechaza claves de fase que no pertenezcan al catálogo técnico configurado. Las advertencias de calidad se conservan en el informe y no se convierten en aprobación biomecánica.
+
+
+## Guía operativa de fases para anotadores (v36)
+La interfaz de anotación incorpora una guía desplegable con descripciones operativas de preparación, elevación, apertura/tracción, anclaje, apuntado/expansión, suelta y seguimiento. La segunda anotación registra `protocolVersion: "phase-rubric-v1"` y conserva los tiempos relativos cuando están disponibles, además de los índices de frame inclusivos. El objetivo es hacer explícitos los criterios de delimitación y facilitar auditoría de cambios de protocolo.
+
+Estas descripciones son una convención operativa inicial, no una rúbrica biomecánica validada. Algunos límites —en particular anclaje/apuntado y el evento exacto de suelta— pueden no ser distinguibles con precisión desde una sola vista 2D o con los landmarks disponibles. El anotador debe evitar falsa precisión y documentar los casos ambiguos; no se infiere el evento a partir de la pose.
