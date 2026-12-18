@@ -382,6 +382,23 @@ async function renderDatasetCuration(){
  root.append(temporalButton);
 }
 
+
+function formatBytes(bytes){if(!Number.isFinite(bytes)||bytes<0)return "No disponible";if(bytes<1024)return bytes+" B";const units=["KB","MB","GB","TB"];let value=bytes/1024,index=0;while(value>=1024&&index<units.length-1){value/=1024;index++;}return value.toFixed(value>=100?0:1)+" "+units[index];}
+async function renderStorageManagement(){
+ const root=$("#storage-management-content");if(!root||!selectedAthlete)return;root.replaceChildren();
+ const [sequences,videos]=await Promise.all([db.byIndex("poseSequences","athleteId",selectedAthlete.id),db.byIndex("sequenceVideos","athleteId",selectedAthlete.id)]);
+ const relevant=sequences.filter(s=>s.bow===selectedAthlete.bow),videoById=new Map(videos.map(v=>[v.sequenceId,v]));
+ const totalBytes=videos.reduce((sum,v)=>sum+(Number(v.blob?.size)||0),0),noVideo=relevant.filter(s=>!videoById.has(s.id));
+ const summary=document.createElement("div");summary.className="storage-summary";
+ [["Videos guardados",String(videos.length)],["Espacio ocupado por videos",formatBytes(totalBytes)],["Secuencias sin video",String(noVideo.length)]].forEach(([label,value])=>{const card=document.createElement("div");card.className="storage-stat";const small=document.createElement("span");small.textContent=label;const strong=document.createElement("strong");strong.textContent=value;card.append(small,strong);summary.append(card);});root.append(summary);
+ const estimateNote=document.createElement("p");estimateNote.className="muted";
+ if(navigator.storage?.estimate){try{const estimate=await navigator.storage.estimate();if(Number.isFinite(estimate.usage)&&Number.isFinite(estimate.quota))estimateNote.textContent="Almacenamiento estimado del sitio: "+formatBytes(estimate.usage)+" usados de "+formatBytes(estimate.quota)+" · "+formatBytes(Math.max(0,estimate.quota-estimate.usage))+" disponibles (origen completo, no solo esta aplicación).";else estimateNote.textContent="El navegador no informó una estimación completa del almacenamiento.";}catch{estimateNote.textContent="No fue posible consultar la estimación de almacenamiento del navegador.";}}else estimateNote.textContent="Este navegador no ofrece navigator.storage.estimate().";root.append(estimateNote);
+ const warning=document.createElement("p");warning.className="muted";warning.textContent="El tamaño suma Blob.size de los videos de este arquero y modalidad. No incluye landmarks, índices de IndexedDB ni otros datos del sitio.";root.append(warning);
+ const list=document.createElement("div");list.className="storage-sequence-list";
+ relevant.sort((a,b)=>new Date(b.capturedAt)-new Date(a.capturedAt)).forEach(seq=>{const record=videoById.get(seq.id),item=document.createElement("article");item.className="storage-sequence";const info=document.createElement("div");info.className="storage-sequence-info";const title=document.createElement("strong");title.textContent=dateLabel(seq.capturedAt)+" · "+(CAMERA_VIEWS[seq.cameraView]?.label||seq.cameraView||"Vista desconocida");const detail=document.createElement("small");detail.textContent=(seq.sampleCount||seq.frames?.length||0)+" frames · "+(record?.blob?formatBytes(record.blob.size):"Sin video");info.append(title,detail);item.append(info);const button=document.createElement("button");button.type="button";button.className="button button-quiet storage-delete-button";button.textContent=record?"Eliminar video":"Sin video";button.disabled=!record;button.addEventListener("click",async()=>{if(!record||!window.confirm("¿Eliminar únicamente el video? Las mediciones biomecánicas y etiquetas se conservarán."))return;button.disabled=true;try{await db.delete("sequenceVideos",seq.id);toast("Video eliminado; mediciones y etiquetas conservadas.");await renderStorageManagement();}catch(error){button.disabled=false;toast("No se pudo eliminar el video: "+error.message);}});item.append(button);list.append(item);});
+ if(!relevant.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="Este perfil aún no tiene secuencias técnicas.";list.append(empty);}root.append(list);
+}
+
 async function renderAthleteData() {
   if (!selectedAthlete) return;
   const [sessions, shots] = await Promise.all([
