@@ -153,12 +153,14 @@ async function renderLongitudinalTrend(){
   const note=document.createElement("p");note.className="muted";note.textContent="Cada sesión aporta el promedio de los promedios por secuencia. Solo se incluyen muestras utilizables y confianza ≥65%; se mantiene fija la modalidad y perspectiva. La tendencia es descriptiva, no determina por sí sola mejora técnica.";results.append(note);
   if(!rows.length){const p=document.createElement("p");p.className="muted";p.textContent="No hay muestras válidas para esta métrica en la perspectiva seleccionada.";results.append(p);return;}
   const table=document.createElement("div");table.className="comparison-table";
-  const header=document.createElement("div");header.className="comparison-row trend-row comparison-head";["Sesión","Secuencias","Promedio","Cambio vs. anterior"].forEach(t=>{const el=document.createElement("strong");el.textContent=t;header.append(el);});table.append(header);
+  const header=document.createElement("div");header.className="comparison-row trend-row comparison-head";["Sesión","Secuencias","Promedio","Cambio vs. anterior","Nota del entrenador"].forEach(t=>{const el=document.createElement("strong");el.textContent=t;header.append(el);});table.append(header);
   rows.forEach((r,i)=>{
    const delta=i? r.mean-rows[i-1].mean:null;
-   const values=[dateLabel(r.session.startedAt),String(r.count),r.mean.toFixed(2),delta===null?"—":(delta>0?"+":"")+delta.toFixed(2)];
+   const coach=r.session.coachNotes||{};
+   const noteText=coach.focus||coach.observations||coach.exercise||coach.strengths||"Sin anotación";
+   const values=[dateLabel(r.session.startedAt),String(r.count),r.mean.toFixed(2),delta===null?"—":(delta>0?"+":"")+delta.toFixed(2),noteText];
    const row=document.createElement("div");row.className="comparison-row trend-row";
-   values.forEach((v,j)=>{const el=document.createElement(j===0?"span":"strong");el.textContent=v;row.append(el);});table.append(row);
+   values.forEach((v,j)=>{const el=document.createElement(j===0||j===4?"span":"strong");el.textContent=v;if(j===4){el.className="trend-coach-note";el.title=noteText;}row.append(el);});table.append(row);
   });
   results.append(table);
  };
