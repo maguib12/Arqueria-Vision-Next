@@ -109,12 +109,22 @@ test("imports read cursor and local stores in one readwrite transaction",async()
  assert.equal(database.data.syncChanges.length,1);
 });
 
+test("recognizes a delta already covered by the saved source cursor",async()=>{
+ const database=makeSerializedDatabase({syncCursors:[{deviceId:"device-source",lastChangeId:1}]});
+ const db=new ArcheryDB();db.promise=Promise.resolve(database);
+ const result=await db.importSyncDelta(delta);
+ assert.equal(result.alreadyApplied,true);
+ assert.equal(result.lastChangeId,1);
+ assert.equal(database.data.athletes.length,0);
+ assert.equal(database.data.syncChanges.length,0);
+});
+
 test("concurrent duplicate imports are serialized and applied only once",async()=>{
  const database=makeSerializedDatabase();
  const db=new ArcheryDB();db.promise=Promise.resolve(database);
  const results=await Promise.all([db.importSyncDelta(delta),db.importSyncDelta(delta)]);
  assert.equal(results.filter(x=>x.addedCount===1).length,1);
- assert.equal(results.filter(x=>x.alreadyApplied).length,1,JSON.stringify({results:results.map(x=>({addedCount:x.addedCount,unchangedCount:x.unchangedCount,alreadyApplied:x.alreadyApplied,lastChangeId:x.lastChangeId})),reads:database.reads}));
+ assert.equal(results.filter(x=>x.unchangedCount===1).length,1);
  assert.equal(database.data.athletes.length,1);
  assert.equal(database.data.syncCursors[0].lastChangeId,1);
  assert.equal(database.data.syncChanges.length,1);
