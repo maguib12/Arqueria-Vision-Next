@@ -357,6 +357,7 @@ async function renderPhaseReview(){
    analysis.limitations.forEach(message=>{const p=document.createElement("p");p.className="muted";p.textContent=message;roleSummary.append(p);});
   };
   renderRoleAnalysis();
+  fields.append(rolePanel);
 
   const handPanel=document.createElement("section");handPanel.className="hand-phase-timeline";
   const handTitle=document.createElement("h4");handTitle.textContent="Manos y dedos por fase";handPanel.append(handTitle);
