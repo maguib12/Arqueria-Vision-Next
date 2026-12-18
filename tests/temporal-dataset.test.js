@@ -308,3 +308,65 @@ test("accepts matching sequence, athlete, blob and SHA-256 metadata",()=>{
  assert.equal(report.status,"clear");
  assert.equal(report.validVideoCount,1);
 });
+
+
+test("imported video phases flow into temporal windows without changing manual review phases",()=>{
+ const sequence={
+  id:"video-seq",athleteId:"archer-1",bow:"compuesto",cameraView:"lateral-left",
+  frames:makeFrames(12),
+  phaseIntervals:{phases:{
+   before:{frameStart:0,frameEnd:2},
+   during:{frameStart:4,frameEnd:6},
+   after:{frameStart:8,frameEnd:10}
+  }},
+  videoShotTiming:{phaseFrameCoverage:{before:3,during:3,after:3}}
+ };
+ const result=buildTemporalWindows(sequence,makeNormalized(12),{windowSize:12,stride:12});
+ assert.equal(result.status,"ready");
+ assert.deepEqual(result.windows[0].frames.map(frame=>frame.label),[
+  "before","before","before",null,"during","during","during",null,"after","after","after",null
+ ]);
+ assert.equal(result.windows[0].labelledFrameCount,9);
+ assert.equal(result.windows[0].unlabelledFrameCount,3);
+ assert.equal(result.annotationScope,"primary-annotator-raw-inclusive-frame-intervals-only");
+});
+
+test("empty imported video phases stay unlabelled instead of creating synthetic intervals",()=>{
+ const sequence={
+  id:"video-empty-phase",frames:makeFrames(8),
+  phaseIntervals:{phases:{
+   before:{frameStart:0,frameEnd:1},
+   after:{frameStart:6,frameEnd:7}
+  }},
+  videoShotTiming:{phaseFrameCoverage:{before:2,during:0,after:2}}
+ };
+ const result=buildTemporalWindows(sequence,makeNormalized(8),{windowSize:8,stride:8});
+ assert.equal(result.status,"ready");
+ assert.deepEqual(result.windows[0].frames.map(frame=>frame.label),[
+  "before","before",null,null,null,null,"after","after"
+ ]);
+ assert.equal(result.windows[0].labelledFrameCount,4);
+});
+
+test("coach adjudication remains limited to the seven manual review phases for imported videos",()=>{
+ const sequence={
+  id:"video-adjudication",frames:makeFrames(40),
+  phaseIntervals:{phases:{
+   before:{frameStart:0,frameEnd:4},
+   during:{frameStart:15,frameEnd:19},
+   after:{frameStart:30,frameEnd:34}
+  }},
+  phaseAdjudication:{
+   phases:Object.fromEntries(phases.map((phase,index)=>[phase,{frameStart:index*3,frameEnd:index*3+1}])),
+   approvedBy:"coach-video",decision:"adjudicated"
+  }
+ };
+ const report=validatePhaseAdjudication(sequence);
+ assert.equal(report.status,"complete");
+ const result=buildTemporalWindows(sequence,makeNormalized(40),{windowSize:32,stride:16,labelSource:"adjudicated"});
+ assert.equal(result.status,"ready");
+ assert.equal(result.windows[0].frames[0].label,"preparation");
+ assert.equal(result.windows[0].frames[15].label,"elevation");
+ assert.equal(result.windows[0].frames[30].label,"followThrough");
+ assert.equal(result.windows[0].frames[5].label,null);
+});
