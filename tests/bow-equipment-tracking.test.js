@@ -48,3 +48,16 @@ test("guarda y recupera muestras solo en la base de su modalidad",async()=>{
  assert.equal((await compound.byAthlete("a1")).length,1);
  assert.equal((await recurve.byAthlete("a1")).length,0);
 });
+
+test("calcula eje geométrico en píxeles corrigiendo la relación de aspecto",()=>{
+ const tracker=new BowEquipmentTracker("recurvo");
+ const result=tracker.update({timestampMs:10,frameWidth:1920,frameHeight:1080,
+  detections:[detection("string",.2)]});
+ const geometry=result.components.string.geometry;
+ assert.equal(geometry.method,"2d-principal-axis");
+ assert.equal(geometry.frameWidth,1920);
+ assert.equal(geometry.frameHeight,1080);
+ assert.ok(geometry.lengthPx>0);
+ assert.ok(Number.isFinite(geometry.angleDeg));
+ assert.equal(geometry.units,"pixels; not physical dimensions");
+});
