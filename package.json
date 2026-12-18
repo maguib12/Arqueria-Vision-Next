@@ -1,0 +1,8 @@
+{
+  "name": "arqueria-vision-next",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
