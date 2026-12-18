@@ -1,7 +1,7 @@
 import { db } from "./db.js";
 import { CameraPoseCoach } from "./camera.js";
 import { buildAthleteBaselines } from "./athlete-baseline.js";
-import { validateAthleteSplitIsolation, validateCaptureFingerprintIsolation, validateSessionEventIsolation, validateSequenceLinkIntegrity } from "./dataset-split.js";
+import { validateAthleteSplitIsolation, validateCaptureFingerprintIsolation, validateSessionEventIsolation, validateSequenceLinkIntegrity, validateCaptureTimeBounds } from "./dataset-split.js";
 import { normalizePoseSequence, assessNormalizedSequence } from "./dataset-preprocessing.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
 
@@ -646,7 +646,7 @@ async function attachVideoFingerprintMetadata(sequences){
 }
 function validateDataset(sequences,athletes,bow,partition,allSequences=sequences,allSessions=[],allShots=[]){
  const issues=[],warnings=[],ids=new Set(),views=new Set(),stats={total:sequences.length,reviewed:0,temporal:0,frames:0,annotatedFrames:0};
- const splitIsolation=validateAthleteSplitIsolation(sequences,athletes,partition,bow);\n const linkIntegrity=validateSequenceLinkIntegrity(allSequences,allSessions,allShots,athletes);\n issues.push(...linkIntegrity.issues);\n warnings.push(...linkIntegrity.warnings);
+ const splitIsolation=validateAthleteSplitIsolation(sequences,athletes,partition,bow);\n const linkIntegrity=validateSequenceLinkIntegrity(allSequences,allSessions,allShots,athletes);\n const captureTimeBounds=validateCaptureTimeBounds(allSequences);\n issues.push(...linkIntegrity.issues,...captureTimeBounds.issues);\n warnings.push(...linkIntegrity.warnings,...captureTimeBounds.warnings);
  issues.push(...splitIsolation.issues);
  warnings.push(...splitIsolation.warnings);
  const athleteIds=new Set();
@@ -676,7 +676,7 @@ function validateDataset(sequences,athletes,bow,partition,allSequences=sequences
  if(athleteIds.size<2)warnings.push("Menos de dos arqueros en el conjunto; no permite evaluar generalización entre deportistas.");
  if(!stats.reviewed&&!stats.temporal)warnings.push("No hay secuencias con etiquetas humanas; el conjunto no tiene anotaciones de fase utilizables.");
  const status=issues.length?"blocked":warnings.length?"review":"clear";
- return {status,issues,warnings,stats,athleteCount:athleteIds.size,viewCount:views.size,splitIsolation,linkIntegrity};
+ return {status,issues,warnings,stats,athleteCount:athleteIds.size,viewCount:views.size,splitIsolation,linkIntegrity,captureTimeBounds};
 }
 async function renderDatasetValidator(){
  const root=$("#dataset-validator-content");if(!root||!selectedAthlete)return;
