@@ -145,3 +145,41 @@ export function validateCaptureTimeBounds(sequences){
  if(untimed)warnings.push("sequences-without-capture-time-bounds:"+untimed);
  return{status:issues.length?"blocked":warnings.length?"review":"clear",issues,warnings,timedSequences:timed,untimedSequences:untimed};
 }
+
+
+/**
+ * Validates the local video store against pose-sequence and athlete records.
+ * This catches orphaned/mis-owned blobs before dataset packaging; it does not
+ * inspect video content or establish that two different files are independent.
+ */
+export function validateSequenceVideoIntegrity(sequences,videos,athletes){
+ const issues=[],warnings=[];
+ const sequenceById=new Map(),athleteById=new Map((athletes||[]).map(item=>[item?.id,item]));
+ for(const sequence of sequences||[]){
+  if(!sequence?.id){issues.push("sequence-video-missing-sequence-id");continue;}
+  if(sequenceById.has(sequence.id))issues.push("duplicate-sequence-id-for-video-validation:"+sequence.id);
+  else sequenceById.set(sequence.id,sequence);
+ }
+ const seenVideoIds=new Set();
+ let validVideos=0,missingFingerprints=0;
+ for(const video of videos||[]){
+  const sequenceId=typeof video?.sequenceId==="string"?video.sequenceId.trim():"";
+  if(!sequenceId){issues.push("video-record-missing-sequence-id");continue;}
+  if(seenVideoIds.has(sequenceId)){issues.push("duplicate-video-record:"+sequenceId);continue;}
+  seenVideoIds.add(sequenceId);
+  const sequence=sequenceById.get(sequenceId);
+  if(!sequence){issues.push("orphan-video-record:"+sequenceId);continue;}
+  if(video.athleteId!==sequence.athleteId)issues.push("video-athlete-mismatch:"+sequenceId);
+  const athlete=athleteById.get(sequence.athleteId);
+  if(!athlete)issues.push("video-sequence-unknown-athlete:"+sequenceId);
+  if(video.athleteId&&!athleteById.has(video.athleteId))issues.push("video-record-unknown-athlete:"+sequenceId);
+  if(!video.blob||typeof video.blob.size!=="number"||!Number.isFinite(video.blob.size)||video.blob.size<0){
+   issues.push("video-record-missing-or-invalid-blob:"+sequenceId);
+  }else validVideos++;
+  const fingerprint=typeof video.videoSha256==="string"?video.videoSha256.trim():"";
+  if(!fingerprint)missingFingerprints++;
+  else if(!/^[a-f0-9]{64}$/i.test(fingerprint))issues.push("video-fingerprint-invalid:"+sequenceId);
+ }
+ if(missingFingerprints)warnings.push("videos-without-sha256-fingerprint:"+missingFingerprints);
+ return{status:issues.length?"blocked":warnings.length?"review":"clear",issues,warnings,videoRecordCount:(videos||[]).length,validVideoCount:validVideos,missingFingerprints};
+}
