@@ -92,3 +92,20 @@ export function planSyncDeltaApply(delta,existingData,savedCursor=0,localDeviceI
  validateSyncDeltaRelationships(plan.additions,existingData);
  plan.summary.conflictCount=plan.conflicts.length;return{...plan,alreadyApplied:false,nextCursor:c.through,sourceDeviceId:delta.deviceId};
 }
+
+/** Build a compact, deterministic local view of incremental synchronization state. */
+export function summarizeSyncStatus({changes=[],cursors=[],conflicts=[],deviceId}={}){
+ if(typeof deviceId!=="string"||!deviceId)throw new TypeError("Identificador local de dispositivo inválido.");
+ if(!Array.isArray(changes)||!Array.isArray(cursors)||!Array.isArray(conflicts))throw new TypeError("Estado de sincronización inválido.");
+ const counts=Object.fromEntries(SYNC_ENTITY_STORES.map(store=>[store,0]));
+ let lastChangeId=0;
+ for(const change of changes){
+  if(!change||!Number.isSafeInteger(change.changeId)||change.changeId<1||!SYNC_ENTITY_STORES.includes(change.store))continue;
+  counts[change.store]++;lastChangeId=Math.max(lastChangeId,change.changeId);
+ }
+ const sources=cursors.filter(row=>row&&typeof row.deviceId==="string"&&row.deviceId&&Number.isSafeInteger(row.lastChangeId)&&row.lastChangeId>=0)
+  .map(row=>({deviceId:row.deviceId,lastChangeId:row.lastChangeId,lastSyncAt:row.lastSyncAt||null}))
+  .sort((a,b)=>String(b.lastSyncAt||"").localeCompare(String(a.lastSyncAt||""))||a.deviceId.localeCompare(b.deviceId));
+ const unresolvedConflictCount=conflicts.filter(row=>row&&row.status!=="resolved").length;
+ return{deviceId,lastChangeId,journalEventCount:changes.length,countsByStore:counts,sources,unresolvedConflictCount};
+}
