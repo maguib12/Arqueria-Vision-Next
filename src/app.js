@@ -331,10 +331,12 @@ const REVIEW_PHASES=[["preparation","Preparación"],["elevation","Elevación"],[
 const PHASE_ANNOTATION_GUIDE={preparation:"Desde la postura estable de preparación hasta el inicio de la elevación del arco.",elevation:"Desde que comienza a elevarse el arco hasta el inicio claro de la tracción.",opening:"Desde el inicio de la tracción/apertura hasta alcanzar la posición de anclaje.",anchor:"Intervalo en que se establece y mantiene el punto de anclaje antes de la expansión/apuntado.",aim:"Desde el inicio de la expansión o apuntado posterior al anclaje hasta el comienzo observable de la suelta.",release:"Acción visible de liberar la cuerda o activar el disparador; delimita solo lo que pueda observarse en el video.",followThrough:"Continuación del gesto inmediatamente posterior a la suelta hasta que el movimiento se estabiliza o termina la secuencia."};
 async function renderPhaseReview(){
  const root=$("#phase-review");if(!root||!selectedAthlete)return;
- const sequences=(await db.byIndex("poseSequences","athleteId",selectedAthlete.id)).filter(s=>s.bow===selectedAthlete.bow).sort((a,b)=>new Date(b.capturedAt)-new Date(a.capturedAt));
+ const [allSequences,videoRecords]=await Promise.all([db.byIndex("poseSequences","athleteId",selectedAthlete.id),db.byIndex("sequenceVideos","athleteId",selectedAthlete.id)]);
+ const videoSequenceIds=new Set(videoRecords.map(record=>record.sequenceId));
+ const sequences=allSequences.filter(s=>s.bow===selectedAthlete.bow).sort((a,b)=>new Date(b.capturedAt)-new Date(a.capturedAt));
  const select=$("#phase-review-sequence"),fields=$("#phase-review-fields"),history=$("#phase-review-history");if(!select||!fields||!history)return;
  const previous=select.value;select.replaceChildren();
- sequences.forEach(s=>select.add(new Option(dateLabel(s.capturedAt)+" · "+(CAMERA_VIEWS[s.cameraView]?.label||s.cameraView||"Vista desconocida")+" · "+(s.sampleCount||s.frames?.length||0)+" muestras",s.id)));
+ sequences.forEach(s=>select.add(new Option(dateLabel(s.capturedAt)+" · "+(CAMERA_VIEWS[s.cameraView]?.label||s.cameraView||"Vista desconocida")+" · "+(s.sampleCount||s.frames?.length||0)+" muestras"+(videoSequenceIds.has(s.id)?" · 🎥 Video":" · solo datos"),s.id)));
  if(sequences.some(s=>s.id===previous))select.value=previous;
  let revealPrimary=false;
  const renderFields=()=>{
