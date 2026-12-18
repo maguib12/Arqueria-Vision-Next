@@ -104,3 +104,9 @@ Cada sesión admite anotaciones manuales: observaciones técnicas, fortalezas ob
 El seguimiento longitudinal ahora muestra, junto al promedio de cada métrica por sesión, una anotación resumida del entrenador para esa misma sesión. Se prioriza el punto de trabajo acordado y, si está vacío, se muestra la observación, ejercicio o fortaleza registrada. La bitácora completa permanece disponible en su panel independiente.
 
 Esta relación permite contextualizar cambios medidos con observaciones profesionales, pero no establece que la anotación haya causado una variación ni que el cambio represente una mejora. Las métricas siguen sujetas a las limitaciones de captura 2D, perspectiva y confianza descritas en este documento.
+
+ 
+## Evaluación técnica manual por fases
+Cada secuencia guardada puede recibir una revisión humana independiente para preparación, elevación, apertura/tracción, anclaje, apuntado/expansión, suelta y seguimiento. Para cada fase se puede marcar «Correcta», «Requiere revisión» o «No evaluable», con comentario opcional. Se permite guardar evaluaciones parciales y actualizar la revisión posteriormente.
+
+La evaluación queda asociada al registro de la secuencia (propiedad phaseReview) y se conserva en la copia JSON existente. No modifica las etiquetas heurísticas generadas durante la captura ni las convierte en verdad de referencia. La calidad de esta información depende del criterio y consistencia del entrenador; todavía no es una rúbrica validada ni un conjunto de datos de entrenamiento curado.
