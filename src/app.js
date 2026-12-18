@@ -246,6 +246,7 @@ async function renderCoachNotes(){
 }
 
 
+let stopCurrentPosePlayback=()=>{};
 const REVIEW_PHASES=[["preparation","Preparación"],["elevation","Elevación"],["opening","Apertura / tracción"],["anchor","Anclaje"],["aim","Apuntado / expansión"],["release","Suelta"],["followThrough","Seguimiento"]];
 async function renderPhaseReview(){
  const root=$("#phase-review");if(!root||!selectedAthlete)return;
@@ -255,6 +256,7 @@ async function renderPhaseReview(){
  sequences.forEach(s=>select.add(new Option(dateLabel(s.capturedAt)+" · "+(CAMERA_VIEWS[s.cameraView]?.label||s.cameraView||"Vista desconocida")+" · "+(s.sampleCount||s.frames?.length||0)+" muestras",s.id)));
  if(sequences.some(s=>s.id===previous))select.value=previous;
  const renderFields=()=>{
+  stopCurrentPosePlayback();
   const seq=sequences.find(s=>s.id===select.value);fields.replaceChildren();
   if(!seq){const p=document.createElement("p");p.className="muted";p.textContent="No hay secuencias guardadas para evaluar.";fields.append(p);return;}
   const review=seq.phaseReview?.phases||{},intervals=seq.phaseIntervals?.phases||{};
@@ -271,9 +273,10 @@ async function renderPhaseReview(){
   const frameLabel=document.createElement("strong");frameLabel.className="pose-player-time";
   const speed=document.createElement("select");speed.setAttribute("aria-label","Velocidad de reproducción");[[0.5,"0.5×"],[1,"1×"],[2,"2×"],[4,"4×"]].forEach(([v,t])=>speed.add(new Option(t,String(v))));speed.value="1";
   controls.append(previous,toggle,next,speed);
-  const drawFrame=(index)=>{const frame=frames[index],ctx=preview.getContext("2d");ctx.clearRect(0,0,preview.width,preview.height);ctx.fillStyle="#081321";ctx.fillRect(0,0,preview.width,preview.height);const pts=frame?.landmarks||[],links=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[28,30],[30,32]];ctx.strokeStyle="#f0c77e";ctx.lineWidth=3;for(const [a,b] of links){if(!pts[a]||!pts[b]||(pts[a].visibility??0)<.25||(pts[b].visibility??0)<.25)continue;ctx.beginPath();ctx.moveTo(pts[a].x*preview.width,pts[a].y*preview.height);ctx.lineTo(pts[b].x*preview.width,pts[b].y*preview.height);ctx.stroke();}ctx.fillStyle="#f0c77e";pts.forEach(p=>{if((p.visibility??0)<.25)return;ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,4,0,Math.PI*2);ctx.fill();});ctx.strokeStyle="#8fc6a7";ctx.fillStyle="#8fc6a7";for(const hand of frame?.hands||[]){const hp=hand.landmarks||[];for(const [a,b] of [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]]){if(!hp[a]||!hp[b])continue;ctx.beginPath();ctx.moveTo(hp[a].x*preview.width,hp[a].y*preview.height);ctx.lineTo(hp[b].x*preview.width,hp[b].y*preview.height);ctx.stroke();}hp.forEach(p=>{ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,2.5,0,Math.PI*2);ctx.fill();});}const stamp=frame?.timestampMs;frameLabel.textContent="Frame "+index+" / "+Math.max(0,frames.length-1)+(Number.isFinite(stamp)?" · "+(stamp/1000).toFixed(2)+" s":"");frameSlider.value=String(index);};
+  const drawFrame=(index)=>{const frame=frames[index],ctx=preview.getContext("2d");ctx.clearRect(0,0,preview.width,preview.height);ctx.fillStyle="#081321";ctx.fillRect(0,0,preview.width,preview.height);const pts=frame?.landmarks||[],links=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[28,30],[30,32]];ctx.strokeStyle="#f0c77e";ctx.lineWidth=3;for(const [a,b] of links){if(!pts[a]||!pts[b]||(pts[a].visibility??0)<.25||(pts[b].visibility??0)<.25)continue;ctx.beginPath();ctx.moveTo(pts[a].x*preview.width,pts[a].y*preview.height);ctx.lineTo(pts[b].x*preview.width,pts[b].y*preview.height);ctx.stroke();}ctx.fillStyle="#f0c77e";pts.forEach(p=>{if((p.visibility??0)<.25)return;ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,4,0,Math.PI*2);ctx.fill();});ctx.strokeStyle="#8fc6a7";ctx.fillStyle="#8fc6a7";for(const hand of frame?.hands||[]){const hp=hand.landmarks||[];for(const [a,b] of [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]]){if(!hp[a]||!hp[b])continue;ctx.beginPath();ctx.moveTo(hp[a].x*preview.width,hp[a].y*preview.height);ctx.lineTo(hp[b].x*preview.width,hp[b].y*preview.height);ctx.stroke();}hp.forEach(p=>{ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,2.5,0,Math.PI*2);ctx.fill();});}const stamp=frame?.timestampMs;frameLabel.textContent="Frame "+index+" / "+Math.max(0,frames.length-1)+(Number.isFinite(stamp)&&Number.isFinite(frames[0]?.timestampMs)?" · "+((stamp-frames[0].timestampMs)/1000).toFixed(2)+" s":"");frameSlider.value=String(index);};
   let currentFrame=0,playTimer=null;
   const stopPlayback=()=>{if(playTimer!==null)window.clearInterval(playTimer);playTimer=null;toggle.textContent="Reproducir";};
+  stopCurrentPosePlayback=stopPlayback;
   const setFrame=(n)=>{currentFrame=Math.max(0,Math.min(frames.length-1,n));drawFrame(currentFrame);};
   const setPhaseFrame=(row,which)=>{const input=row.querySelector(which==="start"?".phase-interval-start":".phase-interval-end");input.value=String(currentFrame);input.dispatchEvent(new Event("input",{bubbles:true}));};
   previous.addEventListener("click",()=>{stopPlayback();setFrame(currentFrame-1);});
@@ -300,7 +303,7 @@ async function renderPhaseReview(){
    const start=document.createElement("input");start.type="number";start.className="phase-interval-start";start.min="0";start.max=String(Math.max(0,frames.length-1));start.step="1";start.placeholder="Frame inicial";start.setAttribute("aria-label",label+" frame inicial");start.value=Number.isInteger(saved.frameStart)?String(saved.frameStart):"";
    const end=document.createElement("input");end.type="number";end.className="phase-interval-end";end.min="0";end.max=String(Math.max(0,frames.length-1));end.step="1";end.placeholder="Frame final";end.setAttribute("aria-label",label+" frame final");end.value=Number.isInteger(saved.frameEnd)?String(saved.frameEnd):"";
    const time=document.createElement("small");time.className="muted phase-interval-time";
-   const updateTime=()=>{const a=Number(start.value),b=Number(end.value);if(start.value!==""&&end.value!==""&&Number.isInteger(a)&&Number.isInteger(b)&&frames[a]&&frames[b]){const ta=frames[a].timestampMs,tb=frames[b].timestampMs;time.textContent="Tiempo relativo: "+(Number.isFinite(ta)?(ta/1000).toFixed(2)+" s":"frame "+a)+" – "+(Number.isFinite(tb)?(tb/1000).toFixed(2)+" s":"frame "+b);}else time.textContent="Sin intervalo definido";};
+   const updateTime=()=>{const a=Number(start.value),b=Number(end.value);if(start.value!==""&&end.value!==""&&Number.isInteger(a)&&Number.isInteger(b)&&frames[a]&&frames[b]){const ta=frames[a].timestampMs,tb=frames[b].timestampMs;time.textContent="Tiempo relativo: "+(Number.isFinite(ta)&&Number.isFinite(frames[0]?.timestampMs)?((ta-frames[0].timestampMs)/1000).toFixed(2)+" s":"frame "+a)+" – "+(Number.isFinite(tb)&&Number.isFinite(frames[0]?.timestampMs)?((tb-frames[0].timestampMs)/1000).toFixed(2)+" s":"frame "+b);}else time.textContent="Sin intervalo definido";};
    start.addEventListener("input",updateTime);end.addEventListener("input",updateTime);updateTime();
    const markStart=document.createElement("button");markStart.type="button";markStart.className="button button-quiet phase-mark-button";markStart.textContent="Inicio aquí";markStart.disabled=!frames.length;markStart.addEventListener("click",()=>setPhaseFrame(row,"start"));
    const markEnd=document.createElement("button");markEnd.type="button";markEnd.className="button button-quiet phase-mark-button";markEnd.textContent="Final aquí";markEnd.disabled=!frames.length;markEnd.addEventListener("click",()=>setPhaseFrame(row,"end"));
@@ -558,7 +561,7 @@ $("#save-phase-intervals").addEventListener("click",async()=>{
   const frameStart=Number(startText),frameEnd=Number(endText);
   if(!Number.isInteger(frameStart)||!Number.isInteger(frameEnd)||frameStart<0||frameEnd<frameStart||frameEnd>=frames.length){toast("Revisa los índices: deben estar entre 0 y "+(frames.length-1)+", con final mayor o igual al inicio.");return;}
   const startMs=frames[frameStart]?.timestampMs,endMs=frames[frameEnd]?.timestampMs;
-  phases[row.dataset.phase]={frameStart,frameEnd,timestampStartMs:Number.isFinite(startMs)?startMs:null,timestampEndMs:Number.isFinite(endMs)?endMs:null};
+  phases[row.dataset.phase]={frameStart,frameEnd,timestampStartMs:Number.isFinite(startMs)&&Number.isFinite(frames[0]?.timestampMs)?startMs-frames[0].timestampMs:null,timestampEndMs:Number.isFinite(endMs)&&Number.isFinite(frames[0]?.timestampMs)?endMs-frames[0].timestampMs:null};
  }
  if(!Object.keys(phases).length){toast("Marca al menos un intervalo temporal.");return;}
  const ordered=Object.entries(phases).sort((a,b)=>a[1].frameStart-b[1].frameStart);
