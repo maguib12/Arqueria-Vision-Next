@@ -12,5 +12,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm install --ignore-scripts
       - run: for file in src/*.js; do node --check "$file"; done
-      - run: npm test # Unit tests and syntax checks for dataset isolation
+      - run: npm test # Unit tests and IndexedDB integration checks
