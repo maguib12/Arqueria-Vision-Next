@@ -57,3 +57,14 @@ test("maps automatic release as candidate, not confirmed release", () => {
   assert.equal(result.phases[0].key, "releaseEstimated");
   assert.match(result.phases[0].label, /candidata/);
 });
+
+test("uses imported-video before, during and after intervals as manual phase labels", () => {
+  const frames = [frame(0), frame(100), frame(200), frame(300), frame(400), frame(500)];
+  const result = analyzeHeadPhaseTimeline(frames, { phases: {
+    before: { frameStart: 0, frameEnd: 1 },
+    during: { frameStart: 2, frameEnd: 3 },
+    after: { frameStart: 4, frameEnd: 5 }
+  } });
+  assert.deepEqual(result.samples.map(sample => sample.phaseKey), ["before", "before", "during", "during", "after", "after"]);
+  assert.ok(result.samples.every(sample => sample.phaseSource === "manual"));
+});
