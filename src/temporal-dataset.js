@@ -190,6 +190,7 @@ export function comparePhaseAnnotations(primary={},secondary={},frameCount=0){
 }
 
 const REQUIRED_ADJUDICATION_PHASES=["preparation","elevation","opening","anchor","aim","release","followThrough"];
+const MAX_ADJUDICATION_HISTORY=50;
 export function validatePhaseAdjudication(sequence){
  const record=sequence?.phaseAdjudication||{},phases=record.phases||{},frames=sequence?.frames||[],entries=Object.entries(phases),errors=[],missing=REQUIRED_ADJUDICATION_PHASES.filter(key=>!phases[key]);
  if(!String(record.approvedBy||"").trim())errors.push("missing-approver");
@@ -206,5 +207,5 @@ export function archiveAdjudicationRevision(previous,next){
  const prior=previous&&Object.keys(previous.phases||{}).length?{...previous,archivedAt:new Date().toISOString()}:null;
  const history=[...(previous?.history||[])];
  if(prior)history.push(prior);
- return{...next,revision:(Number(previous?.revision)||0)+1,history};
+ return{...next,revision:(Number(previous?.revision)||0)+1,history:history.slice(-MAX_ADJUDICATION_HISTORY)};
 }
