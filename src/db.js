@@ -56,11 +56,27 @@ export class ArcheryDB{
   ]);
   return summarizeSyncStatus({changes,cursors,conflicts,deviceId:currentDeviceId()});
  }
+ async getSyncExportSnapshot(){
+  const d=await this.open();
+  const names=[...STORES,"syncChanges"];
+  return new Promise((resolve,reject)=>{
+   let t;
+   try{t=d.transaction(names,"readonly");}catch(error){reject(error);return;}
+   const snapshots={};
+   for(const name of names){
+    const request=t.objectStore(name).getAll();
+    request.onsuccess=()=>{snapshots[name]=request.result;};
+    request.onerror=()=>reject(request.error||new Error("No se pudo leer la instantánea de exportación."));
+   }
+   t.oncomplete=()=>resolve(snapshots);
+   t.onerror=()=>reject(t.error||new Error("No se pudo completar la instantánea de exportación."));
+   t.onabort=()=>reject(t.error||new Error("La lectura de exportación fue cancelada."));
+  });
+ }
  async exportChangesSince(afterChangeId=0){
   if(!Number.isSafeInteger(afterChangeId)||afterChangeId<0)throw new TypeError("El cursor debe ser un entero no negativo.");
-  const changes=await this.getAll("syncChanges");
-  const compact=coalesceSyncChanges(changes,afterChangeId);
-  const snapshots=Object.fromEntries(await Promise.all(STORES.map(async n=>[n,await this.getAll(n)])));
+  const snapshots=await this.getSyncExportSnapshot();
+  const compact=coalesceSyncChanges(snapshots.syncChanges,afterChangeId);
   const maps=Object.fromEntries(STORES.map(n=>[n,new Map(snapshots[n].map(row=>[entityId(n,row),row]))]));
   const upserts=Object.fromEntries(STORES.map(n=>[n,[]])),deletes=[];
   for(const change of compact.changes){

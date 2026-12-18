@@ -417,3 +417,10 @@ El panel local muestra el identificador de este dispositivo, el último número 
 El cursor de un origen es el último cambio de ese dispositivo que recibió este equipo. Para preparar el siguiente paquete desde el dispositivo de origen, consulta ese valor en el equipo receptor e introdúcelo en el campo de exportación del origen. Esto facilita continuar transferencias incrementales sin reenviar todo el historial.
 
 El panel no crea sincronización automática ni conexión en la nube: el intercambio sigue siendo manual mediante archivos JSON. El botón de actualización vuelve a consultar el estado local; el panel también se actualiza al importar paquetes o resolver conflictos.
+
+
+## Exportación incremental con instantánea transaccional (v66)
+
+La generación de un paquete incremental consulta el diario de cambios y los registros de los cinco almacenes de entidades dentro de una única transacción IndexedDB de solo lectura. Esto entrega una vista consistente de los datos y evita combinar eventos del diario con instantáneas de registros leídas en momentos distintos si hay escrituras concurrentes. La conversión de videos a Data URL se realiza después de completar la transacción, para no mantener abierta la transacción mientras se procesan blobs.
+
+La exportación sigue siendo manual mediante archivos JSON. Esta mejora garantiza consistencia de la lectura local; no implementa sincronización automática ni sustituye las pruebas de transferencia real entre dispositivos.
