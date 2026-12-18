@@ -1247,7 +1247,8 @@ $("#finish-session").addEventListener("click", async () => {
 });
 
 const installButton=$("#install-button"),installHelp=$("#install-help");
-const isIOSInstallBrowser=/iPad|iPhone|iPod/.test(navigator.userAgent)&&!navigator.standalone;
+const isIOSDevice=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+const isIOSInstallBrowser=isIOSDevice&&!navigator.standalone;
 function showInstallHelp(){
  const text=$("#install-help-text");
  if(text)text.textContent=isIOSInstallBrowser?"En Safari: toca Compartir y selecciona “Añadir a pantalla de inicio”. Después confirma “Añadir”.":"Abre el menú de tu navegador y selecciona “Instalar aplicación” o “Añadir a pantalla de inicio”. La opción depende del navegador y de que la app se sirva mediante HTTPS.";
