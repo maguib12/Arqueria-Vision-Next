@@ -62,7 +62,7 @@ export async function analyzeVideoFile(file,{cameraView="lateral-left",sampleInt
       onProgress({processedMs:timeMs,durationMs,frameCount:frames.length,percent:Math.min(100,Math.round(timeMs/durationMs*100))});
     }
     if(!frames.length)throw new Error("No se detectó el cuerpo en ningún frame. Revisa el encuadre y la iluminación.");
-    return {frames,durationMs,width:canvas.width,height:canvas.height,mimeType:file.type||"video/mp4",sampleIntervalMs,handModel:handLandmarker?"MediaPipe Hand Landmarker":"unavailable"};
+    return {frames,durationMs,width:canvas.width,height:canvas.height,sourceWidth:video.videoWidth,sourceHeight:video.videoHeight,mimeType:file.type||"video/mp4",sampleIntervalMs,poseModel:"full",handModel:handLandmarker?"MediaPipe Hand Landmarker":"unavailable"};
   } catch(error) {
     URL.revokeObjectURL(url);
     throw error;
