@@ -10,6 +10,7 @@ let activeSession = null;
 let deferredInstallPrompt = null;
 let cameraCoach = null;
 let activeCameraView = null;
+let videoRecorder = null, videoChunks = [], videoRecordingStartPerf = null;
 const CAMERA_VIEWS = {
  "lateral-left": {label:"Lateral izquierda",hint:"Observa alineación corporal, codo, muñeca de anclaje, cabeza y relación muñeca-ojo."},
  "lateral-right": {label:"Lateral derecha",hint:"Observa los mismos parámetros desde el lado contrario; la interpretación depende de la lateralidad del arquero."},
@@ -28,8 +29,8 @@ function toast(message) {
 
 async function shutdownCamera(saveRecording=true){
  if(!cameraCoach)return;
- if(cameraCoach.recording&&saveRecording&&selectedAthlete&&activeSession){try{await savePoseSequence(cameraCoach.stopRecording());}catch(e){console.warn("No se pudo guardar la secuencia:",e);}}
- else if(cameraCoach.recording)cameraCoach.stopRecording();
+ if(cameraCoach.recording&&saveRecording&&selectedAthlete&&activeSession){try{const frames=cameraCoach.stopRecording();const video=await finishVideoRecording();await savePoseSequence(frames,video);}catch(e){console.warn("No se pudo guardar la secuencia:",e);}}
+ else {if(cameraCoach.recording)cameraCoach.stopRecording();await finishVideoRecording();}
  await cameraCoach.dispose();cameraCoach=null;activeCameraView=null;$("#camera-view").disabled=false;
  $("#camera-start").classList.remove("hidden");$("#camera-start").disabled=false;
  $("#record-pose").classList.add("hidden");$("#record-pose").textContent="Grabar secuencia";$("#record-pose").classList.remove("is-recording");
@@ -264,7 +265,9 @@ async function renderPhaseReview(){
   const duration=frames.length>1&&Number.isFinite(frames[0]?.timestampMs)&&Number.isFinite(frames.at(-1)?.timestampMs)?Math.max(0,frames.at(-1).timestampMs-frames[0].timestampMs):null;
   const info=document.createElement("p");info.className="muted";info.textContent=frames.length+" frames"+(duration!==null?" · "+(duration/1000).toFixed(2)+" s":"")+" · índices desde 0 · intervalo inclusivo";fields.append(info);
   const player=document.createElement("div");player.className="pose-sequence-player";
+  const recordedVideo=document.createElement("video");recordedVideo.className="pose-sequence-video";recordedVideo.controls=true;recordedVideo.playsInline=true;recordedVideo.preload="metadata";recordedVideo.setAttribute("aria-label","Video original de la secuencia");
   const preview=document.createElement("canvas");preview.className="pose-sequence-preview";preview.width=640;preview.height=360;preview.setAttribute("aria-label","Reconstrucción del esqueleto estimado para el frame seleccionado");
+  db.get("sequenceVideos",seq.id).then(record=>{if(record?.blob){recordedVideo.src=URL.createObjectURL(record.blob);recordedVideo.dataset.objectUrl=recordedVideo.src;}else recordedVideo.classList.add("hidden");}).catch(()=>recordedVideo.classList.add("hidden"));
   const controls=document.createElement("div");controls.className="pose-player-controls";
   const previous=document.createElement("button");previous.type="button";previous.className="button button-quiet";previous.textContent="◀ Frame";
   const toggle=document.createElement("button");toggle.type="button";toggle.className="button button-secondary";toggle.textContent="Reproducir";
@@ -274,6 +277,8 @@ async function renderPhaseReview(){
   const speed=document.createElement("select");speed.setAttribute("aria-label","Velocidad de reproducción");[[0.5,"0.5×"],[1,"1×"],[2,"2×"],[4,"4×"]].forEach(([v,t])=>speed.add(new Option(t,String(v))));speed.value="1";
   controls.append(previous,toggle,next,speed);
   const drawFrame=(index)=>{const frame=frames[index],ctx=preview.getContext("2d");ctx.clearRect(0,0,preview.width,preview.height);ctx.fillStyle="#081321";ctx.fillRect(0,0,preview.width,preview.height);const pts=frame?.landmarks||[],links=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[28,30],[30,32]];ctx.strokeStyle="#f0c77e";ctx.lineWidth=3;for(const [a,b] of links){if(!pts[a]||!pts[b]||(pts[a].visibility??0)<.25||(pts[b].visibility??0)<.25)continue;ctx.beginPath();ctx.moveTo(pts[a].x*preview.width,pts[a].y*preview.height);ctx.lineTo(pts[b].x*preview.width,pts[b].y*preview.height);ctx.stroke();}ctx.fillStyle="#f0c77e";pts.forEach(p=>{if((p.visibility??0)<.25)return;ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,4,0,Math.PI*2);ctx.fill();});ctx.strokeStyle="#8fc6a7";ctx.fillStyle="#8fc6a7";for(const hand of frame?.hands||[]){const hp=hand.landmarks||[];for(const [a,b] of [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]]){if(!hp[a]||!hp[b])continue;ctx.beginPath();ctx.moveTo(hp[a].x*preview.width,hp[a].y*preview.height);ctx.lineTo(hp[b].x*preview.width,hp[b].y*preview.height);ctx.stroke();}hp.forEach(p=>{ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,2.5,0,Math.PI*2);ctx.fill();});}const stamp=frame?.timestampMs;frameLabel.textContent="Frame "+index+" / "+Math.max(0,frames.length-1)+(Number.isFinite(stamp)&&Number.isFinite(frames[0]?.timestampMs)?" · "+((stamp-frames[0].timestampMs)/1000).toFixed(2)+" s":"");frameSlider.value=String(index);};
+  const nearestFrameForVideo=()=>{if(!Number.isFinite(recordedVideo.currentTime)||!frames.length)return;const t=recordedVideo.currentTime*1000;let best=0,bestDelta=Infinity;frames.forEach((frame,i)=>{const ms=Number.isFinite(frame.videoTimeMs)?frame.videoTimeMs:(frame.timestampMs-frames[0].timestampMs);const delta=Math.abs(ms-t);if(delta<bestDelta){best=i;bestDelta=delta;}});currentFrame=best;drawFrame(best);};
+  recordedVideo.addEventListener("timeupdate",nearestFrameForVideo);recordedVideo.addEventListener("seeked",nearestFrameForVideo);
   let currentFrame=0,playTimer=null;
   const stopPlayback=()=>{if(playTimer!==null)window.clearInterval(playTimer);playTimer=null;toggle.textContent="Reproducir";};
   stopCurrentPosePlayback=stopPlayback;
@@ -283,7 +288,7 @@ async function renderPhaseReview(){
   next.addEventListener("click",()=>{stopPlayback();setFrame(currentFrame+1);});
   frameSlider.addEventListener("input",()=>{stopPlayback();setFrame(Number(frameSlider.value));});
   toggle.addEventListener("click",()=>{if(playTimer!==null){stopPlayback();return;}if(!frames.length)return;if(currentFrame>=frames.length-1)setFrame(0);toggle.textContent="Pausar";playTimer=window.setInterval(()=>{if(currentFrame>=frames.length-1){stopPlayback();return;}setFrame(currentFrame+1);},100/Number(speed.value));});
-  player.append(preview,frameLabel,frameSlider,controls);fields.append(player);
+  player.append(recordedVideo,preview,frameLabel,frameSlider,controls);fields.append(player);
   if(!frames.length){toggle.disabled=true;previous.disabled=true;next.disabled=true;frameSlider.disabled=true;}
   setFrame(0);
   REVIEW_PHASES.forEach(([key,label])=>{
@@ -469,6 +474,18 @@ $("#shot-form").addEventListener("submit", async (event) => {
 });
 
 
+function beginVideoRecording(stream){
+ videoRecorder=null;videoChunks=[];videoRecordingStartPerf=null;
+ if(typeof MediaRecorder==="undefined"){toast("Este navegador no permite grabar video. Se guardarán únicamente los landmarks.");return false;}
+ const candidates=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"];
+ const mimeType=candidates.find(type=>MediaRecorder.isTypeSupported?.(type))||"";
+ try{videoRecorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);videoRecordingStartPerf=performance.now();videoRecorder.ondataavailable=e=>{if(e.data?.size)videoChunks.push(e.data);};videoRecorder.start(250);return true;}
+ catch(error){videoRecorder=null;videoChunks=[];videoRecordingStartPerf=null;toast("No se pudo grabar video en este navegador; se conservarán los landmarks.");return false;}
+}
+function finishVideoRecording(){
+ const recorder=videoRecorder;if(!recorder)return Promise.resolve(null);
+ return new Promise(resolve=>{const done=()=>{const blob=videoChunks.length?new Blob(videoChunks,{type:recorder.mimeType||videoChunks[0]?.type||"video/webm"}):null;const result=blob?.size?{blob,mimeType:blob.type,size:blob.size,durationMs:Math.max(0,performance.now()-videoRecordingStartPerf)}:null;videoRecorder=null;videoChunks=[];videoRecordingStartPerf=null;resolve(result);};recorder.addEventListener("stop",done,{once:true});try{if(recorder.state!=="inactive")recorder.stop();else done();}catch{done();}});
+}
 $("#camera-start").addEventListener("click", async () => {
   if (!selectedAthlete || !activeSession) { toast("Inicia una sesión antes de activar la cámara."); return; }
   $("#camera-start").disabled = true;
@@ -479,7 +496,7 @@ $("#camera-start").addEventListener("click", async () => {
       view: activeCameraView,
       video: $("#camera-video"), canvas: $("#pose-canvas"),
       onStatus: (message) => { $("#camera-status").textContent = message; },
-      onFrame: (frame) => { $("#camera-placeholder").classList.add("hidden"); renderLiveMetrics(frame.metrics,frame.hands); const p=frame.phase; $("#live-phase").textContent=p?`Fase estimada: ${p.phase.replaceAll("_"," ")} · confianza ${Math.round(p.confidence*100)}% — ${p.reason}`:"Fase no disponible"; }
+      onFrame: (frame) => { if(videoRecordingStartPerf!==null)frame.videoTimeMs=Math.max(0,frame.timestampMs-videoRecordingStartPerf); $("#camera-placeholder").classList.add("hidden"); renderLiveMetrics(frame.metrics,frame.hands); const p=frame.phase; $("#live-phase").textContent=p?`Fase estimada: ${p.phase.replaceAll("_"," ")} · confianza ${Math.round(p.confidence*100)}% — ${p.reason}`:"Fase no disponible"; }
     });
     await cameraCoach.start();
     $("#camera-start").classList.add("hidden");
@@ -494,30 +511,34 @@ $("#camera-start").addEventListener("click", async () => {
     toast("No se pudo iniciar la cámara");
   }
 });
-async function savePoseSequence(frames) {
+async function savePoseSequence(frames,videoRecord=null) {
   if (!frames.length || !selectedAthlete || !activeSession) return;
+  const sequenceId=uuid();
   await db.put("poseSequences", {
-    id: uuid(), athleteId: selectedAthlete.id, sessionId: activeSession.id,
+    id: sequenceId, athleteId: selectedAthlete.id, sessionId: activeSession.id,
     bow: selectedAthlete.bow, shotId: $("#sequence-shot")?.value || null, cameraView: activeCameraView || selectedCameraView(), cameraViewLabel: CAMERA_VIEWS[activeCameraView || selectedCameraView()].label,
     model: "MediaPipe Pose Landmarker Lite", handModel: frames.some(frame=>frame.handModel==="MediaPipe Hand Landmarker")?"MediaPipe Hand Landmarker":"unavailable", modelVersion: "0.10.14",
     sampleCount: frames.length, sampleIntervalMs: 100,
     capturedAt: new Date().toISOString(), frames,
     dataType: "normalized-2d-plus-relative-depth-with-derived-metrics", metricVersion: 1, schemaVersion: 1
   });
-  $("#pose-summary").textContent = "Secuencia guardada: " + frames.length + " muestras.";
+  if(videoRecord)await db.put("sequenceVideos",{sequenceId,athleteId:selectedAthlete.id,blob:videoRecord.blob,mimeType:videoRecord.mimeType,size:videoRecord.size,durationMs:videoRecord.durationMs,recordedAt:new Date().toISOString()});
+  $("#pose-summary").textContent = "Secuencia guardada: " + frames.length + " muestras"+(videoRecord?" y video original ("+(videoRecord.size/1048576).toFixed(1)+" MB)":"; sin video original")+".";
   toast("Secuencia técnica guardada en este dispositivo");
 }
 $("#record-pose").addEventListener("click", async () => {
   if (!cameraCoach) return;
   if (!cameraCoach.recording) {
+    beginVideoRecording(cameraCoach.stream);
     cameraCoach.startRecording();
     $("#record-pose").textContent = "Guardar secuencia";
     $("#record-pose").classList.add("is-recording");
   } else {
     const frames = cameraCoach.stopRecording();
+    const video = await finishVideoRecording();
     $("#record-pose").textContent = "Grabar secuencia";
     $("#record-pose").classList.remove("is-recording");
-    try { await savePoseSequence(frames); }
+    try { await savePoseSequence(frames,video); }
     catch (error) { toast("Error al guardar: " + error.message); }
   }
 });
@@ -525,7 +546,8 @@ $("#camera-stop").addEventListener("click", async () => {
   if (!cameraCoach) return;
   if (cameraCoach.recording) {
     const frames = cameraCoach.stopRecording();
-    try { await savePoseSequence(frames); } catch (error) { toast(error.message); }
+    const video = await finishVideoRecording();
+    try { await savePoseSequence(frames,video); } catch (error) { toast(error.message); }
   }
   await shutdownCamera(false);
 });
@@ -591,7 +613,7 @@ $("#save-coach-note").addEventListener("click",async()=>{
 $("#finish-session").addEventListener("click", async () => {
   if (!activeSession) return;
   if (cameraCoach) {
-    if (cameraCoach.recording) await savePoseSequence(cameraCoach.stopRecording());
+    if (cameraCoach.recording) {const frames=cameraCoach.stopRecording();const video=await finishVideoRecording();await savePoseSequence(frames,video);}
     await shutdownCamera(false);
   }
   const finished = { ...activeSession, endedAt: new Date().toISOString(), status: "completed" };
