@@ -2,7 +2,7 @@ import { calculatePoseMetrics } from "./biomechanics.js";
 
 const VERSION = "0.10.14";
 const WASM_ROOT = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}/wasm`;
-const POSE_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+const POSE_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";
 const HAND_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
 
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
@@ -43,7 +43,7 @@ export async function analyzeVideoFile(file,{cameraView="lateral-left",sampleInt
     const fileset=await FilesetResolver.forVisionTasks(WASM_ROOT);
     landmarker=await PoseLandmarker.createFromOptions(fileset,{baseOptions:{modelAssetPath:POSE_MODEL_URL,delegate:"CPU"},runningMode:"VIDEO",numPoses:1,minPoseDetectionConfidence:.55,minPosePresenceConfidence:.55,minTrackingConfidence:.55});
     try{handLandmarker=await HandLandmarker.createFromOptions(fileset,{baseOptions:{modelAssetPath:HAND_MODEL_URL,delegate:"CPU"},runningMode:"VIDEO",numHands:2,minHandDetectionConfidence:.5,minHandPresenceConfidence:.5,minTrackingConfidence:.5});}catch(error){console.warn("Modelo de manos no disponible:",error);}
-    canvas.width=video.videoWidth||1280;canvas.height=video.videoHeight||720;
+    const sourceWidth=video.videoWidth||1920,sourceHeight=video.videoHeight||1080,scale=Math.min(1,1920/sourceWidth,1080/sourceHeight);canvas.width=Math.max(1,Math.round(sourceWidth*scale));canvas.height=Math.max(1,Math.round(sourceHeight*scale));
     const ctx=canvas.getContext("2d",{willReadFrequently:true});
     const durationMs=Math.round(video.duration*1000),frames=[],step=sampleIntervalMs;
     if(Math.ceil(durationMs/step)>1800)throw new Error("El análisis generaría más de 1.800 muestras. Selecciona un intervalo mayor para proteger el rendimiento del dispositivo.");
@@ -57,7 +57,7 @@ export async function analyzeVideoFile(file,{cameraView="lateral-left",sampleInt
       const points=pose.landmarks?.[0];
       if(points){
         const landmarks=points.map(p=>({x:+p.x.toFixed(5),y:+p.y.toFixed(5),z:+(p.z||0).toFixed(5),visibility:+(p.visibility??p.presence??0).toFixed(4)}));
-        frames.push({timestampMs,videoTimeMs:timestampMs,cameraView,cameraFacingMode:"recorded-video",modelProfile:"pose-view-profile-v1",handModel:handLandmarker?"MediaPipe Hand Landmarker":"unavailable",landmarks,metrics:calculatePoseMetrics(landmarks,cameraView),hands:handMetrics(hands)});
+        frames.push({timestampMs,videoTimeMs:timestampMs,cameraView,cameraFacingMode:"recorded-video",modelProfile:"pose-full-1920-profile-v2",handModel:handLandmarker?"MediaPipe Hand Landmarker":"unavailable",landmarks,metrics:calculatePoseMetrics(landmarks,cameraView),hands:handMetrics(hands)});
       }
       onProgress({processedMs:timeMs,durationMs,frameCount:frames.length,percent:Math.min(100,Math.round(timeMs/durationMs*100))});
     }
