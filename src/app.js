@@ -106,6 +106,67 @@ async function renderAthleteBaseline(){
   root.append(section);
  });
 }
+
+async function renderLongitudinalTrend(){
+ const root=$("#longitudinal-trend");if(!root||!selectedAthlete)return;
+ const [sequences,sessions]=await Promise.all([db.byIndex("poseSequences","athleteId",selectedAthlete.id),db.byIndex("sessions","athleteId",selectedAthlete.id)]);
+ const sessionById=new Map(sessions.map(s=>[s.id,s]));
+ const usable=sequences.filter(s=>s.bow===selectedAthlete.bow&&sessionById.has(s.sessionId));
+ root.replaceChildren();
+ if(!usable.length){const p=document.createElement("p");p.className="muted";p.textContent="Aún no hay secuencias asociadas a sesiones para observar tendencias entre entrenamientos.";root.append(p);return;}
+ const views=[...new Set(usable.map(s=>s.cameraView||"unknown"))].sort();
+ const viewSelect=document.createElement("select");viewSelect.setAttribute("aria-label","Perspectiva del seguimiento longitudinal");
+ views.forEach(v=>viewSelect.add(new Option(CAMERA_VIEWS[v]?.label||v,v)));
+ const metricSelect=document.createElement("select");metricSelect.setAttribute("aria-label","Métrica del seguimiento longitudinal");
+ const controls=document.createElement("div");controls.className="trend-controls";controls.append(viewSelect,metricSelect);root.append(controls);
+ const results=document.createElement("div");root.append(results);
+ const collect=()=>{
+  const chosenView=viewSelect.value,byMetric=new Map();
+  usable.filter(s=>(s.cameraView||"unknown")===chosenView).forEach(seq=>{
+   const perSequence={};
+   for(const frame of seq.frames||[]){
+    if(frame.metrics?.quality!=="usable")continue;
+    for(const [key,item] of Object.entries(frame.metrics.metrics||{})){
+     if(!Number.isFinite(item.value)||!Number.isFinite(item.confidence)||item.confidence<.65)continue;
+     (perSequence[key]??=[]).push(item.value);
+    }
+   }
+   for(const [key,values] of Object.entries(perSequence)){
+    if(!byMetric.has(key))byMetric.set(key,[]);
+    byMetric.get(key).push({sessionId:seq.sessionId,mean:values.reduce((a,b)=>a+b,0)/values.length});
+   }
+  });
+  return byMetric;
+ };
+ let metricMap=collect();
+ const metricLabels={leftElbowAngle:"Ángulo codo izquierdo",rightElbowAngle:"Ángulo codo derecho",leftShoulderAngle:"Ángulo hombro izquierdo",rightShoulderAngle:"Ángulo hombro derecho",leftWristHeight:"Altura muñeca izquierda",rightWristHeight:"Altura muñeca derecha",leftWristToEyeDistance:"Distancia muñeca-ojo izquierda",rightWristToEyeDistance:"Distancia muñeca-ojo derecha",shoulderLineTilt:"Inclinación de hombros",eyeLineTilt:"Inclinación línea ocular",shoulderHeightDifference:"Diferencia altura hombros",wristHeightDifference:"Diferencia altura muñecas"};
+ const render=()=>{
+  metricMap=collect();const previous=metricSelect.value;
+  metricSelect.replaceChildren();
+  [...metricMap.keys()].sort().forEach(key=>metricSelect.add(new Option(metricLabels[key]||key,key)));
+  if([...metricMap.keys()].includes(previous))metricSelect.value=previous;
+  results.replaceChildren();
+  const key=metricSelect.value,records=metricMap.get(key)||[];
+  const grouped=new Map();
+  records.forEach(r=>{if(!grouped.has(r.sessionId))grouped.set(r.sessionId,[]);grouped.get(r.sessionId).push(r.mean);});
+  const rows=[...grouped.entries()].map(([id,values])=>({session:sessionById.get(id),count:values.length,mean:values.reduce((a,b)=>a+b,0)/values.length})).filter(x=>x.session).sort((a,b)=>new Date(a.session.startedAt)-new Date(b.session.startedAt));
+  const note=document.createElement("p");note.className="muted";note.textContent="Cada sesión aporta el promedio de los promedios por secuencia. Solo se incluyen muestras utilizables y confianza ≥65%; se mantiene fija la modalidad y perspectiva. La tendencia es descriptiva, no determina por sí sola mejora técnica.";results.append(note);
+  if(!rows.length){const p=document.createElement("p");p.className="muted";p.textContent="No hay muestras válidas para esta métrica en la perspectiva seleccionada.";results.append(p);return;}
+  const table=document.createElement("div");table.className="comparison-table";
+  const header=document.createElement("div");header.className="comparison-row trend-row comparison-head";["Sesión","Secuencias","Promedio","Cambio vs. anterior"].forEach(t=>{const el=document.createElement("strong");el.textContent=t;header.append(el);});table.append(header);
+  rows.forEach((r,i)=>{
+   const delta=i? r.mean-rows[i-1].mean:null;
+   const values=[dateLabel(r.session.startedAt),String(r.count),r.mean.toFixed(2),delta===null?"—":(delta>0?"+":"")+delta.toFixed(2)];
+   const row=document.createElement("div");row.className="comparison-row trend-row";
+   values.forEach((v,j)=>{const el=document.createElement(j===0?"span":"strong");el.textContent=v;row.append(el);});table.append(row);
+  });
+  results.append(table);
+ };
+ viewSelect.addEventListener("change",render);
+ metricSelect.addEventListener("change",()=>{});
+ render();
+}
+
 async function renderTechnicalComparison(){
  const root=$("#technical-comparison");if(!root||!selectedAthlete)return;
  const [sequences,shots]=await Promise.all([db.byIndex("poseSequences","athleteId",selectedAthlete.id),db.byIndex("shots","athleteId",selectedAthlete.id)]);
@@ -162,6 +223,7 @@ async function renderAthleteData() {
   const total = shots.reduce((sum, shot) => sum + shot.score, 0);
   await renderTechnicalComparison();
   await renderAthleteBaseline();
+  await renderLongitudinalTrend();
   $("#stat-sessions").textContent = sessions.length;
   $("#stat-shots").textContent = shots.length;
   $("#stat-average").textContent = shots.length ? (total / shots.length).toFixed(2) : "—";
