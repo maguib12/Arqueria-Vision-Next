@@ -537,7 +537,7 @@ $("#camera-start").addEventListener("click", async () => {
 
 function readCaptureSetup(){
  const number=id=>{const raw=$(id)?.value?.trim();if(raw==="")return null;const value=Number(raw);return Number.isFinite(value)&&value>=0?value:null;};
- return {distanceCm:number("#capture-distance"),cameraHeightCm:number("#capture-height"),downTiltDeg:number("#capture-tilt"),framing:$("#capture-framing")?.value||"not-assessed",recordedAt:new Date().toISOString()};
+ return {distanceCm:number("#capture-distance"),cameraHeightCm:number("#capture-height"),downTiltDeg:number("#capture-tilt"),framing:$("#capture-framing")?.value||"not-assessed"};
 }
 function assessCaptureQuality(frames){
  const ids=[2,5,11,12,13,14,15,16,23,24],visibility=[],edgeFrames=[];
@@ -549,6 +549,9 @@ function assessCaptureQuality(frames){
 async function savePoseSequence(frames,videoRecord=null) {
   if (!frames.length || !selectedAthlete || !activeSession) return;
   const sequenceId=uuid();
+  const captureSetup=readCaptureSetup(),captureQuality=assessCaptureQuality(frames);
+  const qualityLabel=captureQuality.visibilityBand==="high"?"alta":captureQuality.visibilityBand==="moderate"?"media":"baja";
+  const qualityNode=$("#capture-quality-live");if(qualityNode)qualityNode.textContent="Visibilidad estimada "+qualityLabel+" · "+Math.round(captureQuality.meanKeypointVisibility*100)+"% de landmarks seleccionados visibles en promedio · "+captureQuality.framesWithEdgeLandmarks+" frames con puntos cerca del borde. No es una calibración geométrica.";
   await db.put("poseSequences", {
     id: sequenceId, athleteId: selectedAthlete.id, sessionId: activeSession.id,
     bow: selectedAthlete.bow, shotId: $("#sequence-shot")?.value || null, cameraView: activeCameraView || selectedCameraView(), cameraViewLabel: CAMERA_VIEWS[activeCameraView || selectedCameraView()].label,
