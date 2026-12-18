@@ -30,3 +30,41 @@ test("rejects invalid cursors and timestamps",()=>{
  assert.throws(()=>coalesceSyncChanges([], -1),/Cursor/);
  assert.throws(()=>createSyncChange({...base(1),changedAt:"invalid"}),/Fecha/);
 });
+
+import {planSyncDeltaApply} from "../src/sync-journal.js";
+const emptySyncData=()=>({athletes:[],sessions:[],shots:[],poseSequences:[],sequenceVideos:[]});
+const deltaPackage=(events,upserts={},deletes=[])=>({format:"arqueria-vision-sync-delta",version:1,deviceId:"device-a",cursor:{after:0,through:Math.max(0,...events.map(x=>x.changeId)),changes:events},upserts:{athletes:[],sessions:[],shots:[],poseSequences:[],sequenceVideos:[],...upserts},deletes});
+test("plans new rows and skips identical replay safely",()=>{
+ const row={id:"a1",name:"Mateo"},e=base(1),d=deltaPackage([e],{athletes:[{...e,record:row}]});
+ assert.equal(planSyncDeltaApply(d,emptySyncData(),0,"device-b").summary.addedCount,1);
+ assert.equal(planSyncDeltaApply(d,{...emptySyncData(),athletes:[row]},0,"device-b").summary.unchangedCount,1);
+});
+test("never overwrites a different local record",()=>{
+ const e=base(1),d=deltaPackage([e],{athletes:[{...e,record:{id:"a1",name:"Origen"}}]});
+ const p=planSyncDeltaApply(d,{...emptySyncData(),athletes:[{id:"a1",name:"Local"}]},0,"device-b");
+ assert.equal(p.summary.conflictCount,1);assert.equal(p.conflicts[0].reason,"different-local-record");assert.equal(p.additions.athletes.length,0);
+});
+test("does not automatically delete an existing local record",()=>{
+ const e=base(1,"athletes","a1","delete"),d=deltaPackage([e],{},[{...e}]);
+ const p=planSyncDeltaApply(d,{...emptySyncData(),athletes:[{id:"a1"}]},0,"device-b");
+ assert.equal(p.summary.conflictCount,1);assert.equal(p.conflicts[0].reason,"local-record-exists");
+});
+test("accepts an idempotent tombstone when the record is already absent",()=>{
+ const e=base(1,"athletes","a1","delete"),d=deltaPackage([e],{},[{...e}]);
+ assert.equal(planSyncDeltaApply(d,emptySyncData(),0,"device-b").summary.unchangedCount,1);
+});
+test("rejects self-import, cursor gaps and malformed packages",()=>{
+ const e=base(1),d=deltaPackage([e],{athletes:[{...e,record:{id:"a1"}}]});
+ assert.throws(()=>planSyncDeltaApply(d,emptySyncData(),0,"device-a"),/mismo dispositivo/);
+ assert.throws(()=>planSyncDeltaApply(d,emptySyncData(),2,"device-b"),/Faltan cambios/);
+ assert.throws(()=>planSyncDeltaApply({...d,version:2},emptySyncData(),0,"device-b"),/compatible/);
+});
+test("recognizes packages already covered by the saved source cursor",()=>{
+ const e=base(1),d=deltaPackage([e],{athletes:[{...e,record:{id:"a1"}}]});
+ assert.equal(planSyncDeltaApply(d,emptySyncData(),1,"device-b").alreadyApplied,true);
+});
+test("supports overlapping packages by filtering events at or below the saved cursor",()=>{
+ const a=base(1),b=base(2,"sessions","s1"),d=deltaPackage([a,b],{athletes:[{...a,record:{id:"a1"}}],sessions:[{...b,record:{id:"s1"}}]});
+ const p=planSyncDeltaApply(d,{...emptySyncData(),athletes:[{id:"a1"}]},1,"device-b");
+ assert.deepEqual(p.additions.sessions,[{id:"s1"}]);assert.equal(p.summary.addedCount,1);
+});
