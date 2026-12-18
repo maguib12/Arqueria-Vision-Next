@@ -115,6 +115,9 @@ export function validateSequenceLinkIntegrity(sequences,sessions,shots,athletes)
   if(sequence.bow&&session.bow&&sequence.bow!==session.bow)issues.push("sequence-session-bow-mismatch:"+sequence.id);
   if(sequence.shotId){
    linkedShots++;
+   if(sequence.shotLinkMethod&&sequence.shotLinkMethod!=="manual")issues.push("sequence-shot-link-method-invalid:"+sequence.id);
+   if(!sequence.shotLinkMethod)warnings.push("sequence-shot-link-method-legacy-or-unspecified:"+sequence.id);
+   if(sequence.shotLinkedAt&&!Number.isFinite(Date.parse(sequence.shotLinkedAt)))warnings.push("sequence-shot-link-time-invalid:"+sequence.id);
    const shot=shotById.get(sequence.shotId);
    if(!shot)issues.push("sequence-unknown-shot:"+sequence.id+":"+sequence.shotId);
    else{
