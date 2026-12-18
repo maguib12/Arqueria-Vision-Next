@@ -266,3 +266,7 @@ La huella detecta duplicados binarios exactos, no videos recodificados, recortad
 Al iniciar una sesión se puede asignar un ID común de entrenamiento/evento. Cuando varios arqueros participaron en el mismo torneo, práctica grupal o jornada, se debe usar exactamente el mismo ID en las sesiones de todos ellos. Las secuencias heredan el identificador de su sesión. El validador bloquea la exportación si un evento identificado manualmente aparece en más de una partición y detecta secuencias vinculadas a sesiones inexistentes o pertenecientes a otro arquero. Sesiones sin ID de evento generan advertencias, no se agrupan por fecha ni por proximidad temporal.
 
 La agrupación es manual y depende de que el operador use el mismo identificador de forma consistente. No reconoce automáticamente sesiones del mismo evento, no calcula similitud perceptual de videos y no detecta videos recodificados o recortados. Las huellas SHA-256 siguen detectando únicamente duplicados binarios exactos.
+
+
+## Integridad de vínculos de captura (v45)
+El validador comprueba las relaciones entre perfil, sesión, flecha y secuencia: existencia de referencias, propietario de sesión, modalidad coherente y correspondencia entre la flecha vinculada y la sesión de captura. Las secuencias sin flecha vinculada se mantienen permitidas y generan advertencia; no se asigna automáticamente una flecha por proximidad temporal. Las exportaciones de secuencias incluyen el identificador del evento heredado cuando existe.
