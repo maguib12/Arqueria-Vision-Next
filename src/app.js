@@ -232,7 +232,7 @@ async function renderCoachNotes(){
  };
  renderFields();select.onchange=renderFields;
  const history=$("#coach-note-history");history.replaceChildren();
- const annotated=sessions.filter(s=>s.coachNotes&&Object.values(s.coachNotes).some(v=>typeof v==="string"&&v.trim()));
+ const annotated=sessions.filter(s=>s.coachNotes&&["observations","strengths","focus","exercise"].some(k=>typeof s.coachNotes[k]==="string"&&s.coachNotes[k].trim()));
  if(!annotated.length){const p=document.createElement("p");p.className="muted";p.textContent="Todavía no hay observaciones del entrenador.";history.append(p);}
  annotated.forEach(s=>{
   const card=document.createElement("article");card.className="coach-note-card";
@@ -413,7 +413,7 @@ $("#save-coach-note").addEventListener("click",async()=>{
   exercise:$("#coach-exercise").value.trim(),
   updatedAt:new Date().toISOString()
  };
- if(!Object.values(coachNotes).some(v=>typeof v==="string"&&v.trim())){toast("Escribe al menos una anotación.");return;}
+ if(!["observations","strengths","focus","exercise"].some(k=>coachNotes[k])){toast("Escribe al menos una anotación.");return;}
  try{await db.put("sessions",{...session,coachNotes});await renderCoachNotes();toast("Anotación del entrenador guardada.");}
  catch(error){toast("No se pudo guardar: "+error.message);}
 });
