@@ -278,3 +278,9 @@ Las nuevas secuencias registran hora de inicio y fin de la grabación técnica e
 
 ## Asociación manual de secuencias y flechas (v47)
 Cada secuencia puede vincularse explícitamente con una flecha de la misma sesión y del mismo arquero. La selección inicial se valida al guardar; si no coincide, la secuencia se conserva sin vínculo y muestra una advertencia. Desde Administración de videos se puede corregir, asignar o retirar el vínculo después de la captura. Cada asignación válida registra `shotLinkMethod: "manual"` y `shotLinkedAt`, que representa el momento de asociación, no el momento de suelta. Una flecha puede tener varias secuencias asociadas (por ejemplo, distintas perspectivas). No se infiere el vínculo por proximidad temporal ni por puntuación. Los vínculos históricos sin metadatos se mantienen y generan advertencia en el validador. El validador también comprueba que el método registrado sea `manual` y que la fecha de asociación, si existe, tenga formato de fecha interpretable.
+
+
+## Integridad de registros de video local (v48)
+El validador del conjunto contrasta cada registro de `sequenceVideos` con su secuencia técnica y perfil de arquero. Bloquea videos huérfanos, referencias duplicadas, diferencias de propietario entre video y secuencia, perfiles inexistentes, blobs ausentes/no válidos y huellas SHA-256 con formato incorrecto. Los videos sin huella generan advertencia, pero no se bloquean por ese único motivo para mantener compatibilidad con capturas históricas o navegadores sin Web Crypto.
+
+Este control verifica integridad referencial y metadatos locales; no inspecciona el contenido audiovisual, no detecta videos recodificados ni demuestra independencia entre tomas. La huella SHA-256 sigue identificando únicamente archivos binarios idénticos. La validación se ejecuta sobre el almacén local completo antes de evaluar la partición seleccionada.

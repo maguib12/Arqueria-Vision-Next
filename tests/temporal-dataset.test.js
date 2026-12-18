@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateAthleteSplitIsolation, validateCaptureFingerprintIsolation, validateSessionEventIsolation, validateSequenceLinkIntegrity, validateCaptureTimeBounds } from "../src/dataset-split.js";
+import { validateAthleteSplitIsolation, validateCaptureFingerprintIsolation, validateSessionEventIsolation, validateSequenceLinkIntegrity, validateCaptureTimeBounds, validateSequenceVideoIntegrity } from "../src/dataset-split.js";
 import {
   buildTemporalWindows,
   comparePhaseAnnotations,
@@ -261,4 +261,50 @@ test("accepts valid capture bounds and checks capturedAt is inside them",()=>{
  assert.equal(valid.status,"clear");
  const outside=validateCaptureTimeBounds([{id:"q2",captureStartedAt:"2026-01-02T10:00:00Z",captureEndedAt:"2026-01-02T10:00:10Z",capturedAt:"2026-01-02T10:00:15Z"}]);
  assert.ok(outside.warnings.includes("captured-at-outside-capture-window:q2"));
+});
+
+
+test("blocks orphaned video records and videos assigned to another athlete",()=>{
+ const sequences=[{id:"q1",athleteId:"a1"}];
+ const athletes=[{id:"a1"},{id:"a2"}];
+ const videos=[
+  {sequenceId:"missing",athleteId:"a1",blob:new Blob(["x"])},
+  {sequenceId:"q1",athleteId:"a2",blob:new Blob(["x"])}
+ ];
+ const report=validateSequenceVideoIntegrity(sequences,videos,athletes);
+ assert.equal(report.status,"blocked");
+ assert.ok(report.issues.includes("orphan-video-record:missing"));
+ assert.ok(report.issues.includes("video-athlete-mismatch:q1"));
+});
+
+test("blocks video records without a valid blob or with malformed SHA-256",()=>{
+ const report=validateSequenceVideoIntegrity(
+  [{id:"q1",athleteId:"a1"}],
+  [{sequenceId:"q1",athleteId:"a1",blob:null,videoSha256:"not-a-sha256"}],
+  [{id:"a1"}]
+ );
+ assert.equal(report.status,"blocked");
+ assert.ok(report.issues.includes("video-record-missing-or-invalid-blob:q1"));
+ assert.ok(report.issues.includes("video-fingerprint-invalid:q1"));
+});
+
+test("warns about missing fingerprints while accepting a valid local video blob",()=>{
+ const report=validateSequenceVideoIntegrity(
+  [{id:"q1",athleteId:"a1"}],
+  [{sequenceId:"q1",athleteId:"a1",blob:new Blob(["video"])}],
+  [{id:"a1"}]
+ );
+ assert.equal(report.status,"review");
+ assert.equal(report.validVideoCount,1);
+ assert.ok(report.warnings.includes("videos-without-sha256-fingerprint:1"));
+});
+
+test("accepts matching sequence, athlete, blob and SHA-256 metadata",()=>{
+ const report=validateSequenceVideoIntegrity(
+  [{id:"q1",athleteId:"a1"}],
+  [{sequenceId:"q1",athleteId:"a1",blob:new Blob(["video"]),videoSha256:"a".repeat(64)}],
+  [{id:"a1"}]
+ );
+ assert.equal(report.status,"clear");
+ assert.equal(report.validVideoCount,1);
 });
