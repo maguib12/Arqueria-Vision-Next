@@ -1,7 +1,7 @@
 import { db } from "./db.js";
 import { CameraPoseCoach } from "./camera.js";
 import { buildAthleteBaselines } from "./athlete-baseline.js";
-import { validateAthleteSplitIsolation } from "./dataset-split.js";
+import { validateAthleteSplitIsolation, validateCaptureFingerprintIsolation } from "./dataset-split.js";
 import { normalizePoseSequence, assessNormalizedSequence } from "./dataset-preprocessing.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
 
@@ -498,7 +498,7 @@ async function renderStructuredTrainingExport(){
    const hasIntervals=Object.keys(intervals).length>0;
    return reviewed||hasIntervals;
   });
-  const validation=validateDataset(annotated,athletes,bow,splitSelect.value);
+  const validation=validateDataset(annotated,athletes,bow,splitSelect.value,allSequences);
   const qualityChecks=annotated.map(seq=>{const normalized=normalizePoseSequence(seq,{minVisibility:0.45});return{sequenceId:seq.id,report:assessNormalizedSequence(seq,normalized)};});
   const qualityBlocked=qualityChecks.filter(item=>item.report.status==="blocked");
   const qualityReview=qualityChecks.filter(item=>item.report.status==="review");
@@ -635,7 +635,7 @@ async function renderSequenceQuality(){
  };
  select.addEventListener("change",render);select.value=seqs[0].id;render();
 }
-function validateDataset(sequences,athletes,bow,partition){
+function validateDataset(sequences,athletes,bow,partition,allSequences=sequences){
  const issues=[],warnings=[],ids=new Set(),views=new Set(),stats={total:sequences.length,reviewed:0,temporal:0,frames:0,annotatedFrames:0};
  const splitIsolation=validateAthleteSplitIsolation(sequences,athletes,partition,bow);
  issues.push(...splitIsolation.issues);
@@ -684,7 +684,7 @@ async function renderDatasetValidator(){
   const group=athletes.filter(a=>a.bow===bow&&a.datasetSplit===select.value);
   const ids=new Set(group.map(a=>a.id));
   const rows=allSequences.filter(s=>ids.has(s.athleteId)&&s.bow===bow);
-  const result=validateDataset(rows,athletes,bow,select.value);report.replaceChildren();
+  const result=validateDataset(rows,athletes,bow,select.value,allSequences);report.replaceChildren();
   const badge=document.createElement("p");badge.className="quality-status "+(result.status==="blocked"?"insufficient":result.status==="review"?"review":"candidate");badge.textContent=result.status==="blocked"?"Bloqueado por inconsistencias":result.status==="review"?"Requiere revisión":"Sin alertas detectadas";report.append(badge);
   const summary=document.createElement("div");summary.className="quality-metrics-grid";
   [["Arqueros",result.athleteCount],["Secuencias",result.stats.total],["Frames",result.stats.frames],["Secuencias revisadas",result.stats.reviewed],["Con intervalos temporales",result.stats.temporal],["Frames anotados (suma inclusiva)",result.stats.annotatedFrames],["Perspectivas",result.viewCount]].forEach(([name,value])=>{const card=document.createElement("div");card.className="quality-metric";const label=document.createElement("span");label.textContent=name;const val=document.createElement("strong");val.textContent=value;card.append(label,val);summary.append(card);});report.append(summary);
@@ -848,7 +848,7 @@ function assessCaptureQuality(frames){
  return {version:1,frameCount:frames.length,meanKeypointVisibility:+average.toFixed(3),framesWithEdgeLandmarks:edgeFrames.length,visibilityBand:average>=.85?"high":average>=.65?"moderate":"low",limitations:"Indicador automático aproximado de visibilidad y posible recorte; no evalúa calibración geométrica, escala física ni calidad biomecánica."};
 }
 
-async function savePoseSequence(frames,videoRecord=null,captureProtocol=activeCaptureProtocol) {
+async function savePoseSequence(frames,videoRecord=null,captureProtocol=activeCaptureProtocol) {\n   let videoSha256=null;\n   if(videoRecord?.blob&&globalThis.crypto?.subtle){try{const digest=await crypto.subtle.digest("SHA-256",await videoRecord.blob.arrayBuffer());videoSha256=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");}catch(error){console.warn("No se pudo calcular la huella del video:",error);}}
   if (!frames.length || !selectedAthlete || !activeSession) return;
   const sequenceId=uuid();
   const captureSetup=readCaptureSetup(),captureQuality=assessCaptureQuality(frames);
@@ -858,11 +858,11 @@ async function savePoseSequence(frames,videoRecord=null,captureProtocol=activeCa
     id: sequenceId, athleteId: selectedAthlete.id, sessionId: activeSession.id,
     bow: selectedAthlete.bow, shotId: $("#sequence-shot")?.value || null, cameraView: activeCameraView || selectedCameraView(), cameraViewLabel: CAMERA_VIEWS[activeCameraView || selectedCameraView()].label,
     model: "MediaPipe Pose Landmarker Lite", handModel: frames.some(frame=>frame.handModel==="MediaPipe Hand Landmarker")?"MediaPipe Hand Landmarker":"unavailable", modelVersion: "0.10.14",
-    sampleCount: frames.length, sampleIntervalMs: 100,
+    sampleCount: frames.length, sampleIntervalMs: 100, videoPresent:!!videoRecord, videoSha256,
     capturedAt: new Date().toISOString(), captureSetup, captureQuality, captureProtocol, frames,
     dataType: "normalized-2d-plus-relative-depth-with-derived-metrics", metricVersion: 1, schemaVersion: 1
   });
-  if(videoRecord)await db.put("sequenceVideos",{sequenceId,athleteId:selectedAthlete.id,blob:videoRecord.blob,mimeType:videoRecord.mimeType,size:videoRecord.size,durationMs:videoRecord.durationMs,recordedAt:new Date().toISOString()});
+  if(videoRecord)await db.put("sequenceVideos",{sequenceId,athleteId:selectedAthlete.id,videoSha256,blob:videoRecord.blob,mimeType:videoRecord.mimeType,size:videoRecord.size,durationMs:videoRecord.durationMs,recordedAt:new Date().toISOString()});
   $("#pose-summary").textContent = "Secuencia guardada: " + frames.length + " muestras"+(videoRecord?" y video original ("+(videoRecord.size/1048576).toFixed(1)+" MB)":"; sin video original")+".";
   toast("Secuencia técnica guardada en este dispositivo");
 }
