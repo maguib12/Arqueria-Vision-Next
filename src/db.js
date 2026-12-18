@@ -1,5 +1,5 @@
 import { planBackupMerge } from "./backup-merge.js";
-import { createSyncChange, coalesceSyncChanges, getOrCreateDeviceId, planSyncDeltaApply } from "./sync-journal.js";
+import { createSyncChange, coalesceSyncChanges, getOrCreateDeviceId, planSyncDeltaApply, summarizeSyncStatus } from "./sync-journal.js";
 const DB_NAME="arqueria-vision-next", DB_VERSION=5;
 const STORES=["athletes","sessions","shots","poseSequences","sequenceVideos"];
 function requestResult(r){return new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||new Error("Error de IndexedDB"));});}
@@ -49,6 +49,12 @@ export class ArcheryDB{
    t.oncomplete=()=>res(true);t.onerror=()=>rej(t.error||Error("No se pudieron combinar los datos."));t.onabort=()=>rej(t.error||Error("Combinación cancelada."));
   });
   return{...plan.summary,conflicts:plan.conflicts};
+ }
+ async getSyncStatus(){
+  const [changes,cursors,conflicts]=await Promise.all([
+   this.getAll("syncChanges"),this.getAll("syncCursors"),this.getAll("syncConflicts")
+  ]);
+  return summarizeSyncStatus({changes,cursors,conflicts,deviceId:currentDeviceId()});
  }
  async exportChangesSince(afterChangeId=0){
   if(!Number.isSafeInteger(afterChangeId)||afterChangeId<0)throw new TypeError("El cursor debe ser un entero no negativo.");
