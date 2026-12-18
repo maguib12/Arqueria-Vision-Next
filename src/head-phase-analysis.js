@@ -6,6 +6,9 @@ const METRICS = {
 };
 
 const PHASES = [
+  ["before", "Antes del disparo"],
+  ["during", "Durante el disparo"],
+  ["after", "Después del disparo"],
   ["preparation", "Preparación"],
   ["elevation", "Elevación"],
   ["opening", "Apertura / tracción"],
