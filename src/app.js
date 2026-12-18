@@ -84,6 +84,53 @@ async function selectAthlete(athlete) {
   $("#workspace").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+async function renderTechnicalComparison(){
+ const root=$("#technical-comparison");if(!root||!selectedAthlete)return;
+ const [sequences,shots]=await Promise.all([db.byIndex("poseSequences","athleteId",selectedAthlete.id),db.byIndex("shots","athleteId",selectedAthlete.id)]);
+ root.replaceChildren();
+ const shotById=new Map(shots.map(s=>[s.id,s]));
+ const linked=sequences.filter(s=>s.shotId&&shotById.has(s.shotId)&&s.bow===selectedAthlete.bow);
+ if(!linked.length){const p=document.createElement("p");p.className="muted";p.textContent="Aún no hay secuencias vinculadas a flechas puntuadas. Vincula una grabación con una flecha para habilitar la comparación.";root.append(p);return;}
+ const perspectives=[...new Set(linked.map(s=>s.cameraView||"unknown"))];
+ const select=document.createElement("select");select.setAttribute("aria-label","Perspectiva para comparar");
+ perspectives.forEach(view=>select.add(new Option(CAMERA_VIEWS[view]?.label||view,view)));
+ root.append(select);
+ const results=document.createElement("div");root.append(results);
+ const render=()=>{
+  results.replaceChildren();
+  const view=select.value;
+  const entries=linked.filter(s=>(s.cameraView||"unknown")===view).map(seq=>{
+   const score=shotById.get(seq.shotId).score,acc={},counts={},phaseCounts={};
+   for(const frame of seq.frames||[]){
+    if(frame.metrics?.quality!=="usable")continue;
+    for(const [key,item] of Object.entries(frame.metrics.metrics||{})){
+     if(!Number.isFinite(item.value)||item.confidence<.65)continue;
+     acc[key]=(acc[key]||0)+item.value;counts[key]=(counts[key]||0)+1;
+    }
+    const phase=frame.phase?.phase;if(phase&&frame.phase.confidence>=.45)phaseCounts[phase]=(phaseCounts[phase]||0)+1;
+   }
+   const metrics=Object.fromEntries(Object.keys(acc).map(k=>[k,acc[k]/counts[k]]));
+   return{score,metrics,phaseCounts,sequence:seq};
+  }).filter(x=>Object.keys(x.metrics).length);
+  const high=entries.filter(x=>x.score>=8),low=entries.filter(x=>x.score<=7);
+  const note=document.createElement("p");note.className="muted";note.textContent="Comparación descriptiva · misma perspectiva y modalidad. Se incluyen solo muestras de postura utilizables y métricas con confianza ≥65%. No demuestra causalidad ni calidad técnica por sí sola.";results.append(note);
+  const count=document.createElement("p");count.className="muted";count.textContent="Secuencias vinculadas válidas: "+entries.length+" · puntuación 8–10: "+high.length+" · puntuación 0–7: "+low.length;results.append(count);
+  if(!high.length||!low.length){const p=document.createElement("p");p.className="muted";p.textContent="Registra y vincula al menos una secuencia de cada grupo de puntuación para calcular diferencias.";results.append(p);return;}
+  const keys=[...new Set(entries.flatMap(x=>Object.keys(x.metrics)))].filter(k=>high.some(x=>Number.isFinite(x.metrics[k]))&&low.some(x=>Number.isFinite(x.metrics[k])));
+  const labels={leftElbowAngle:"Ángulo codo izquierdo",rightElbowAngle:"Ángulo codo derecho",leftShoulderAngle:"Ángulo hombro izquierdo",rightShoulderAngle:"Ángulo hombro derecho",leftWristHeight:"Altura muñeca izquierda",rightWristHeight:"Altura muñeca derecha",leftWristToEyeDistance:"Distancia muñeca-ojo izquierda",rightWristToEyeDistance:"Distancia muñeca-ojo derecha",shoulderLineTilt:"Inclinación de hombros",eyeLineTilt:"Inclinación línea ocular",shoulderHeightDifference:"Diferencia altura hombros",wristHeightDifference:"Diferencia altura muñecas"};
+  const table=document.createElement("div");table.className="comparison-table";
+  const header=document.createElement("div");header.className="comparison-row comparison-head";["Métrica","8–10","0–7","Diferencia"].forEach(t=>{const el=document.createElement("strong");el.textContent=t;header.append(el);});table.append(header);
+  keys.forEach(key=>{
+   const mean=arr=>{const vals=arr.map(x=>x.metrics[key]).filter(Number.isFinite);return vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:null;};
+   const a=mean(high),b=mean(low);if(a===null||b===null)return;
+   const row=document.createElement("div");row.className="comparison-row";
+   [labels[key]||key,a.toFixed(2),b.toFixed(2),(a-b>0?"+":"")+(a-b).toFixed(2)].forEach((v,i)=>{const el=document.createElement(i===0?"span":"strong");el.textContent=v;row.append(el);});table.append(row);
+  });
+  results.append(table);
+  const phases=document.createElement("p");phases.className="muted";phases.textContent="Fases observadas (heurísticas): "+[...new Set(entries.flatMap(x=>Object.keys(x.phaseCounts)))].join(", ")+". La duración y frecuencia de fases no se interpretan todavía como indicadores de rendimiento.";results.append(phases);
+ };
+ select.addEventListener("change",render);render();
+}
 async function renderAthleteData() {
   if (!selectedAthlete) return;
   const [sessions, shots] = await Promise.all([
@@ -91,6 +138,7 @@ async function renderAthleteData() {
     db.byIndex("shots", "athleteId", selectedAthlete.id)
   ]);
   const total = shots.reduce((sum, shot) => sum + shot.score, 0);
+  await renderTechnicalComparison();
   $("#stat-sessions").textContent = sessions.length;
   $("#stat-shots").textContent = shots.length;
   $("#stat-average").textContent = shots.length ? (total / shots.length).toFixed(2) : "—";
