@@ -6,7 +6,9 @@ test("requests the rear camera explicitly",()=>{
  const c=cameraVideoConstraints("environment");
  assert.equal(c.audio,false);
  assert.deepEqual(c.video.facingMode,{exact:"environment"});
- assert.equal(c.video.width.ideal,1280);
+ assert.equal(c.video.width.ideal,3840);
+ assert.equal(c.video.height.ideal,2160);
+ assert.deepEqual(c.video.frameRate,{ideal:30,max:60});
 });
 test("requests the front selfie camera explicitly",()=>{
  const c=cameraVideoConstraints("user");
