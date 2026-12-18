@@ -304,3 +304,8 @@ Cada arquero puede guardar una postura neutral intencional por modalidad y persp
 Durante la captura se compara cada frame con esa referencia fija. Los cambios de altura ocular relativa al torso, inclinación ocular/cabeza y adelantamiento de cabeza se muestran como diferencias numéricas; una línea morada muestra la altura ocular neutral proyectada sobre el torso actual. La referencia se copia a la secuencia y a cada frame para reproducir la misma línea en el análisis histórico. Una vista frontal no contiene una estimación de adelantamiento anterior.
 
 Los límites de cambio son umbrales heurísticos de detección de variación, no límites de seguridad, criterios de buena técnica ni diagnósticos. La postura neutral la elige el usuario/entrenador y no se considera automáticamente correcta. Para comparar sesiones deben mantenerse constantes perspectiva, encuadre, distancia y configuración de cámara.
+
+
+## Evolución temporal de la cabeza por fase (v52)
+
+El reproductor de revisión presenta una gráfica sincronizada con el frame seleccionado para cuatro métricas: adelantamiento de cabeza, inclinación cabeza-hombros, inclinación adelante/atrás y altura ocular relativa. Los resúmenes por fase requieren al menos tres muestras confiables por métrica; en caso contrario se informa que los datos son insuficientes. Las etiquetas manuales de intervalos tienen prioridad sobre las estimaciones automáticas. Las fases automáticas se muestran como heurísticas, y el sistema no separa de forma fiable anclaje de apuntado mediante pose corporal sola. La medición continúa siendo 2D y depende de perspectiva, calibración y visibilidad; no es una validación clínica ni biomecánica certificada.
