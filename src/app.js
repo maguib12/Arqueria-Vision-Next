@@ -474,7 +474,7 @@ async function renderDatasetCuration(){
 async function renderStructuredTrainingExport(){
  const root=$("#structured-training-export-content");if(!root||!selectedAthlete)return;
  root.replaceChildren();
- const [athletes,storedSequences,allSessions,allShots,allVideos]=await Promise.all([db.getAll("athletes"),db.getAll("poseSequences"),db.getAll("sessions"),db.getAll("shots"),db.getAll("sequenceVideos")]);
+ const [athletes,storedSequences,allSessions,allShots]=await Promise.all([db.getAll("athletes"),db.getAll("poseSequences"),db.getAll("sessions"),db.getAll("shots")]);
  const allSequences=await attachVideoFingerprintMetadata(storedSequences);
  const bow=selectedAthlete.bow;
  const splitOptions=[["train","Entrenamiento"],["validation","Validación"],["test","Prueba"]];
