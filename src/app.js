@@ -214,6 +214,35 @@ async function renderTechnicalComparison(){
  };
  select.addEventListener("change",render);render();
 }
+
+async function renderCoachNotes(){
+ const root=$("#coach-notes");if(!root||!selectedAthlete)return;
+ const sessions=(await db.byIndex("sessions","athleteId",selectedAthlete.id)).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt));
+ const select=$("#coach-note-session");if(!select)return;
+ const previous=select.value;select.replaceChildren();
+ sessions.forEach((s,i)=>select.add(new Option(dateLabel(s.startedAt)+(s.status==="active"?" · activa":""),s.id)));
+ if(sessions.some(s=>s.id===previous))select.value=previous;
+ const renderFields=()=>{
+  const session=sessions.find(s=>s.id===select.value),note=session?.coachNotes||{};
+  $("#coach-observations").value=note.observations||"";
+  $("#coach-strengths").value=note.strengths||"";
+  $("#coach-focus").value=note.focus||"";
+  $("#coach-exercise").value=note.exercise||"";
+  $("#coach-note-status").textContent=note.updatedAt?"Última actualización: "+dateLabel(note.updatedAt):"Sin anotaciones para esta sesión.";
+ };
+ renderFields();select.onchange=renderFields;
+ const history=$("#coach-note-history");history.replaceChildren();
+ const annotated=sessions.filter(s=>s.coachNotes&&Object.values(s.coachNotes).some(v=>typeof v==="string"&&v.trim()));
+ if(!annotated.length){const p=document.createElement("p");p.className="muted";p.textContent="Todavía no hay observaciones del entrenador.";history.append(p);}
+ annotated.forEach(s=>{
+  const card=document.createElement("article");card.className="coach-note-card";
+  const heading=document.createElement("strong");heading.textContent="Sesión · "+dateLabel(s.startedAt);card.append(heading);
+  const n=s.coachNotes;
+  [["Observaciones",n.observations],["Fortalezas",n.strengths],["Punto de trabajo",n.focus],["Ejercicio acordado",n.exercise]].forEach(([label,value])=>{if(!value?.trim())return;const p=document.createElement("p");const b=document.createElement("b");b.textContent=label+": ";p.append(b,document.createTextNode(value));card.append(p);});
+  history.append(card);
+ });
+}
+
 async function renderAthleteData() {
   if (!selectedAthlete) return;
   const [sessions, shots] = await Promise.all([
@@ -224,6 +253,7 @@ async function renderAthleteData() {
   await renderTechnicalComparison();
   await renderAthleteBaseline();
   await renderLongitudinalTrend();
+  await renderCoachNotes();
   $("#stat-sessions").textContent = sessions.length;
   $("#stat-shots").textContent = shots.length;
   $("#stat-average").textContent = shots.length ? (total / shots.length).toFixed(2) : "—";
@@ -369,6 +399,25 @@ $("#camera-stop").addEventListener("click", async () => {
   }
   await shutdownCamera(false);
 });
+
+$("#save-coach-note").addEventListener("click",async()=>{
+ if(!selectedAthlete){toast("Selecciona un arquero.");return;}
+ const sessionId=$("#coach-note-session").value;
+ const sessions=await db.byIndex("sessions","athleteId",selectedAthlete.id);
+ const session=sessions.find(s=>s.id===sessionId);
+ if(!session){toast("Selecciona una sesión válida.");return;}
+ const coachNotes={
+  observations:$("#coach-observations").value.trim(),
+  strengths:$("#coach-strengths").value.trim(),
+  focus:$("#coach-focus").value.trim(),
+  exercise:$("#coach-exercise").value.trim(),
+  updatedAt:new Date().toISOString()
+ };
+ if(!Object.values(coachNotes).some(v=>typeof v==="string"&&v.trim())){toast("Escribe al menos una anotación.");return;}
+ try{await db.put("sessions",{...session,coachNotes});await renderCoachNotes();toast("Anotación del entrenador guardada.");}
+ catch(error){toast("No se pudo guardar: "+error.message);}
+});
+
 $("#finish-session").addEventListener("click", async () => {
   if (!activeSession) return;
   if (cameraCoach) {
