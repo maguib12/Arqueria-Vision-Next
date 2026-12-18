@@ -3,6 +3,7 @@ import { CameraPoseCoach } from "./camera.js";
 import { buildAthleteBaselines } from "./athlete-baseline.js";
 import { validateAthleteSplitIsolation, validateCaptureFingerprintIsolation, validateSessionEventIsolation, validateSequenceLinkIntegrity, validateCaptureTimeBounds, validateSequenceVideoIntegrity } from "./dataset-split.js";
 import { normalizePoseSequence, assessNormalizedSequence } from "./dataset-preprocessing.js";
+import { assessVideoPoseSynchronization } from "./video-sync.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -648,7 +649,7 @@ async function attachVideoFingerprintMetadata(sequences){
  });
 }
 function validateDataset(sequences,athletes,bow,partition,allSequences=sequences,allSessions=[],allShots=[],allVideos=[]){
- const issues=[],warnings=[],ids=new Set(),views=new Set(),stats={total:sequences.length,reviewed:0,temporal:0,frames:0,annotatedFrames:0};
+ const issues=[],warnings=[],ids=new Set(),views=new Set(),videoBySequence=new Map((allVideos||[]).map(video=>[video.sequenceId,video])),stats={total:sequences.length,reviewed:0,temporal:0,frames:0,annotatedFrames:0,videoSyncChecked:0,videoSyncClear:0,videoSyncReview:0,videoSyncBlocked:0};
  const splitIsolation=validateAthleteSplitIsolation(sequences,athletes,partition,bow);
  const linkIntegrity=validateSequenceLinkIntegrity(allSequences,allSessions,allShots,athletes);
  const captureTimeBounds=validateCaptureTimeBounds(allSequences);
@@ -663,6 +664,16 @@ function validateDataset(sequences,athletes,bow,partition,allSequences=sequences
   if(seq.bow!==bow)issues.push("Modalidad inesperada en secuencia "+seq.id+".");
   if(seq.cameraView)views.add(seq.cameraView);else warnings.push("Secuencia sin perspectiva registrada: "+seq.id+".");
   const frames=Array.isArray(seq.frames)?seq.frames:[];stats.frames+=frames.length;
+  const videoRecord=videoBySequence.get(seq.id);
+  const syncReport=assessVideoPoseSynchronization(seq,videoRecord);
+  if(syncReport.status!=="not-applicable"){
+   stats.videoSyncChecked++;
+   if(syncReport.status==="clear")stats.videoSyncClear++;
+   else if(syncReport.status==="review")stats.videoSyncReview++;
+   else stats.videoSyncBlocked++;
+   syncReport.issues.forEach(issue=>issues.push("Sincronización video/landmarks ("+seq.id+"): "+issue+"."));
+   syncReport.warnings.forEach(warning=>warnings.push("Sincronización video/landmarks ("+seq.id+"): "+warning+"."));
+  }
   const review=seq.phaseReview?.phases||{};if(Object.values(review).some(p=>["correcto","revisar","no-evaluable"].includes(p?.status)))stats.reviewed++;
   const intervals=seq.phaseIntervals?.phases||{};if(Object.keys(intervals).length)stats.temporal++;
   Object.entries(intervals).forEach(([phase,item])=>{
@@ -705,7 +716,7 @@ async function renderDatasetValidator(){
   const result=validateDataset(rows,athletes,bow,select.value,allSequences,allSessions,allShots,allVideos);report.replaceChildren();
   const badge=document.createElement("p");badge.className="quality-status "+(result.status==="blocked"?"insufficient":result.status==="review"?"review":"candidate");badge.textContent=result.status==="blocked"?"Bloqueado por inconsistencias":result.status==="review"?"Requiere revisión":"Sin alertas detectadas";report.append(badge);
   const summary=document.createElement("div");summary.className="quality-metrics-grid";
-  [["Arqueros",result.athleteCount],["Secuencias",result.stats.total],["Frames",result.stats.frames],["Secuencias revisadas",result.stats.reviewed],["Con intervalos temporales",result.stats.temporal],["Frames anotados (suma inclusiva)",result.stats.annotatedFrames],["Perspectivas",result.viewCount]].forEach(([name,value])=>{const card=document.createElement("div");card.className="quality-metric";const label=document.createElement("span");label.textContent=name;const val=document.createElement("strong");val.textContent=value;card.append(label,val);summary.append(card);});report.append(summary);
+  [["Arqueros",result.athleteCount],["Secuencias",result.stats.total],["Frames",result.stats.frames],["Secuencias revisadas",result.stats.reviewed],["Con intervalos temporales",result.stats.temporal],["Frames anotados (suma inclusiva)",result.stats.annotatedFrames],["Videos evaluados",result.stats.videoSyncChecked],["Video/landmarks sincronizados",result.stats.videoSyncClear],["Sincronización para revisión",result.stats.videoSyncReview],["Sincronización bloqueada",result.stats.videoSyncBlocked],["Perspectivas",result.viewCount]].forEach(([name,value])=>{const card=document.createElement("div");card.className="quality-metric";const label=document.createElement("span");label.textContent=name;const val=document.createElement("strong");val.textContent=value;card.append(label,val);summary.append(card);});report.append(summary);
   const addList=(title,items)=>{const section=document.createElement("section");section.className="dataset-validation-list";const h=document.createElement("strong");h.textContent=title+" ("+items.length+")";section.append(h);if(!items.length){const p=document.createElement("p");p.className="muted";p.textContent="Ninguna.";section.append(p);}else{const ul=document.createElement("ul");items.forEach(item=>{const li=document.createElement("li");li.textContent=item;ul.append(li);});section.append(ul);}report.append(section);};
   addList("Errores que bloquean la exportación conceptual",result.issues);addList("Advertencias para revisión",result.warnings);
   const note=document.createElement("p");note.className="muted";note.textContent="Este validador realiza controles estructurales y de consistencia. No valida la corrección biomecánica, la calidad visual real, la exactitud de las etiquetas ni la suficiencia estadística. “Sin alertas” no equivale a dataset científicamente validado.";report.append(note);
