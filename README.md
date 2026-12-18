@@ -274,3 +274,7 @@ El validador comprueba las relaciones entre perfil, sesión, flecha y secuencia:
 
 ## Límites temporales de captura (v46)
 Las nuevas secuencias registran hora de inicio y fin de la grabación técnica en el reloj del dispositivo. El validador bloquea intervalos con fin anterior al inicio y advierte sobre registros históricos sin esos límites o con una fecha de captura fuera del intervalo. La hora de registro de puntuación de una flecha no se interpreta como hora de suelta: el vínculo flecha-secuencia continúa siendo una selección explícita y no una inferencia temporal. Los tiempos del dispositivo no sustituyen una sincronización de hardware ni garantizan precisión entre cámaras.
+
+
+## Asociación manual de secuencias y flechas (v47)
+Cada secuencia puede vincularse explícitamente con una flecha de la misma sesión y del mismo arquero. La selección inicial se valida al guardar; si no coincide, la secuencia se conserva sin vínculo y muestra una advertencia. Desde Administración de videos se puede corregir, asignar o retirar el vínculo después de la captura. Cada asignación válida registra `shotLinkMethod: "manual"` y `shotLinkedAt`, que representa el momento de asociación, no el momento de suelta. Una flecha puede tener varias secuencias asociadas (por ejemplo, distintas perspectivas). No se infiere el vínculo por proximidad temporal ni por puntuación. Los vínculos históricos sin metadatos se mantienen y generan advertencia en el validador.
