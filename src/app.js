@@ -427,8 +427,8 @@ async function renderStructuredTrainingExport(){
   const annotated=candidates.filter(s=>{
    const reviewed=s.phaseReview?.phases&&Object.values(s.phaseReview.phases).some(p=>["correcto","revisar","no-evaluable"].includes(p?.status));
    const intervals=s.phaseIntervals?.phases||{};
-   const validIntervals=Object.entries(intervals).filter(([phase,x])=>Number.isInteger(x?.frameStart)&&Number.isInteger(x?.frameEnd)&&x.frameStart>=0&&x.frameEnd>=x.frameStart&&x.frameEnd<(s.frames||[]).length);
-   return reviewed||validIntervals.length>0;
+   const hasIntervals=Object.keys(intervals).length>0;
+   return reviewed||hasIntervals;
   });
   const validation=validateDataset(annotated,athletes,bow);
   status.replaceChildren();
