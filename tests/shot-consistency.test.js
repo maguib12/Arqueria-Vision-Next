@@ -15,3 +15,19 @@ test("keeps front and rear camera shots in separate repeatability groups",()=>{
  assert.deepEqual(r.groups.map(g=>g.cameraFacingMode).sort(),["environment","user"]);
  assert.equal(r.eligibleGroupCount,2);
 });
+
+test("compares imported video before during and after phases without merging them",()=>{
+ const timing={phases:{
+  before:{frameStart:0,frameEnd:0},
+  during:{frameStart:1,frameEnd:1},
+  after:{frameStart:2,frameEnd:2}
+ }};
+ const r=compareShotConsistency([seq(1,{phaseIntervals:timing}),seq(2,{phaseIntervals:timing}),seq(3,{phaseIntervals:timing})]);
+ assert.equal(r.status,"ready");
+ const phases=r.groups[0].phases.map(phase=>phase.phase);
+ assert.deepEqual(phases,["before","during","after"]);
+ for(const phase of r.groups[0].phases){
+  const metric=phase.metrics.find(item=>item.key==="leftElbowAngle");
+  assert.equal(metric.shotCount,3);
+ }
+});
