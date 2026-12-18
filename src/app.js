@@ -6,6 +6,7 @@ import { normalizePoseSequence, assessNormalizedSequence } from "./dataset-prepr
 import { assessVideoPoseSynchronization } from "./video-sync.js";
 import { drawHeadAlignmentOverlay } from "./head-alignment.js";
 import { createHeadNeutralBaseline, compareHeadToNeutral, headBaselineKey } from "./head-neutral-baseline.js";
+import { analyzeHeadPhaseTimeline, HEAD_PHASE_METRICS } from "./head-phase-analysis.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -328,6 +329,78 @@ async function renderPhaseReview(){
   const next=document.createElement("button");next.type="button";next.className="button button-quiet";next.textContent="Frame ▶";
   const frameSlider=document.createElement("input");frameSlider.type="range";frameSlider.min="0";frameSlider.max=String(Math.max(0,frames.length-1));frameSlider.step="1";frameSlider.value="0";frameSlider.setAttribute("aria-label","Línea de tiempo de la secuencia");
   const frameLabel=document.createElement("strong");frameLabel.className="pose-player-time";
+  const headTimeline=analyzeHeadPhaseTimeline(frames,seq.phaseIntervals||{});
+  const timelinePanel=document.createElement("section");timelinePanel.className="head-phase-timeline";
+  const timelineTitle=document.createElement("h4");timelineTitle.textContent="Evolución de la cabeza durante el tiro";timelinePanel.append(timelineTitle);
+  const timelineNote=document.createElement("p");timelineNote.className="muted";timelineNote.textContent=headTimeline.phaseCoverage.manual
+    ? "Las franjas etiquetadas manualmente prevalecen sobre las fases automáticas. El cursor vertical indica el frame actual."
+    : "No hay intervalos manuales. Se muestran estimaciones heurísticas cuando existen; la línea temporal continúa aunque no se detecten fases.";timelinePanel.append(timelineNote);
+  const timelineCanvas=document.createElement("canvas");timelineCanvas.className="head-phase-chart";timelineCanvas.width=960;timelineCanvas.height=260;timelineCanvas.setAttribute("role","img");timelineCanvas.setAttribute("aria-label","Gráfica temporal de cuatro métricas de alineación de cabeza con fases y cursor del frame actual.");timelinePanel.append(timelineCanvas);
+  const timelineLegend=document.createElement("p");timelineLegend.className="head-phase-legend";timelineLegend.textContent="Curvas: avance de cabeza · inclinación cabeza-hombros · inclinación adelante/atrás · altura ocular relativa. Cada curva se escala dentro de su propia banda.";timelinePanel.append(timelineLegend);
+  const phaseSummary=document.createElement("div");phaseSummary.className="head-phase-summary";phaseSummary.setAttribute("aria-label","Resumen numérico por fase");timelinePanel.append(phaseSummary);
+  const drawHeadTimeline=(selectedIndex)=>{
+    const ctx=timelineCanvas.getContext("2d"),w=timelineCanvas.width,h=timelineCanvas.height,left=190,right=24,top=18,bottom=24,plotW=w-left-right,plotH=h-top-bottom;
+    ctx.clearRect(0,0,w,h);ctx.fillStyle="#0b1726";ctx.fillRect(0,0,w,h);
+    const total=Math.max(1,frames.length-1),xFor=i=>left+(i/total)*plotW;
+    const colors=["#65c9e8","#f0c77e","#c49be8","#8fc6a7"];
+    const keys=Object.keys(HEAD_PHASE_METRICS),laneH=plotH/keys.length;
+    // Phase intervals and heuristic classifications are shown as labeled background bands.
+    let runStart=0;
+    while(runStart<headTimeline.samples.length){
+      const sample=headTimeline.samples.find(x=>x.frameIndex>=runStart);
+      if(!sample){break;}
+      let runEnd=sample.frameIndex;
+      while(runEnd+1<frames.length){
+        const next=headTimeline.samples.find(x=>x.frameIndex===runEnd+1);
+        if(!next||next.phaseKey!==sample.phaseKey||next.phaseSource!==sample.phaseSource)break;
+        runEnd++;
+      }
+      const x1=xFor(sample.frameIndex),x2=xFor(runEnd);
+      ctx.fillStyle=sample.phaseSource==="manual"?"rgba(143,198,167,.13)":sample.phaseSource==="automatic"?"rgba(240,199,126,.10)":"rgba(130,150,170,.06)";
+      ctx.fillRect(x1,top,Math.max(2,x2-x1),plotH);
+      if(x2-x1>52){ctx.fillStyle="#b7c5d3";ctx.font="11px sans-serif";ctx.fillText(sample.phaseLabel.slice(0,22),x1+3,top+11);}
+      runStart=runEnd+1;
+    }
+    keys.forEach((key,lane)=>{
+      const y0=top+lane*laneH,center=y0+laneH/2;
+      ctx.strokeStyle="rgba(160,180,200,.22)";ctx.beginPath();ctx.moveTo(left,y0+laneH);ctx.lineTo(w-right,y0+laneH);ctx.stroke();
+      ctx.fillStyle=colors[lane];ctx.font="12px sans-serif";ctx.fillText(HEAD_PHASE_METRICS[key].label,left-180,center+4);
+      const values=headTimeline.samples.map(s=>s.values[key]).filter(Number.isFinite);
+      if(!values.length){ctx.fillStyle="#8293a5";ctx.fillText("Sin mediciones confiables",left+8,center+4);return;}
+      let min=Math.min(...values),max=Math.max(...values);if(max-min<.001){min-=1;max+=1;}
+      const range=max-min,pad=laneH*.16;
+      let drawing=false;ctx.strokeStyle=colors[lane];ctx.lineWidth=2;ctx.beginPath();
+      headTimeline.samples.forEach(sample=>{
+        const value=sample.values[key];if(!Number.isFinite(value)){drawing=false;return;}
+        const x=xFor(sample.frameIndex),y=y0+pad+(1-(value-min)/range)*(laneH-pad*2);
+        if(!drawing){ctx.moveTo(x,y);drawing=true;}else ctx.lineTo(x,y);
+      });ctx.stroke();
+    });
+    if(frames.length){const x=xFor(selectedIndex);ctx.strokeStyle="#ffffff";ctx.lineWidth=2;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,h-bottom);ctx.stroke();ctx.setLineDash([]);}
+    ctx.fillStyle="#8293a5";ctx.font="10px sans-serif";ctx.fillText("Inicio",left,h-7);ctx.textAlign="right";ctx.fillText("Final",w-right,h-7);ctx.textAlign="left";
+  };
+  const renderPhaseSummary=()=>{
+    phaseSummary.replaceChildren();
+    const table=document.createElement("div");table.className="head-phase-table";
+    const header=document.createElement("div");header.className="head-phase-row head-phase-header";
+    ["Fase / origen","Muestras","Avance cabeza","Inclinación","Altura ocular"].forEach(label=>{const cell=document.createElement("strong");cell.textContent=label;header.append(cell);});table.append(header);
+    headTimeline.phases.forEach(phase=>{
+      const row=document.createElement("div");row.className="head-phase-row";
+      const name=document.createElement("span");name.textContent=phase.label+" · "+(phase.source==="manual"?"manual":phase.source==="automatic"?"heurística":"sin etiqueta");
+      const count=document.createElement("span");count.textContent=String(phase.sampleCount);
+      row.append(name,count);
+      [["headForwardOffset","headForwardOffset"],["headTiltRelativeToShoulders","headTiltRelativeToShoulders"],["eyeHeightRelativeToShoulders","eyeHeightRelativeToShoulders"]].forEach(([key])=>{
+        const metric=phase.metrics[key],cell=document.createElement("span");
+        cell.textContent=metric.status==="available"?metric.median+" "+(key==="headForwardOffset"||key==="eyeHeightRelativeToShoulders"?"torso":"°"):"Insuficiente ("+metric.sampleCount+"/3)";
+        row.append(cell);
+      });table.append(row);
+    });
+    if(!headTimeline.phases.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="No hay frames con marcas temporales válidas para resumir.";phaseSummary.append(empty);}
+    else phaseSummary.append(table);
+    headTimeline.limitations.forEach(message=>{const p=document.createElement("p");p.className="muted";p.textContent=message;phaseSummary.append(p);});
+  };
+  renderPhaseSummary();
+
   const speed=document.createElement("select");speed.setAttribute("aria-label","Velocidad de reproducción");[[0.5,"0.5×"],[1,"1×"],[2,"2×"],[4,"4×"]].forEach(([v,t])=>speed.add(new Option(t,String(v))));speed.value="1";
   controls.append(previous,toggle,next,speed);
   const drawFrame=(index)=>{const frame=frames[index],ctx=preview.getContext("2d");ctx.clearRect(0,0,preview.width,preview.height);ctx.fillStyle="#081321";ctx.fillRect(0,0,preview.width,preview.height);const pts=frame?.landmarks||[],links=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[28,30],[30,32]];ctx.strokeStyle="#f0c77e";ctx.lineWidth=3;for(const [a,b] of links){if(!pts[a]||!pts[b]||(pts[a].visibility??0)<.25||(pts[b].visibility??0)<.25)continue;ctx.beginPath();ctx.moveTo(pts[a].x*preview.width,pts[a].y*preview.height);ctx.lineTo(pts[b].x*preview.width,pts[b].y*preview.height);ctx.stroke();}ctx.fillStyle="#f0c77e";pts.forEach(p=>{if((p.visibility??0)<.25)return;ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,4,0,Math.PI*2);ctx.fill();});drawHeadAlignmentOverlay(ctx,pts,preview.width,preview.height,frame?.cameraView||"lateral-left",frame?.headBaselineReference||seq.headBaselineSnapshot||null);ctx.strokeStyle="#8fc6a7";ctx.fillStyle="#8fc6a7";for(const hand of frame?.hands||[]){const hp=hand.landmarks||[];for(const [a,b] of [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]]){if(!hp[a]||!hp[b])continue;ctx.beginPath();ctx.moveTo(hp[a].x*preview.width,hp[a].y*preview.height);ctx.lineTo(hp[b].x*preview.width,hp[b].y*preview.height);ctx.stroke();}hp.forEach(p=>{ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,2.5,0,Math.PI*2);ctx.fill();});}const stamp=frame?.timestampMs;frameLabel.textContent="Frame "+index+" / "+Math.max(0,frames.length-1)+(Number.isFinite(stamp)&&Number.isFinite(frames[0]?.timestampMs)?" · "+((stamp-frames[0].timestampMs)/1000).toFixed(2)+" s":"");const headChanges=frame?.headBaselineComparison?.changes||[];const forwardChange=headChanges.find(x=>x.metric==="headForwardOffset"),tiltChange=headChanges.find(x=>x.metric==="headTiltRelativeToShoulders");if(forwardChange||tiltChange)frameLabel.textContent+=" · Cabeza: "+[forwardChange&&("avance "+(forwardChange.delta>0?"+":"")+forwardChange.delta),tiltChange&&("inclinación "+(tiltChange.delta>0?"+":"")+tiltChange.delta+"°")].filter(Boolean).join(" / ");frameSlider.value=String(index);};
@@ -342,13 +415,13 @@ async function renderPhaseReview(){
   let currentFrame=0,playTimer=null;
   const stopPlayback=()=>{if(playTimer!==null)window.clearInterval(playTimer);playTimer=null;toggle.textContent="Reproducir";};
   stopCurrentPosePlayback=()=>{stopPlayback();if(activeReviewObjectUrl){URL.revokeObjectURL(activeReviewObjectUrl);activeReviewObjectUrl=null;}};
-  const setFrame=(n,syncVideo=true)=>{currentFrame=Math.max(0,Math.min(frames.length-1,n));drawFrame(currentFrame);const ms=frames[currentFrame]?.videoTimeMs;if(syncVideo&&Number.isFinite(ms)&&recordedVideo.readyState>=1&&Math.abs(recordedVideo.currentTime-ms/1000)>.08)recordedVideo.currentTime=Math.max(0,ms/1000);};
+  const setFrame=(n,syncVideo=true)=>{currentFrame=Math.max(0,Math.min(frames.length-1,n));drawFrame(currentFrame);drawHeadTimeline(currentFrame);const ms=frames[currentFrame]?.videoTimeMs;if(syncVideo&&Number.isFinite(ms)&&recordedVideo.readyState>=1&&Math.abs(recordedVideo.currentTime-ms/1000)>.08)recordedVideo.currentTime=Math.max(0,ms/1000);};
   const setPhaseFrame=(row,which)=>{const input=row.querySelector(which==="start"?".phase-interval-start":".phase-interval-end");input.value=String(currentFrame);input.dispatchEvent(new Event("input",{bubbles:true}));};
   previous.addEventListener("click",()=>{stopPlayback();setFrame(currentFrame-1);});
   next.addEventListener("click",()=>{stopPlayback();setFrame(currentFrame+1);});
   frameSlider.addEventListener("input",()=>{stopPlayback();setFrame(Number(frameSlider.value));});
   toggle.addEventListener("click",()=>{if(playTimer!==null){stopPlayback();return;}if(!frames.length)return;if(currentFrame>=frames.length-1)setFrame(0);toggle.textContent="Pausar";playTimer=window.setInterval(()=>{if(currentFrame>=frames.length-1){stopPlayback();return;}setFrame(currentFrame+1);},100/Number(speed.value));});
-  player.append(recordedVideo,preview,frameLabel,frameSlider,controls);fields.append(player);
+  player.append(recordedVideo,preview,frameLabel,frameSlider,controls);fields.append(player,timelinePanel);drawHeadTimeline(0);
   if(!frames.length){toggle.disabled=true;previous.disabled=true;next.disabled=true;frameSlider.disabled=true;}
   setFrame(0);
   if(revealPrimary){
