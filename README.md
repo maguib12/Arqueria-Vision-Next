@@ -74,3 +74,9 @@ Se añade un segmentador heurístico provisional que etiqueta cada muestra como 
 **Limitación esencial:** estas etiquetas no son un modelo de fases entrenado ni una detección confirmada de la suelta. En particular, el anclaje y el apuntado se agrupan porque el esqueleto corporal no permite diferenciarlos de forma fiable; una suelta se presenta solo como candidata ante un cambio brusco de movimiento. La vista superior permanece sin segmentación biomecánica validada. Los entrenadores deben revisar las fases antes de usarlas para conclusiones técnicas.
 
 Las secuencias pueden asociarse opcionalmente a una flecha registrada de la sesión. El vínculo queda como `shotId`; si no se selecciona una flecha, la secuencia permanece asociada únicamente a la sesión.
+
+
+## Comparación técnica individual por resultado
+El panel de comparación agrupa secuencias vinculadas a flechas registradas del mismo arquero y modalidad, y permite seleccionar una perspectiva para evitar mezclar proyecciones distintas. Compara promedios descriptivos de métricas 2D con muestras utilizables y confianza de landmark/métrica igual o superior al 65%, separando flechas puntuadas entre 8–10 y 0–7.
+
+La comparación requiere secuencias asociadas manualmente a flechas. No usa la postura para predecir puntuación, no concluye que una variable cause un mejor resultado y no genera recomendaciones automáticas. Las fases mostradas siguen siendo heurísticas experimentales; la frecuencia de sus etiquetas no es todavía una medida validada de rendimiento. Los grupos pequeños deben interpretarse con cautela.
