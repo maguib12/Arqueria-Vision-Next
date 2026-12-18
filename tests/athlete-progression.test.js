@@ -4,7 +4,7 @@ import {analyzeAthleteProgression} from "../src/athlete-progression.js";
 const setup={distanceCm:400,cameraHeightCm:120,downTiltDeg:5,framing:"full-body"};
 const frame=(value,confidence=.9)=>({metrics:{quality:"usable",metrics:{leftElbowAngle:{value,confidence},headPitchAngle:{value:12,confidence}}}});
 const session=(n,extra={})=>({id:"s"+n,athleteId:"a1",startedAt:new Date(Date.UTC(2026,0,n)).toISOString(),...extra});
-const sequence=(n,sessionId,values,extra={})=>({id:"q"+n,athleteId:"a1",sessionId,bow:"recurvo",cameraView:"lateral-left",captureSetup:setup,frames:values.map(v=>frame(v)),...extra});
+const sequence=(n,sessionId,values,extra={})=>({id:"q"+n,athleteId:"a1",sessionId,bow:"recurvo",cameraView:"lateral-left",cameraFacingMode:"environment",captureSetup:setup,frames:values.map(v=>frame(v)),...extra});
 test("builds robust progression with one median per sequence and per session",()=>{
  const sessions=[session(1),session(2),session(3)];
  const sequences=[sequence(1,"s1",[10,11,12]),sequence(2,"s1",[12,13,14]),sequence(3,"s2",[14,15,16]),sequence(4,"s2",[16,17,18]),sequence(5,"s3",[18,19,20]),sequence(6,"s3",[20,21,22])];
@@ -44,4 +44,12 @@ test("does not estimate slope when dates are identical",()=>{
  const sessions=[session(1),session(1,{id:"s2"})];
  const r=analyzeAthleteProgression([sequence(1,"s1",[1,2,3]),sequence(2,"s2",[2,3,4])],sessions);
  assert.equal(r.groups[0].metrics[0].slopePer30Days,null);
+});
+
+test("does not mix longitudinal sessions captured with front and rear cameras",()=>{
+ const sessions=[session(1),session(2),session(3)];
+ const sequences=[sequence(1,"s1",[1,2,3]),sequence(2,"s2",[2,3,4]),sequence(3,"s3",[3,4,5]),sequence(4,"s1",[10,11,12],{cameraFacingMode:"user"}),sequence(5,"s2",[11,12,13],{cameraFacingMode:"user"}),sequence(6,"s3",[12,13,14],{cameraFacingMode:"user"})];
+ const r=analyzeAthleteProgression(sequences,sessions);
+ assert.equal(r.groups.length,2);assert.deepEqual(r.groups.map(g=>g.cameraFacingMode).sort(),["environment","user"]);
+ assert.equal(r.eligibleGroupCount,2);
 });

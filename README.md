@@ -399,3 +399,12 @@ En captura móvil se puede seleccionar la cámara trasera (principal) o la front
 La perspectiva biomecánica (lateral izquierda/derecha, frontal o superior) es un ajuste separado de la cámara física del teléfono. En modo selfie se refleja únicamente la previsualización para que resulte natural; los frames y coordenadas que recibe el modelo se mantienen en el espacio original del flujo de cámara, sin aplicar un espejo CSS a los datos. Cada frame y secuencia registra `cameraFacingMode`.
 
 La cámara frontal puede ofrecer menor resolución o un encuadre/distorsión diferente según el teléfono. Para comparaciones longitudinales, mantén cámara, perspectiva, distancia, altura, zoom y orientación constantes. El cambio de cámara no convierte automáticamente una vista selfie en una vista frontal biomecánica validada.
+
+
+## Robustez y trazabilidad de cámara móvil (v64)
+
+El inicio de captura valida que la pista de video activada corresponda a la cámara solicitada cuando el navegador expone el dato `facingMode`. Si el navegador reporta explícitamente la cámara opuesta, la captura se rechaza para evitar etiquetar una toma selfie como trasera o viceversa. Si el navegador no expone ese dato, se registra como desconocido, sin asumir que la comprobación fue confirmada.
+
+Cada secuencia guarda metadatos no identificables de captura: modo solicitado, modo reportado, resolución y frecuencia de cuadros cuando el navegador los proporciona. No se almacena el identificador físico de la cámara.
+
+Al alternar cámara, la secuencia en curso se guarda antes del reinicio y se reinicia el conteo de visibilidad requerido para grabar, porque el nuevo encuadre debe superar nuevamente el protocolo. Si la cámara seleccionada no puede activarse, la aplicación intenta recuperar la cámara anterior y comunica el resultado. La perspectiva biomecánica continúa siendo independiente del lente frontal/trasero. Los análisis de repetibilidad y progresión también separan las secuencias por cámara frontal/trasera, para no mezclar capturas con ópticas y perspectivas de imagen potencialmente distintas.
