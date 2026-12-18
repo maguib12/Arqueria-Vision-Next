@@ -138,7 +138,12 @@ export class BowEquipmentDatabase {
       const request=indexedDB.open(BOW_EQUIPMENT[this.bow].database,1);
       request.onupgradeneeded=()=>{
         const db=request.result;
-        if(!db.objectStoreNames.contains("calibrations")){\n          const calibrations=db.createObjectStore("calibrations",{keyPath:"id"});\n          calibrations.createIndex("bow","bow",{unique:false});\n          calibrations.createIndex("view","view",{unique:false});\n        }\n        if(!db.objectStoreNames.contains("samples")){
+        if(!db.objectStoreNames.contains("calibrations")){
+          const calibrations=db.createObjectStore("calibrations",{keyPath:"id"});
+          calibrations.createIndex("bow","bow",{unique:false});
+          calibrations.createIndex("view","view",{unique:false});
+        }
+        if(!db.objectStoreNames.contains("samples")){
           const store=db.createObjectStore("samples",{keyPath:"id"});
           store.createIndex("athleteId","athleteId",{unique:false});
           store.createIndex("sequenceId","sequenceId",{unique:false});
