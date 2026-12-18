@@ -234,3 +234,7 @@ Estas descripciones son una convención operativa inicial, no una rúbrica biome
 
 ## Pruebas automatizadas del módulo temporal
 El repositorio incorpora pruebas con el runner nativo `node:test` y el comando `npm test`. Las pruebas cubren ventanas temporales y máscaras, uso exclusivo de etiquetas adjudicadas, bloqueo de adjudicaciones incompletas, rechazo de fases desconocidas/solapadas y cálculo de IoU con límites inclusivos. Un workflow de GitHub Actions ejecuta la suite en pushes a `main` y pull requests hacia `main`. La existencia del workflow no equivale a que una ejecución haya finalizado correctamente; consulta el estado de Actions para confirmar cada corrida.
+
+
+## Identificación del anotador A y trazabilidad del protocolo (v37)
+La anotación primaria solicita nombre o identificador del anotador A y registra `annotationMode: "primary-review"` junto con `protocolVersion: "phase-rubric-v1"`. La segunda anotación conserva la identificación B y la misma versión de protocolo. La exportación temporal incluye metadatos de identidad y versión para ambos registros, además de sus tiempos de actualización y el cálculo de acuerdo. Los datos históricos sin identificador permanecen compatibles; se muestran como identidad no registrada hasta que se vuelvan a guardar.
