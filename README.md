@@ -94,3 +94,7 @@ La línea base describe el patrón histórico del propio arquero bajo las condic
 El panel longitudinal agrupa secuencias por sesión del mismo arquero, modalidad y perspectiva. Primero calcula un promedio por secuencia y luego un promedio por sesión, para reducir el peso de grabaciones largas. Permite seleccionar una métrica y revisar su promedio por sesión, cantidad de secuencias válidas y diferencia numérica respecto a la sesión anterior.
 
 El cambio entre sesiones es estrictamente descriptivo: no se etiqueta como mejora o retroceso porque aún no existen objetivos técnicos validados ni corrección por cambios de cámara, equipo, fatiga o condiciones de entrenamiento. Solo se incluyen frames con calidad utilizable y confianza de métrica ≥65%.
+
+
+## Bitácora técnica del entrenador
+Cada sesión admite anotaciones manuales: observaciones técnicas, fortalezas observadas, punto de trabajo y ejercicio acordado. Las notas se guardan dentro del registro de la sesión en IndexedDB, se mantienen separadas por arquero y viajan con la copia de seguridad existente. La interfaz identifica explícitamente estas notas como contenido humano; no se presentan como conclusiones del modelo ni se convierten automáticamente en recomendaciones.
