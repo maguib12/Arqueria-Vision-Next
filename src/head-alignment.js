@@ -19,16 +19,19 @@ export function analyzeHeadAlignment(points,view="lateral-left"){
   const confidence=round(items.reduce((sum,p)=>sum+(p.visibility??p.presence??0),0)/items.length,3);
   metrics[key]={value:round(value,3),unit,confidence};return true;
  };
- if(visible(leftEye)&&visible(rightEye)){
-  const eyeMid=mid(leftEye,rightEye);
-  add("eyeHeight",eyeMid.y,"normalized-image-y",[leftEye,rightEye]);
-  add("eyeLineTilt",lineAngle(leftEye,rightEye),"deg",[leftEye,rightEye]);
+ const visibleEyes=[leftEye,rightEye].filter(visible);
+ if(visibleEyes.length){
+  const eyeMid=visibleEyes.length===2?mid(leftEye,rightEye):visibleEyes[0];
+  add("eyeHeight",eyeMid.y,"normalized-image-y",visibleEyes);
+  if(visibleEyes.length===2)add("eyeLineTilt",lineAngle(leftEye,rightEye),"deg",visibleEyes);
   if(visible(leftShoulder)&&visible(rightShoulder)){
    const shoulderMid=mid(leftShoulder,rightShoulder);
-   const shoulderTilt=lineAngle(leftShoulder,rightShoulder);
-   const torsoScales=[];if(visible(leftHip))torsoScales.push(Math.hypot(leftShoulder.x-leftHip.x,leftShoulder.y-leftHip.y));if(visible(rightHip))torsoScales.push(Math.hypot(rightShoulder.x-rightHip.x,rightShoulder.y-rightHip.y));const torsoScale=torsoScales.length?torsoScales.reduce((a,b)=>a+b,0)/torsoScales.length:0;
-   if(torsoScale>.02)add("eyeHeightRelativeToShoulders",(eyeMid.y-shoulderMid.y)/torsoScale,"torso-lengths",[leftEye,rightEye,leftShoulder,rightShoulder,...(visible(leftHip)?[leftHip]:[]),...(visible(rightHip)?[rightHip]:[])]);
-   add("headTiltRelativeToShoulders",wrapAngle(lineAngle(leftEye,rightEye)-shoulderTilt),"deg",[leftEye,rightEye,leftShoulder,rightShoulder]);
+   const torsoScales=[];
+   if(visible(leftHip))torsoScales.push(Math.hypot(leftShoulder.x-leftHip.x,leftShoulder.y-leftHip.y));
+   if(visible(rightHip))torsoScales.push(Math.hypot(rightShoulder.x-rightHip.x,rightShoulder.y-rightHip.y));
+   const torsoScale=torsoScales.length?torsoScales.reduce((a,b)=>a+b,0)/torsoScales.length:0;
+   if(torsoScale>.02)add("eyeHeightRelativeToShoulders",(eyeMid.y-shoulderMid.y)/torsoScale,"torso-lengths",[...visibleEyes,leftShoulder,rightShoulder,...(visible(leftHip)?[leftHip]:[]),...(visible(rightHip)?[rightHip]:[])]);
+   if(visibleEyes.length===2)add("headTiltRelativeToShoulders",wrapAngle(lineAngle(leftEye,rightEye)-lineAngle(leftShoulder,rightShoulder)),"deg",[leftEye,rightEye,leftShoulder,rightShoulder]);
   }
  }
  if(view==="lateral-left"||view==="lateral-right"){
@@ -65,17 +68,19 @@ export function drawHeadAlignmentOverlay(ctx,points,width,height,view="lateral-l
   ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore();
  };
  const dot=(a,color,r=5)=>{ctx.save();ctx.fillStyle=color;ctx.beginPath();ctx.arc(a.x,a.y,r,0,Math.PI*2);ctx.fill();ctx.restore();};
- if(ok(leftEye)&&ok(rightEye)){
-  const a=xy(2),b=xy(5),m={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
-  line(a,b,"#55d6e8",[],Math.max(2,width/500));
+ const eyeIndices=[2,5].filter(i=>ok(p[i]));
+ if(eyeIndices.length){
+  const eyePoints=eyeIndices.map(xy),m={x:eyePoints.reduce((s,a)=>s+a.x,0)/eyePoints.length,y:eyePoints.reduce((s,a)=>s+a.y,0)/eyePoints.length};
+  if(eyePoints.length===2)line(eyePoints[0],eyePoints[1],"#55d6e8",[],Math.max(2,width/500));
   line({x:width*.04,y:m.y},{x:width*.96,y:m.y},"#55d6e8",[10,8],Math.max(1.5,width/700));ctx.save();ctx.fillStyle="#55d6e8";ctx.font=`${Math.max(12,width/75)}px sans-serif`;ctx.fillText("ALTURA OJOS",width*.045,Math.max(16,m.y-8));ctx.restore();
-  dot(a,"#55d6e8",Math.max(3,width/250));dot(b,"#55d6e8",Math.max(3,width/250));
+  eyePoints.forEach(point=>dot(point,"#55d6e8",Math.max(3,width/250)));
   if(ok(leftShoulder)&&ok(rightShoulder)){
    const s={x:(leftShoulder.x+rightShoulder.x)*width/2,y:(leftShoulder.y+rightShoulder.y)*height/2};
    line({x:s.x,y:m.y},{x:s.x,y:s.y},"#f0c77e",[6,6],Math.max(1.5,width/700));
   }
  }
- if((view==="lateral-left"||view==="lateral-right")&&ok(nose)&&ok(leftShoulder)&&ok(rightShoulder)){
+ const lateralShoulder=view==="lateral-left"?leftShoulder:rightShoulder;
+ if((view==="lateral-left"||view==="lateral-right")&&ok(nose)&&ok(lateralShoulder)){
   const ears=[leftEar,rightEar].filter(ok).sort((a,b)=>(b.visibility??b.presence??0)-(a.visibility??a.presence??0));
   if(ears.length){
    const e=ears[0],n=xy(0),ear=xy(p.indexOf(e));
