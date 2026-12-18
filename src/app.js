@@ -282,7 +282,7 @@ async function renderPhaseReview(){
 
 
 async function renderDatasetCuration(){
- const root=$("#dataset-curation");if(!root||!selectedAthlete)return;
+ const root=$("#dataset-curation-content");if(!root||!selectedAthlete)return;
  const sequences=(await db.byIndex("poseSequences","athleteId",selectedAthlete.id)).filter(s=>s.bow===selectedAthlete.bow);
  const reviewed=sequences.filter(s=>s.phaseReview?.phases&&Object.values(s.phaseReview.phases).some(p=>p.status));
  const counts={correcto:0,revisar:0,"no-evaluable":0};
