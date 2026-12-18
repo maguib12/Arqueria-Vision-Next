@@ -4,6 +4,8 @@ import { buildAthleteBaselines } from "./athlete-baseline.js";
 import { validateAthleteSplitIsolation, validateCaptureFingerprintIsolation, validateSessionEventIsolation, validateSequenceLinkIntegrity, validateCaptureTimeBounds, validateSequenceVideoIntegrity } from "./dataset-split.js";
 import { normalizePoseSequence, assessNormalizedSequence } from "./dataset-preprocessing.js";
 import { assessVideoPoseSynchronization } from "./video-sync.js";
+import { analyzeVideoFile } from "./video-analyzer.js";
+import { buildShotPhaseIntervals, validateShotTiming } from "./video-phase.js";
 import { drawHeadAlignmentOverlay } from "./head-alignment.js";
 import { createHeadNeutralBaseline, compareHeadToNeutral, headBaselineKey } from "./head-neutral-baseline.js";
 import { analyzeHeadPhaseTimeline, HEAD_PHASE_METRICS } from "./head-phase-analysis.js";
@@ -1297,6 +1299,53 @@ $("#install-help-close")?.addEventListener("click",()=>installHelp?.classList.ad
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch((error) => console.warn("PWA offline no disponible:", error)));
 }
+
+
+let importedVideoFile=null, importedVideoAnalysis=null, importedVideoPreviewUrl=null;
+const videoFileInput=$("#video-import-file");
+videoFileInput?.addEventListener("change",()=>{
+ const file=videoFileInput.files?.[0];importedVideoFile=file||null;importedVideoAnalysis=null;
+ const preview=$("#video-import-preview"),status=$("#video-import-status"),save=$("#video-import-save"),analyze=$("#video-import-analyze");
+ if(importedVideoPreviewUrl)URL.revokeObjectURL(importedVideoPreviewUrl);importedVideoPreviewUrl=null;
+ if(!file){preview?.removeAttribute("src");if(save)save.disabled=true;if(analyze)analyze.disabled=true;return;}
+ if(file.size>250*1024*1024){status.textContent="El archivo supera el límite de 250 MB para esta etapa.";videoFileInput.value="";importedVideoFile=null;return;}
+ importedVideoPreviewUrl=URL.createObjectURL(file);preview.src=importedVideoPreviewUrl;preview.load();
+ status.textContent=file.name+" · "+(file.size/1048576).toFixed(1)+" MB. Revisa el video y marca el intervalo del disparo.";
+ analyze.disabled=false;save.disabled=true;
+ preview.onloadedmetadata=()=>{$("#video-import-duration").textContent="Duración: "+preview.duration.toFixed(2)+" s";$("#video-shot-start").max=String(preview.duration);$("#video-shot-end").max=String(preview.duration);};
+});
+$("#video-import-analyze")?.addEventListener("click",async()=>{
+ if(!importedVideoFile||!selectedAthlete)return;
+ const button=$("#video-import-analyze"),status=$("#video-import-status"),progress=$("#video-import-progress");
+ button.disabled=true;$("#video-import-save").disabled=true;status.textContent="Cargando modelos de postura y manos…";progress.value=0;
+ try{
+  importedVideoAnalysis=await analyzeVideoFile(importedVideoFile,{cameraView:$("#video-import-view").value,sampleIntervalMs:Number($("#video-sample-interval").value),onProgress:p=>{progress.value=p.percent;status.textContent="Analizando video: "+p.percent+"% · "+p.frameCount+" frames detectados."; }});
+  const start=$("#video-shot-start"),end=$("#video-shot-end");if(!end.value)end.value=Math.min(importedVideoAnalysis.durationMs/1000,Number(start.value||0)+.5).toFixed(2);
+  status.textContent="Análisis terminado: "+importedVideoAnalysis.frames.length+" frames con postura detectada de "+(importedVideoAnalysis.durationMs/1000).toFixed(2)+" s. Valida los segundos del disparo y guarda.";
+  $("#video-import-save").disabled=false;toast("Extracción biomecánica completada.");
+ }catch(error){importedVideoAnalysis=null;status.textContent="No se pudo analizar el video: "+error.message;toast("Error de análisis: "+error.message);}
+ finally{button.disabled=false;}
+});
+$("#video-import-save")?.addEventListener("click",async()=>{
+ if(!importedVideoFile||!importedVideoAnalysis||!selectedAthlete)return;
+ const durationSeconds=importedVideoAnalysis.durationMs/1000,shotStartSeconds=Number($("#video-shot-start").value),shotEndSeconds=Number($("#video-shot-end").value);
+ const validation=validateShotTiming({durationSeconds,shotStartSeconds,shotEndSeconds});
+ if(!validation.valid){toast("Revisa el intervalo del disparo: "+validation.errors.join(", "));return;}
+ const intervalResult=buildShotPhaseIntervals(importedVideoAnalysis.frames,{durationSeconds,shotStartSeconds,shotEndSeconds});
+ if(intervalResult.status!=="ready"){toast("No se pueden generar fases: "+intervalResult.errors.join(", "));return;}
+ const phases=Object.fromEntries(Object.entries(intervalResult.phases).map(([key,value])=>[key,{frameStart:value.startFrame,frameEnd:value.endFrame,source:"manual-video-time",timestampStartMs:value.startFrame===null?null:importedVideoAnalysis.frames[value.startFrame].timestampMs-importedVideoAnalysis.frames[0].timestampMs,timestampEndMs:value.endFrame===null?null:importedVideoAnalysis.frames[value.endFrame].timestampMs-importedVideoAnalysis.frames[0].timestampMs}]));
+ const saveButton=$("#video-import-save");saveButton.disabled=true;
+ try{
+  const now=new Date().toISOString(),sessionId=uuid(),sequenceId=uuid(),cameraView=$("#video-import-view").value;
+  const session={id:sessionId,athleteId:selectedAthlete.id,bow:selectedAthlete.bow,startedAt:now,endedAt:now,status:"completed",eventGroupId:"video-import",schemaVersion:1,source:"imported-video"};
+  const videoSha256=globalThis.crypto?.subtle?Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await importedVideoFile.arrayBuffer())),b=>b.toString(16).padStart(2,"0")).join(""):null;
+  const frames=importedVideoAnalysis.frames.map(frame=>({...frame,videoSha256})),quality=assessCaptureQuality(frames);
+  const sequence={id:sequenceId,athleteId:selectedAthlete.id,sessionId,eventGroupId:"video-import",bow:selectedAthlete.bow,shotId:null,shotLinkMethod:null,shotLinkedAt:null,cameraView,cameraViewLabel:CAMERA_VIEWS[cameraView]?.label||cameraView,cameraFacingMode:"recorded-video",cameraCapture:{width:importedVideoAnalysis.width,height:importedVideoAnalysis.height},model:"MediaPipe Pose Landmarker Lite · imported video",handModel:importedVideoAnalysis.handModel,modelVersion:"0.10.14",sampleCount:frames.length,sampleIntervalMs:importedVideoAnalysis.sampleIntervalMs,videoPresent:true,videoSha256,captureStartedAt:null,captureEndedAt:now,capturedAt:now,captureQuality:quality,frames,dataType:"normalized-2d-plus-relative-depth-with-derived-metrics",metricVersion:1,schemaVersion:1,source:"imported-video",videoDurationMs:importedVideoAnalysis.durationMs,phaseIntervals:{phases,annotatorId:"manual-video-time",source:"manual-video-time",timing:{durationSeconds,shotStartSeconds,shotEndSeconds},updatedAt:now},videoShotTiming:{durationSeconds,shotStartSeconds,shotEndSeconds,markedAt:now}};
+  await db.put("sessions",session);await db.put("poseSequences",sequence);await db.put("sequenceVideos",{sequenceId,athleteId:selectedAthlete.id,videoSha256,blob:importedVideoFile,mimeType:importedVideoFile.type||"video/mp4",size:importedVideoFile.size,durationMs:importedVideoAnalysis.durationMs,recordedAt:now,source:"imported-video"});
+  $("#video-import-status").textContent="Video guardado y asociado al perfil. "+frames.length+" frames; fases temporales registradas.";
+  saveButton.disabled=true;await renderAthleteData();toast("Video y secuencia guardados en el perfil.");
+ }catch(error){saveButton.disabled=false;$("#video-import-status").textContent="Error al guardar: "+error.message;toast("No se pudo guardar: "+error.message);}
+});
 
 try {
   await db.open();
