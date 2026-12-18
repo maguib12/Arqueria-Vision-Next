@@ -1,7 +1,7 @@
 import { db } from "./db.js";
 import { CameraPoseCoach } from "./camera.js";
 import { buildAthleteBaselines } from "./athlete-baseline.js";
-import { validateAthleteSplitIsolation, validateCaptureFingerprintIsolation } from "./dataset-split.js";
+import { validateAthleteSplitIsolation, validateCaptureFingerprintIsolation, validateSessionEventIsolation } from "./dataset-split.js";
 import { normalizePoseSequence, assessNormalizedSequence } from "./dataset-preprocessing.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
 
@@ -498,7 +498,7 @@ async function renderStructuredTrainingExport(){
    const hasIntervals=Object.keys(intervals).length>0;
    return reviewed||hasIntervals;
   });
-  const validation=validateDataset(annotated,athletes,bow,splitSelect.value,allSequences);
+  const validation=validateDataset(annotated,athletes,bow,splitSelect.value,allSequences,allSessions);
   const qualityChecks=annotated.map(seq=>{const normalized=normalizePoseSequence(seq,{minVisibility:0.45});return{sequenceId:seq.id,report:assessNormalizedSequence(seq,normalized)};});
   const qualityBlocked=qualityChecks.filter(item=>item.report.status==="blocked");
   const qualityReview=qualityChecks.filter(item=>item.report.status==="review");
@@ -644,7 +644,7 @@ async function attachVideoFingerprintMetadata(sequences){
   return video?{...sequence,videoPresent:true,videoSha256:sequence.videoSha256||video.videoSha256||null}:sequence;
  });
 }
-function validateDataset(sequences,athletes,bow,partition,allSequences=sequences){
+function validateDataset(sequences,athletes,bow,partition,allSequences=sequences,allSessions=[]){
  const issues=[],warnings=[],ids=new Set(),views=new Set(),stats={total:sequences.length,reviewed:0,temporal:0,frames:0,annotatedFrames:0};
  const splitIsolation=validateAthleteSplitIsolation(sequences,athletes,partition,bow);
  issues.push(...splitIsolation.issues);
@@ -694,7 +694,7 @@ async function renderDatasetValidator(){
   const group=athletes.filter(a=>a.bow===bow&&a.datasetSplit===select.value);
   const ids=new Set(group.map(a=>a.id));
   const rows=allSequences.filter(s=>ids.has(s.athleteId)&&s.bow===bow);
-  const result=validateDataset(rows,athletes,bow,select.value,allSequences);report.replaceChildren();
+  const result=validateDataset(rows,athletes,bow,select.value,allSequences,allSessions);report.replaceChildren();
   const badge=document.createElement("p");badge.className="quality-status "+(result.status==="blocked"?"insufficient":result.status==="review"?"review":"candidate");badge.textContent=result.status==="blocked"?"Bloqueado por inconsistencias":result.status==="review"?"Requiere revisión":"Sin alertas detectadas";report.append(badge);
   const summary=document.createElement("div");summary.className="quality-metrics-grid";
   [["Arqueros",result.athleteCount],["Secuencias",result.stats.total],["Frames",result.stats.frames],["Secuencias revisadas",result.stats.reviewed],["Con intervalos temporales",result.stats.temporal],["Frames anotados (suma inclusiva)",result.stats.annotatedFrames],["Perspectivas",result.viewCount]].forEach(([name,value])=>{const card=document.createElement("div");card.className="quality-metric";const label=document.createElement("span");label.textContent=name;const val=document.createElement("strong");val.textContent=value;card.append(label,val);summary.append(card);});report.append(summary);
@@ -767,7 +767,7 @@ $("#start-session").addEventListener("click", async () => {
   if (!selectedAthlete) return;
   const session = {
     id: uuid(), athleteId: selectedAthlete.id, bow: selectedAthlete.bow,
-    startedAt: new Date().toISOString(), endedAt: null, status: "active", schemaVersion: 1
+    startedAt: new Date().toISOString(), endedAt: null, status: "active", eventGroupId: $("#session-event-group")?.value.trim() || null, schemaVersion: 1
   };
   try {
     await db.put("sessions", session);
@@ -867,7 +867,7 @@ async function savePoseSequence(frames,videoRecord=null,captureProtocol=activeCa
   const qualityLabel=captureQuality.visibilityBand==="high"?"alta":captureQuality.visibilityBand==="moderate"?"media":"baja";
   const qualityNode=$("#capture-quality-live");if(qualityNode)qualityNode.textContent="Visibilidad estimada "+qualityLabel+" · "+Math.round(captureQuality.meanKeypointVisibility*100)+"% de landmarks seleccionados visibles en promedio · "+captureQuality.framesWithEdgeLandmarks+" frames con puntos cerca del borde. No es una calibración geométrica.";
   await db.put("poseSequences", {
-    id: sequenceId, athleteId: selectedAthlete.id, sessionId: activeSession.id,
+    id: sequenceId, athleteId: selectedAthlete.id, sessionId: activeSession.id, eventGroupId: activeSession.eventGroupId || null,
     bow: selectedAthlete.bow, shotId: $("#sequence-shot")?.value || null, cameraView: activeCameraView || selectedCameraView(), cameraViewLabel: CAMERA_VIEWS[activeCameraView || selectedCameraView()].label,
     model: "MediaPipe Pose Landmarker Lite", handModel: frames.some(frame=>frame.handModel==="MediaPipe Hand Landmarker")?"MediaPipe Hand Landmarker":"unavailable", modelVersion: "0.10.14",
     sampleCount: frames.length, sampleIntervalMs: 100, videoPresent:!!videoRecord, videoSha256,
