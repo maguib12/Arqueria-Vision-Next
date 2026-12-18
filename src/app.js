@@ -1,5 +1,6 @@
 import { db } from "./db.js";
 import { CameraPoseCoach } from "./camera.js";
+import { buildAthleteBaselines } from "./athlete-baseline.js";
 
 const $ = (selector) => document.querySelector(selector);
 const uuid = () => crypto.randomUUID();
@@ -84,6 +85,27 @@ async function selectAthlete(athlete) {
   $("#workspace").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+async function renderAthleteBaseline(){
+ const root=$("#athlete-baseline");if(!root||!selectedAthlete)return;
+ const sequences=await db.byIndex("poseSequences","athleteId",selectedAthlete.id);
+ const groups=buildAthleteBaselines(sequences.filter(s=>s.bow===selectedAthlete.bow));
+ root.replaceChildren();
+ if(!groups.length){const p=document.createElement("p");p.className="muted";p.textContent="Todavía no hay secuencias con métricas utilizables para construir una línea base individual.";root.append(p);return;}
+ groups.forEach(group=>{
+  const section=document.createElement("section");section.className="baseline-group";
+  const heading=document.createElement("h4");heading.textContent=(CAMERA_VIEWS[group.view]?.label||group.view)+" · "+bowLabel(group.bow);section.append(heading);
+  const count=document.createElement("p");count.className="muted";count.textContent=group.sequenceCount+" secuencias válidas. Se requieren al menos 3 secuencias por métrica para considerar la línea base inicial.";section.append(count);
+  const table=document.createElement("div");table.className="comparison-table";
+  const header=document.createElement("div");header.className="comparison-row baseline-row baseline-head";["Métrica","Promedio","Variación","Muestras"].forEach(t=>{const el=document.createElement("strong");el.textContent=t;header.append(el);});table.append(header);
+  Object.values(group.metrics).forEach(metric=>{
+   const row=document.createElement("div");row.className="comparison-row baseline-row";
+   [metric.label,metric.mean.toFixed(2),metric.standardDeviation.toFixed(2),metric.sequenceCount+(metric.ready?" · lista":" · inicial")].forEach((v,i)=>{const el=document.createElement(i===0?"span":"strong");el.textContent=v;row.append(el);});table.append(row);
+  });
+  section.append(table);
+  const note=document.createElement("p");note.className="muted";note.textContent="La variación es desviación estándar entre promedios por secuencia; describe repetibilidad observada, no un rango biomecánico ideal ni una recomendación técnica.";section.append(note);
+  root.append(section);
+ });
+}
 async function renderTechnicalComparison(){
  const root=$("#technical-comparison");if(!root||!selectedAthlete)return;
  const [sequences,shots]=await Promise.all([db.byIndex("poseSequences","athleteId",selectedAthlete.id),db.byIndex("shots","athleteId",selectedAthlete.id)]);
@@ -139,6 +161,7 @@ async function renderAthleteData() {
   ]);
   const total = shots.reduce((sum, shot) => sum + shot.score, 0);
   await renderTechnicalComparison();
+  await renderAthleteBaseline();
   $("#stat-sessions").textContent = sessions.length;
   $("#stat-shots").textContent = shots.length;
   $("#stat-average").textContent = shots.length ? (total / shots.length).toFixed(2) : "—";
