@@ -1,0 +1,150 @@
+/**
+ * Tracking geometry and isolated persistence for bow equipment.
+ *
+ * This module deliberately does not pretend to detect bow parts by itself.
+ * A trained detector must supply class-labelled boxes/keypoints. This layer
+ * validates, associates, smooths and quality-gates those observations.
+ */
+export const BOW_EQUIPMENT = Object.freeze({
+  recurvo: Object.freeze({
+    database: "arqueria-equipment-recurvo",
+    components: Object.freeze({
+      string: { label: "Cuerda", minAnchors: 2 },
+      upperLimb: { label: "Pala superior", minAnchors: 2 },
+      lowerLimb: { label: "Pala inferior", minAnchors: 2 },
+      grip: { label: "Empuñadura", minAnchors: 2 },
+      stabilizer: { label: "Estabilizador", minAnchors: 2 },
+      sight: { label: "Mira", minAnchors: 2 }
+    })
+  }),
+  compuesto: Object.freeze({
+    database: "arqueria-equipment-compuesto",
+    components: Object.freeze({
+      string: { label: "Cuerda", minAnchors: 2 },
+      upperLimb: { label: "Pala superior", minAnchors: 2 },
+      lowerLimb: { label: "Pala inferior", minAnchors: 2 },
+      grip: { label: "Empuñadura", minAnchors: 2 },
+      stabilizer: { label: "Estabilizador", minAnchors: 2 },
+      sight: { label: "Mira", minAnchors: 2 }
+    })
+  })
+});
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const finitePoint = p => p && Number.isFinite(p.x) && Number.isFinite(p.y) &&
+  p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
+const center = b => ({ x: (b.x1 + b.x2) / 2, y: (b.y1 + b.y2) / 2 });
+const validBox = b => b && [b.x1,b.y1,b.x2,b.y2].every(Number.isFinite) &&
+  b.x1 >= 0 && b.y1 >= 0 && b.x2 <= 1 && b.y2 <= 1 &&
+  b.x2 > b.x1 && b.y2 > b.y1;
+const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
+const smoothBox = (oldBox,newBox,alpha) => Object.fromEntries(
+  ["x1","y1","x2","y2"].map(k=>[k,oldBox[k]+alpha*(newBox[k]-oldBox[k])])
+);
+function validateDetection(d, component, minConfidence) {
+  if (!d || d.component !== component || !validBox(d.box) ||
+      !Number.isFinite(d.confidence) || d.confidence < minConfidence) return false;
+  const anchors = Array.isArray(d.anchors) ? d.anchors : [];
+  return anchors.length >= 2 && anchors.every(finitePoint) &&
+    anchors.every(p => Number.isFinite(p.confidence) && p.confidence >= minConfidence);
+}
+export class BowEquipmentTracker {
+  constructor(bow, options={}) {
+    if (!BOW_EQUIPMENT[bow]) throw new TypeError("Modalidad de arco no válida.");
+    this.bow=bow;
+    this.minConfidence=options.minConfidence ?? .75;
+    this.maxGapMs=options.maxGapMs ?? 200;
+    this.alpha=options.smoothingAlpha ?? .35;
+    if(this.minConfidence<.5||this.minConfidence>1||this.maxGapMs<1||
+       this.alpha<=0||this.alpha>1) throw new RangeError("Parámetros de seguimiento fuera de rango.");
+    this.previous=new Map();
+  }
+  update({timestampMs, detections=[]}) {
+    if(!Number.isFinite(timestampMs)||!Array.isArray(detections))
+      throw new TypeError("Frame o timestamp inválido.");
+    const components=BOW_EQUIPMENT[this.bow].components, output={};
+    for(const [key,definition] of Object.entries(components)) {
+      const candidates=detections.filter(d=>validateDetection(d,key,this.minConfidence))
+        .map(d=>({...d,center:center(d.box)}));
+      const prior=this.previous.get(key);
+      let selected=null;
+      if(candidates.length) {
+        candidates.sort((a,b)=>{
+          const score=d=>d.confidence-(prior?Math.min(distance(d.center,prior.center),1)*.25:0);
+          return score(b)-score(a);
+        });
+        selected=candidates[0];
+      }
+      const continuous=!!selected&&!!prior&&timestampMs>prior.timestampMs&&
+        timestampMs-prior.timestampMs<=this.maxGapMs;
+      if(!selected) {
+        output[key]={label:definition.label,status:"occluded",observed:false,
+          confidence:null,box:null,anchors:[],timestampMs,
+          reason:"Sin detección válida; no se inventa ni extrapola la posición."};
+        if(prior&&timestampMs-prior.timestampMs>this.maxGapMs)this.previous.delete(key);
+        continue;
+      }
+      const box=continuous?smoothBox(prior.box,selected.box,this.alpha):selected.box;
+      const anchors=selected.anchors.map(p=>({...p}));
+      const result={label:definition.label,status:"tracked",observed:true,
+        confidence:clamp(selected.confidence,0,1),box,anchors,timestampMs,
+        continuous,rawBox:selected.box};
+      output[key]=result;
+      this.previous.set(key,{timestampMs,box,center:center(box)});
+    }
+    return {bow:this.bow,timestampMs,components:output,
+      observedCount:Object.values(output).filter(x=>x.observed).length,
+      totalComponents:Object.keys(components).length,
+      quality:Object.values(output).every(x=>x.observed)?"complete":
+        Object.values(output).some(x=>x.observed)?"partial":"insufficient"};
+  }
+  reset(){this.previous.clear();}
+}
+export function createEquipmentSample({bow,athleteId,sequenceId,timestampMs,frameWidth,
+  frameHeight,view,tracking,calibrationId=null}) {
+  if(!BOW_EQUIPMENT[bow]||!athleteId||!sequenceId||!Number.isFinite(timestampMs)||
+    !Number.isFinite(frameWidth)||!Number.isFinite(frameHeight)||frameWidth<=0||frameHeight<=0||
+    !tracking||tracking.bow!==bow) throw new TypeError("Metadatos de muestra incompletos o incompatibles.");
+  return {id:crypto.randomUUID(),bow,athleteId,sequenceId,timestampMs,frameWidth,frameHeight,
+    view:view||"unspecified",calibrationId,components:tracking.components,
+    observedCount:tracking.observedCount,totalComponents:tracking.totalComponents,
+    quality:tracking.quality,createdAt:new Date().toISOString(),schemaVersion:1};
+}
+/** Each bow style is persisted in a physically separate IndexedDB database. */
+export class BowEquipmentDatabase {
+  constructor(bow){if(!BOW_EQUIPMENT[bow])throw new TypeError("Modalidad no válida.");this.bow=bow;this.promise=null;}
+  open(){
+    if(this.promise)return this.promise;
+    if(!globalThis.indexedDB) return Promise.reject(new Error("IndexedDB no está disponible."));
+    this.promise=new Promise((resolve,reject)=>{
+      const request=indexedDB.open(BOW_EQUIPMENT[this.bow].database,1);
+      request.onupgradeneeded=()=>{
+        const db=request.result;
+        if(!db.objectStoreNames.contains("samples")){
+          const store=db.createObjectStore("samples",{keyPath:"id"});
+          store.createIndex("athleteId","athleteId",{unique:false});
+          store.createIndex("sequenceId","sequenceId",{unique:false});
+          store.createIndex("timestampMs","timestampMs",{unique:false});
+        }
+      };
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=()=>reject(request.error||new Error("No se pudo abrir la base de datos de equipamiento."));
+    });
+    return this.promise;
+  }
+  async put(sample){
+    if(sample?.bow!==this.bow)throw new TypeError("No se permite mezclar modalidades en esta base de datos.");
+    const db=await this.open();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction("samples","readwrite");tx.objectStore("samples").put(sample);
+      tx.oncomplete=()=>resolve(sample);tx.onerror=()=>reject(tx.error||new Error("No se pudo guardar la muestra."));
+      tx.onabort=()=>reject(tx.error||new Error("Guardado cancelado."));
+    });
+  }
+  async byAthlete(athleteId){
+    const db=await this.open();
+    return new Promise((resolve,reject)=>{
+      const request=db.transaction("samples","readonly").objectStore("samples").index("athleteId").getAll(athleteId);
+      request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+    });
+  }
+}
