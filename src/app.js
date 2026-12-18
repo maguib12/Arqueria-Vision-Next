@@ -10,14 +10,29 @@ import { analyzeHeadPhaseTimeline, HEAD_PHASE_METRICS } from "./head-phase-analy
 import { analyzeHandPhaseTimeline, HAND_PHASE_METRICS } from "./hand-phase-analysis.js";
 import { analyzeHandRoleTimeline } from "./hand-role-analysis.js";
 import { compareShotConsistency } from "./shot-consistency.js";
+import { readDeviceProfile } from "./device-adaptation.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
 
 const $ = (selector) => document.querySelector(selector);
+let deferredInstallPrompt = null;
+function updateDeviceProfile(){
+ const profile=readDeviceProfile({window,navigator,isSecureContext,deferredInstallPrompt});
+ document.documentElement.dataset.device=profile.formFactor;
+ document.documentElement.dataset.input=profile.inputMode;
+ document.documentElement.dataset.orientation=profile.orientation;
+ const label={phone:"Celular",tablet:"Tablet",desktop:"PC"}[profile.formFactor];
+ const mode=profile.inputMode==="touch"?"táctil":"mouse/teclado";
+ const appMode=profile.standalone?" · app instalada":" · navegador";
+ const target=$("#device-profile");if(target)target.textContent=label+" · "+mode+" · "+profile.orientation+appMode;
+}
+updateDeviceProfile();
+window.addEventListener("resize",updateDeviceProfile,{passive:true});
+window.addEventListener("orientationchange",updateDeviceProfile,{passive:true});
+
 const uuid = () => crypto.randomUUID();
 const dateLabel = (value) => new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 let selectedAthlete = null;
 let activeSession = null;
-let deferredInstallPrompt = null;
 let cameraCoach = null;
 let activeCameraView = null;
 let videoRecorder = null, videoChunks = [], videoRecordingStartPerf = null, activeReviewObjectUrl = null, poseRecordingStartedAt = null;
@@ -1231,18 +1246,34 @@ $("#finish-session").addEventListener("click", async () => {
   } catch (error) { toast(error.message); }
 });
 
-window.addEventListener("beforeinstallprompt", (event) => {
-  event.preventDefault();
-  deferredInstallPrompt = event;
-  $("#install-button").classList.remove("hidden");
+const installButton=$("#install-button"),installHelp=$("#install-help");
+const isIOSDevice=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+const isIOSInstallBrowser=isIOSDevice&&!navigator.standalone;
+function showInstallHelp(){
+ const text=$("#install-help-text");
+ if(text)text.textContent=isIOSInstallBrowser?"En Safari: toca Compartir y selecciona “Añadir a pantalla de inicio”. Después confirma “Añadir”.":"Abre el menú de tu navegador y selecciona “Instalar aplicación” o “Añadir a pantalla de inicio”. La opción depende del navegador y de que la app se sirva mediante HTTPS.";
+ installHelp?.classList.remove("hidden");
+ installHelp?.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"nearest"});
+}
+window.addEventListener("beforeinstallprompt",(event)=>{
+ event.preventDefault();deferredInstallPrompt=event;
+ installButton.classList.remove("hidden");installButton.textContent="Instalar app";updateDeviceProfile();
 });
-$("#install-button").addEventListener("click", async () => {
-  if (!deferredInstallPrompt) return;
-  deferredInstallPrompt.prompt();
-  await deferredInstallPrompt.userChoice;
-  deferredInstallPrompt = null;
-  $("#install-button").classList.add("hidden");
+window.addEventListener("appinstalled",()=>{
+ deferredInstallPrompt=null;installButton.classList.add("hidden");installHelp?.classList.add("hidden");updateDeviceProfile();
 });
+if(isIOSInstallBrowser){installButton.classList.remove("hidden");installButton.textContent="Cómo instalar";}
+if(window.matchMedia("(display-mode: standalone)").matches||navigator.standalone)installButton.classList.add("hidden");
+installButton.addEventListener("click",async()=>{
+ if(!deferredInstallPrompt){showInstallHelp();return;}
+ deferredInstallPrompt.prompt();
+ const choice=await deferredInstallPrompt.userChoice;
+ deferredInstallPrompt=null;
+ if(choice?.outcome==="accepted")installButton.classList.add("hidden");
+ else{installButton.textContent="Cómo instalar";showInstallHelp();}
+ updateDeviceProfile();
+});
+$("#install-help-close")?.addEventListener("click",()=>installHelp?.classList.add("hidden"));
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch((error) => console.warn("PWA offline no disponible:", error)));

@@ -52,3 +52,109 @@
 .hand-role-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:8px 0}.hand-role-controls label{display:grid;gap:6px;color:var(--muted);font-size:12px}.hand-role-controls select{width:100%}
 
 .shot-consistency-panel{display:grid;gap:12px;margin:16px 0;padding:14px;border:1px solid var(--line);border-radius:12px;background:#0b1726;min-width:0}.shot-consistency-panel h3,.shot-consistency-group h4,.shot-consistency-group h5{margin:0;color:var(--accent2)}.shot-consistency-group{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:9px;min-width:0}.shot-consistency-table{display:grid;gap:4px;overflow-x:auto}.shot-consistency-row{display:grid;grid-template-columns:minmax(160px,1.5fr) 65px repeat(3,minmax(90px,1fr));gap:8px;align-items:center;min-width:550px;padding:7px;background:#17283b;border-radius:6px;font-size:11px}.shot-consistency-row strong:not(:first-child){font-variant-numeric:tabular-nums}.shot-consistency-head{background:#263b51}
+
+
+/* v56 · Responsive-first foundation for phone, tablet and desktop */
+html{min-height:100%;scroll-padding-top:16px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{min-width:320px;min-height:100vh;min-height:100dvh}
+.app-shell{width:min(100%,1280px);padding-left:max(22px,env(safe-area-inset-left));padding-right:max(22px,env(safe-area-inset-right))}
+.main-content,.panel,.workspace,.camera-block,.history-block,.training-block{min-width:0}
+img,video,canvas,svg{max-width:100%}
+input,select,textarea,button{font:inherit;max-width:100%}
+input,select,textarea{min-height:44px}
+.button,.athlete-card{min-height:44px}
+button,a,select,input[type=checkbox],input[type=range]{touch-action:manipulation}
+:focus-visible{outline:3px solid #f0c77e;outline-offset:3px}
+.device-profile{display:inline-flex;align-items:center;gap:6px;max-width:45vw;padding:7px 10px;border:1px solid var(--line);border-radius:30px;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.install-help{display:grid;gap:8px;margin:12px 0;padding:14px;border:1px solid var(--accent);border-radius:12px;background:#17283b;line-height:1.5}
+.install-help p{margin:0;color:var(--muted);font-size:13px}
+.install-help .button{justify-self:start}
+.form-row>*{min-width:0}
+.form-row input{min-width:0}
+.stats-grid,.quality-metrics-grid,.storage-summary,.dataset-split-summary{min-width:0}
+.camera-stage{width:100%;min-width:0;max-height:min(68dvh,720px);touch-action:pan-y}
+.camera-stage video,.camera-stage canvas{max-width:100%;max-height:100%}
+.camera-actions .button{flex:0 1 auto}
+.live-metrics,.hand-phase-summary,.head-phase-summary,.shot-consistency-table,.trend-table,.phase-intervals{max-width:100%;min-width:0}
+.hand-phase-summary,.head-phase-summary,.shot-consistency-table,.trend-table{overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.hand-phase-chart,.head-phase-chart{max-width:100%;height:auto}
+.pose-sequence-player,.pose-player-controls,.phase-review-row,.phase-interval-row,.capture-setup-grid,.camera-guide-layout{min-width:0}
+.pose-sequence-video,.pose-sequence-preview{max-width:100%;height:auto}
+footer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
+@media(min-width:701px) and (max-width:1100px){
+ .app-shell{padding-left:22px;padding-right:22px}
+ .main-content{padding-top:30px}
+ .panel{padding:20px}
+ .camera-guide-layout{grid-template-columns:minmax(180px,.8fr) minmax(0,1.2fr)}
+ .stats-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:700px){
+ .app-shell{padding-left:max(13px,env(safe-area-inset-left));padding-right:max(13px,env(safe-area-inset-right))}
+ .topbar{height:auto;min-height:64px;gap:8px;flex-wrap:wrap;padding:9px 0}
+ .device-profile{order:3;max-width:100%;flex:1 1 100%;justify-content:flex-start}
+ .topbar #install-button{margin-left:auto}
+ .main-content{padding-top:18px}
+ .hero{padding:16px 0 24px}
+ .hero-copy{font-size:14px}
+ .panel{padding:15px;margin-bottom:13px;border-radius:14px}
+ .section-heading{gap:9px;flex-wrap:wrap}
+ .section-heading>div{min-width:0}
+ .section-heading h2{font-size:21px}
+ .section-heading h3{font-size:18px}
+ .section-heading>.button{max-width:100%;white-space:normal}
+ .form-row{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+ .form-row>*{width:100%;min-width:0}
+ .form-row input{flex-basis:auto}
+ .form-row select{min-width:0}
+ .form-row .button{width:100%}
+ .stats-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .stat-card{min-width:0;padding:10px}
+ .stat-card strong{font-size:clamp(19px,6vw,24px)}
+ .camera-stage{aspect-ratio:4/3;max-height:58dvh}
+ .camera-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .camera-actions .button{width:100%;min-width:0;padding:12px 9px}
+ .camera-actions #camera-start{grid-column:1/-1}
+ .capture-setup,.capture-protocol,.camera-guide,.live-metrics-block{padding:11px}
+ .capture-setup-grid{grid-template-columns:minmax(0,1fr)}
+ .camera-guide-layout{grid-template-columns:minmax(0,1fr)}
+ .camera-guide-diagram{min-height:125px}
+ .camera-view-picker select,.capture-setup-grid input,.capture-setup-grid select,.hand-role-controls select{width:100%;min-width:0}
+ .hand-role-controls{grid-template-columns:minmax(0,1fr)}
+ .pose-player-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pose-player-controls>*{min-width:0}
+ .pose-player-controls select{grid-column:1/-1;width:100%}
+ .phase-interval-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .phase-interval-row>strong,.phase-interval-row small{grid-column:1/-1}
+ .coach-note-form .button{width:100%}
+ .storage-sequence{align-items:stretch;flex-direction:column}
+ .storage-delete-button{width:100%}
+ footer{gap:8px;flex-wrap:wrap;line-height:1.4}
+}
+@media(max-width:390px){
+ .app-shell{padding-left:10px;padding-right:10px}
+ .panel{padding:12px}
+ .stats-grid{gap:5px}
+ .stat-card{padding:8px}
+ .stat-card span{font-size:10px}
+ .stat-card strong{font-size:18px}
+ .brand{gap:7px;font-size:10px}
+ .brand-mark{width:34px;height:34px}
+ .topbar #install-button{padding:10px 11px;font-size:11px}
+ .camera-actions{grid-template-columns:minmax(0,1fr)}
+ .camera-actions #camera-start{grid-column:auto}
+}
+@media(orientation:landscape) and (max-height:560px) and (pointer:coarse){
+ .topbar{min-height:52px}
+ .hero{padding:8px 0 14px}
+ .hero h1{font-size:clamp(30px,5vw,46px)}
+ .camera-stage{aspect-ratio:16/9;max-height:64dvh}
+ .camera-actions{display:flex}
+ .camera-actions .button{flex:1}
+}
+@media(hover:none){
+ .button:hover,.athlete-card:hover{filter:none}
+ .button:active,.athlete-card:active{filter:brightness(1.12)}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
