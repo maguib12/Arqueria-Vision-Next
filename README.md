@@ -270,3 +270,7 @@ La agrupación es manual y depende de que el operador use el mismo identificador
 
 ## Integridad de vínculos de captura (v45)
 El validador comprueba las relaciones entre perfil, sesión, flecha y secuencia: existencia de referencias, propietario de sesión, modalidad coherente y correspondencia entre la flecha vinculada y la sesión de captura. Las secuencias sin flecha vinculada se mantienen permitidas y generan advertencia; no se asigna automáticamente una flecha por proximidad temporal. Las exportaciones de secuencias incluyen el identificador del evento heredado cuando existe.
+
+
+## Límites temporales de captura (v46)
+Las nuevas secuencias registran hora de inicio y fin de la grabación técnica en el reloj del dispositivo. El validador bloquea intervalos con fin anterior al inicio y advierte sobre registros históricos sin esos límites o con una fecha de captura fuera del intervalo. La hora de registro de puntuación de una flecha no se interpreta como hora de suelta: el vínculo flecha-secuencia continúa siendo una selección explícita y no una inferencia temporal. Los tiempos del dispositivo no sustituyen una sincronización de hardware ni garantizan precisión entre cámaras.
