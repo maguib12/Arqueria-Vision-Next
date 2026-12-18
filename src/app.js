@@ -486,6 +486,7 @@ async function renderStructuredTrainingExport(){
     manifest:{athleteCount:groups.size,sequenceCount:[...groups.values()].reduce((n,a)=>n+Object.values(a.views).reduce((m,v)=>m+v.sequences.length,0),0),
      frameCount:[...groups.values()].reduce((n,a)=>n+Object.values(a.views).reduce((m,v)=>m+v.sequences.reduce((k,s)=>k+s.frames.length,0),0),0),
      perspectives:[...new Set(annotated.map(s=>s.cameraView||"unknown"))],
+     preprocessingQuality:{candidate:qualityChecks.filter(x=>x.report.status==="candidate").length,review:qualityReview.length,blocked:qualityBlocked.length},
      countsByAthlete:[...groups.values()].map(a=>({athleteId:a.id,views:Object.fromEntries(Object.entries(a.views).map(([v,g])=>[v,{sequences:g.sequences.length,frames:g.sequences.reduce((n,s)=>n+s.frames.length,0),annotatedSequences:g.sequences.filter(s=>Object.keys(s.annotations.phaseIntervals).length||s.annotations.phaseReview).length}]))}))
     }
    };
