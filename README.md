@@ -200,3 +200,9 @@ Las etiquetas por frame se derivan exclusivamente de `phaseIntervals`, con extre
 Se incorpora un informe descriptivo de `phaseIntervals` antes de exportar ventanas: verifica rangos e intervalos solapados, resume cobertura etiquetada/no etiquetada, duración por fase, fases esperadas ausentes, intervalos de un solo frame, huecos entre intervalos y orden cronológico respecto a la secuencia técnica configurada (preparación, elevación, apertura/tracción, anclaje, apuntado/expansión, suelta y seguimiento).
 
 Los intervalos inválidos o solapados bloquean la exportación temporal. Fases ausentes, huecos, intervalos de un frame y orden inusual generan advertencias para revisión humana, porque se permiten anotaciones parciales y el orden esperado es solo una guía. El sistema no corrige ni rellena etiquetas, no determina si una fase fue asignada correctamente y no transforma la revisión cualitativa `phaseReview` en etiquetas por frame.
+
+
+## Doble anotación temporal independiente (v32)
+Cada secuencia permite conservar una segunda anotación temporal (`phaseAnnotations.second`) separada de la primera (`phaseIntervals`). El segundo entrenador puede marcar inicio y final inclusivos por fase en el mismo reproductor, guardar su trabajo sin sobrescribir la primera anotación y consultar una comparación descriptiva.
+
+La comparación informa intersección sobre unión (IoU) por fase, IoU medio y global, diferencias absolutas de frames en los límites inicial/final y acuerdo binario dentro del tramo combinado de cada fase. Fases ausentes o inválidas se informan por separado. Estos indicadores miden coincidencia temporal entre anotadores, no corrección técnica ni validez científica. No se calcula kappa ni se certifica fiabilidad; ambas anotaciones deben revisarse con entrenadores y criterios acordados.
