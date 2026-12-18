@@ -14,6 +14,7 @@ import { readDeviceProfile } from "./device-adaptation.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
 
 const $ = (selector) => document.querySelector(selector);
+let deferredInstallPrompt = null;
 function updateDeviceProfile(){
  const profile=readDeviceProfile({window,navigator,isSecureContext,deferredInstallPrompt});
  document.documentElement.dataset.device=profile.formFactor;
@@ -32,7 +33,6 @@ const uuid = () => crypto.randomUUID();
 const dateLabel = (value) => new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 let selectedAthlete = null;
 let activeSession = null;
-let deferredInstallPrompt = null;
 let cameraCoach = null;
 let activeCameraView = null;
 let videoRecorder = null, videoChunks = [], videoRecordingStartPerf = null, activeReviewObjectUrl = null, poseRecordingStartedAt = null;
