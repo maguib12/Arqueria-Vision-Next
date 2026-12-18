@@ -275,6 +275,7 @@ async function renderPhaseReview(){
  const previous=select.value;select.replaceChildren();
  sequences.forEach(s=>select.add(new Option(dateLabel(s.capturedAt)+" · "+(CAMERA_VIEWS[s.cameraView]?.label||s.cameraView||"Vista desconocida")+" · "+(s.sampleCount||s.frames?.length||0)+" muestras",s.id)));
  if(sequences.some(s=>s.id===previous))select.value=previous;
+ let revealPrimary=false;
  const renderFields=()=>{
   stopCurrentPosePlayback();
   const seq=sequences.find(s=>s.id===select.value);fields.replaceChildren();
@@ -283,6 +284,7 @@ async function renderPhaseReview(){
   const frames=seq.frames||[];
   const duration=frames.length>1&&Number.isFinite(frames[0]?.timestampMs)&&Number.isFinite(frames.at(-1)?.timestampMs)?Math.max(0,frames.at(-1).timestampMs-frames[0].timestampMs):null;
   const info=document.createElement("p");info.className="muted";info.textContent=frames.length+" frames"+(duration!==null?" · "+(duration/1000).toFixed(2)+" s":"")+" · índices desde 0 · intervalo inclusivo";fields.append(info);
+  const modeBox=document.createElement("label");modeBox.className="blind-mode-control";const modeToggle=document.createElement("input");modeToggle.type="checkbox";modeToggle.checked=revealPrimary;modeToggle.setAttribute("aria-label","Mostrar anotación primaria y adjudicación");modeToggle.addEventListener("change",()=>{revealPrimary=modeToggle.checked;history.classList.toggle("hidden",!revealPrimary);renderFields();});const modeText=document.createElement("span");modeText.textContent="Mostrar anotación A y adjudicación (solo responsable)";modeBox.append(modeToggle,modeText);fields.append(modeBox);const modeNotice=document.createElement("p");modeNotice.className="muted blind-mode-notice";modeNotice.textContent=revealPrimary?"Vista de responsable: se muestran las anotaciones A, B, comparación y adjudicación.":"Modo de anotación ciega: la interfaz oculta la evaluación y los intervalos A, la comparación y la adjudicación.";fields.append(modeNotice);
   const player=document.createElement("div");player.className="pose-sequence-player";
   const recordedVideo=document.createElement("video");recordedVideo.className="pose-sequence-video hidden";recordedVideo.controls=true;recordedVideo.playsInline=true;recordedVideo.preload="metadata";recordedVideo.setAttribute("aria-label","Video original de la secuencia");
   const preview=document.createElement("canvas");preview.className="pose-sequence-preview";preview.width=640;preview.height=360;preview.setAttribute("aria-label","Reconstrucción del esqueleto estimado para el frame seleccionado");
@@ -316,6 +318,7 @@ async function renderPhaseReview(){
   player.append(recordedVideo,preview,frameLabel,frameSlider,controls);fields.append(player);
   if(!frames.length){toggle.disabled=true;previous.disabled=true;next.disabled=true;frameSlider.disabled=true;}
   setFrame(0);
+  if(revealPrimary){
   REVIEW_PHASES.forEach(([key,label])=>{
    const card=document.createElement("div");card.className="phase-review-row";card.dataset.phase=key;
    const heading=document.createElement("strong");heading.textContent=label;
@@ -325,6 +328,8 @@ async function renderPhaseReview(){
    const comment=document.createElement("textarea");comment.className="phase-review-comment";comment.rows=2;comment.maxLength=300;comment.placeholder="Comentario opcional (máx. 300 caracteres)";comment.value=review[key]?.comment||"";
    card.append(heading,status,comment);fields.append(card);
   });
+  }
+  if(revealPrimary){
   const intervalHeading=document.createElement("h4");intervalHeading.textContent="Etiquetado temporal manual";fields.append(intervalHeading);
   const intervalNote=document.createElement("p");intervalNote.className="muted";intervalNote.textContent="Marca el primer y último frame de cada fase. Puedes dejar fases sin etiquetar. Estos intervalos son anotaciones humanas, no predicciones del modelo.";fields.append(intervalNote);
   REVIEW_PHASES.forEach(([key,label])=>{
@@ -339,9 +344,11 @@ async function renderPhaseReview(){
    const markEnd=document.createElement("button");markEnd.type="button";markEnd.className="button button-quiet phase-mark-button";markEnd.textContent="Final aquí";markEnd.disabled=!frames.length;markEnd.addEventListener("click",()=>setPhaseFrame(row,"end"));
    row.append(name,start,end,time,markStart,markEnd);fields.append(row);
   });
+  }
   const secondIntervals=seq.phaseAnnotations?.second?.phases||{};
-  const secondHeading=document.createElement("h4");secondHeading.textContent="Segunda anotación independiente";fields.append(secondHeading);
-  const secondNote=document.createElement("p");secondNote.className="muted";secondNote.textContent="El segundo entrenador registra intervalos sin sobrescribir la primera anotación.";fields.append(secondNote);
+  const secondHeading=document.createElement("h4");secondHeading.textContent=revealPrimary?"Segunda anotación":"Anotación ciega · Entrenador B";fields.append(secondHeading);
+  const secondNote=document.createElement("p");secondNote.className="muted";secondNote.textContent=revealPrimary?"La segunda anotación se conserva separada de la primera.":"Registra tu revisión sin consultar la anotación A. La interfaz no muestra sus intervalos ni sus evaluaciones.";fields.append(secondNote);
+  const secondAnnotator=document.createElement("input");secondAnnotator.type="text";secondAnnotator.maxLength=100;secondAnnotator.className="second-annotator-id";secondAnnotator.placeholder="Nombre o identificador del entrenador B";secondAnnotator.value=seq.phaseAnnotations?.second?.annotatorId||"";secondAnnotator.setAttribute("aria-label","Identificación del segundo entrenador");fields.append(secondAnnotator);
   REVIEW_PHASES.forEach(([key,label])=>{
    const saved=secondIntervals[key]||{},row=document.createElement("div");row.className="phase-interval-row second-annotation-row";row.dataset.phase=key;
    const name=document.createElement("strong");name.textContent=label;
@@ -361,12 +368,14 @@ async function renderPhaseReview(){
     if(!Number.isInteger(frameStart)||!Number.isInteger(frameEnd)||frameStart<0||frameEnd<frameStart||frameEnd>=frames.length){toast("Revisa los índices de la segunda anotación.");return;}
     phases[row.dataset.phase]={frameStart,frameEnd};
    }
+   if(!secondAnnotator.value.trim()){toast("Identifica al segundo entrenador antes de guardar.");return;}
    if(!Object.keys(phases).length){toast("Marca al menos una fase en la segunda anotación.");return;}
    const ordered=Object.entries(phases).sort((a,b)=>a[1].frameStart-b[1].frameStart);
    for(let i=1;i<ordered.length;i++)if(ordered[i][1].frameStart<=ordered[i-1][1].frameEnd){toast("La segunda anotación contiene intervalos superpuestos.");return;}
-   try{const latest=await db.get("poseSequences",seq.id);await db.put("poseSequences",{...latest,phaseAnnotations:{...(latest.phaseAnnotations||{}),second:{phases,updatedAt:new Date().toISOString()}}});toast("Segunda anotación guardada por separado.");await renderPhaseReview();}
+   try{const latest=await db.get("poseSequences",seq.id);await db.put("poseSequences",{...latest,phaseAnnotations:{...(latest.phaseAnnotations||{}),second:{phases,annotatorId:secondAnnotator.value.trim(),annotationMode:"blind-ui",updatedAt:new Date().toISOString()}}});toast("Segunda anotación guardada por separado.");await renderPhaseReview();}
    catch(error){toast("No se pudo guardar la segunda anotación: "+error.message);}
   };fields.append(secondSave);
+  if(revealPrimary){
   const adjudication=seq.phaseAdjudication||{},approved=adjudication.phases||{};
   const ah=document.createElement("h4");ah.textContent="Adjudicación del entrenador responsable";fields.append(ah);
   const an=document.createElement("p");an.className="muted";an.textContent="Define los intervalos finales por decisión humana. No se promedian anotaciones. Copiar A o B solo precarga valores; debes revisar y guardar.";fields.append(an);
@@ -376,15 +385,19 @@ async function renderPhaseReview(){
   const comment=document.createElement("textarea");comment.className="adjudication-comment";comment.rows=2;comment.maxLength=1000;comment.placeholder="Justificación o comentario opcional";comment.value=adjudication.comment||"";fields.append(comment);
   const save=document.createElement("button");save.type="button";save.className="button button-primary";save.textContent="Guardar adjudicación del entrenador";save.onclick=async()=>{const phases={};for(const row of fields.querySelectorAll(".adjudication-row")){const x=row.querySelector(".adjudication-start").value.trim(),y=row.querySelector(".adjudication-end").value.trim();if(!x&&!y)continue;if(!x||!y){toast("Completa ambos límites de cada fase aprobada.");return;}const frameStart=Number(x),frameEnd=Number(y);if(!Number.isInteger(frameStart)||!Number.isInteger(frameEnd)||frameStart<0||frameEnd<frameStart||frameEnd>=frames.length){toast("Revisa los límites de los intervalos aprobados.");return;}const first=frames[frameStart]?.timestampMs,last=frames[frameEnd]?.timestampMs;phases[row.dataset.phase]={frameStart,frameEnd,timestampStartMs:Number.isFinite(first)&&Number.isFinite(frames[0]?.timestampMs)?first-frames[0].timestampMs:null,timestampEndMs:Number.isFinite(last)&&Number.isFinite(frames[0]?.timestampMs)?last-frames[0].timestampMs:null};}const latest=await db.get("poseSequences",seq.id),candidate={...latest,phaseAdjudication:{phases,approvedBy:approver.value.trim(),decision:decision.value,comment:comment.value.trim(),updatedAt:new Date().toISOString()}};const report=validatePhaseAdjudication(candidate);if(report.status==="blocked"){toast("No se puede guardar: "+report.errors.join(", "));return;}try{await db.put("poseSequences",candidate);toast(report.status==="complete"?"Adjudicación completa guardada.":"Adjudicación parcial guardada; aún no es exportable.");await renderPhaseReview();await renderDatasetCuration();}catch(error){toast("No se pudo guardar: "+error.message);}};fields.append(save);
   const ar=validatePhaseAdjudication(seq),ap=document.createElement("p");ap.className="muted";ap.textContent="Estado: "+adjudicationStatusLabel(ar.status)+" · "+ar.approvedPhaseCount+"/"+ar.requiredPhaseCount+" fases · "+(ar.approvedBy?"Responsable: "+ar.approvedBy:"Sin responsable");fields.append(ap);
+  }
+  if(revealPrimary){
   const agreement=comparePhaseAnnotations(intervals,secondIntervals,frames.length);
   const agreementCard=document.createElement("div");agreementCard.className="dataset-validation-report";
   const agreementTitle=document.createElement("strong");agreementTitle.textContent="Comparación entre anotadores";agreementCard.append(agreementTitle);
   const agreementSummary=document.createElement("p");agreementSummary.className="muted";agreementSummary.textContent=agreement.status==="compared"?"Fases comparables: "+agreement.comparedPhaseCount+" / "+agreement.phaseCount+" · IoU medio: "+(agreement.meanPhaseIoU*100).toFixed(1)+"% · IoU global: "+(agreement.microIoU*100).toFixed(1)+"% · Acuerdo binario: "+(agreement.frameAgreement*100).toFixed(1)+"%.":"Se necesitan intervalos válidos de ambos anotadores.";agreementCard.append(agreementSummary);
   agreement.phases.forEach(item=>{const p=document.createElement("p");p.className="muted";p.textContent=item.phase+": "+(item.status==="compared"?"IoU "+(item.iou*100).toFixed(1)+"% · diferencia inicio "+item.startDelta+" frames · final "+item.endDelta+" frames":item.status);agreementCard.append(p);});fields.append(agreementCard);
+  }
+  $("#phase-review-status").classList.toggle("hidden",!revealPrimary);$("#phase-interval-status").classList.toggle("hidden",!revealPrimary);
   $("#phase-review-status").textContent=seq.phaseReview?.updatedAt?"Última revisión: "+dateLabel(seq.phaseReview.updatedAt):"Esta secuencia aún no tiene evaluación manual.";
   $("#phase-interval-status").textContent=seq.phaseIntervals?.updatedAt?"Último etiquetado temporal: "+dateLabel(seq.phaseIntervals.updatedAt):"Esta secuencia aún no tiene intervalos temporales.";
  };
- renderFields();select.onchange=renderFields;history.replaceChildren();
+ history.classList.add("hidden");renderFields();select.onchange=renderFields;history.replaceChildren();
  const reviewed=sequences.filter(s=>s.phaseReview?.phases&&Object.values(s.phaseReview.phases).some(p=>p.status));
  if(!reviewed.length){const p=document.createElement("p");p.className="muted";p.textContent="Aún no hay fases evaluadas manualmente.";history.append(p);}
  reviewed.forEach(seq=>{
