@@ -90,9 +90,6 @@ export class ArcheryDB{
 
  async importSyncDelta(delta){
   const sourceDeviceId=delta?.deviceId;
-  const cursorRow=typeof sourceDeviceId==="string"?await this.get("syncCursors",sourceDeviceId):null;
-  const savedCursor=cursorRow?.lastChangeId||0;
-  const localData=Object.fromEntries(await Promise.all(STORES.map(async n=>[n,await this.getAll(n)])));
   const prepared={...delta,upserts:{...delta?.upserts}};
   for(const n of STORES)prepared.upserts[n]=(delta?.upserts?.[n]||[]).map(x=>({...x}));
   for(const item of prepared.upserts.sequenceVideos){
@@ -100,22 +97,55 @@ export class ArcheryDB{
    const {blobDataUrl,...record}=item.record;
    item.record={...record,blob:await dataUrlToBlob(blobDataUrl)};
   }
-  const plan=planSyncDeltaApply(prepared,localData,savedCursor,currentDeviceId());
-  if(plan.alreadyApplied)return{...plan.summary,conflicts:[],alreadyApplied:true,lastChangeId:savedCursor};
   const d=await this.open();
-  await new Promise((resolve,reject)=>{
-   const t=d.transaction([...STORES,"syncChanges","syncCursors","syncConflicts"],"readwrite");
-   for(const n of STORES)for(const row of plan.additions[n]){
-    t.objectStore(n).put(row);recordSyncChange(t,n,entityId(n,row),"upsert");
+  return new Promise((resolve,reject)=>{
+   let settled=false,result,t;
+   const fail=error=>{
+    if(settled)return;
+    settled=true;
+    try{t.abort();}catch{}
+    reject(error);
+   };
+   try{t=d.transaction([...STORES,"syncChanges","syncCursors","syncConflicts"],"readwrite");}
+   catch(error){reject(error);return;}
+   const localData={},requests=[];
+   const cursorRequest=t.objectStore("syncCursors").get(sourceDeviceId);
+   requests.push({request:cursorRequest,read:row=>{localData.savedCursor=row?.lastChangeId||0;}});
+   for(const name of STORES){
+    const request=t.objectStore(name).getAll();
+    requests.push({request,read:rows=>{localData[name]=rows;}});
    }
-   for(const conflict of plan.conflicts)t.objectStore("syncConflicts").add({
-    sourceDeviceId,sourceChangeId:conflict.incoming.changeId,store:conflict.store,entityId:conflict.id,
-    operation:conflict.operation,reason:conflict.reason,incoming:conflict.incoming,detectedAt:new Date().toISOString()
-   });
-   t.objectStore("syncCursors").put({deviceId:sourceDeviceId,lastChangeId:plan.nextCursor,lastSyncAt:new Date().toISOString()});
-   t.oncomplete=resolve;t.onerror=()=>reject(t.error||Error("No se pudo aplicar el paquete incremental."));t.onabort=()=>reject(t.error||Error("Importación incremental cancelada."));
+   let remaining=requests.length;
+   const prepare=()=>{
+    if(--remaining!==0)return;
+    try{
+     const savedCursor=localData.savedCursor;
+     const existing=Object.fromEntries(STORES.map(name=>[name,localData[name]]));
+     const plan=planSyncDeltaApply(prepared,existing,savedCursor,currentDeviceId());
+     if(plan.alreadyApplied){
+      result={...plan.summary,conflicts:[],alreadyApplied:true,lastChangeId:savedCursor};
+      return;
+     }
+     for(const name of STORES)for(const row of plan.additions[name]){
+      t.objectStore(name).put(row);
+      recordSyncChange(t,name,entityId(name,row),"upsert");
+     }
+     for(const conflict of plan.conflicts)t.objectStore("syncConflicts").add({
+      sourceDeviceId,sourceChangeId:conflict.incoming.changeId,store:conflict.store,entityId:conflict.id,
+      operation:conflict.operation,reason:conflict.reason,incoming:conflict.incoming,detectedAt:new Date().toISOString()
+     });
+     t.objectStore("syncCursors").put({deviceId:sourceDeviceId,lastChangeId:plan.nextCursor,lastSyncAt:new Date().toISOString()});
+     result={...plan.summary,conflicts:plan.conflicts,alreadyApplied:false,lastChangeId:plan.nextCursor};
+    }catch(error){fail(error);}
+   };
+   for(const item of requests){
+    item.request.onsuccess=()=>{try{item.read(item.request.result);prepare();}catch(error){fail(error);}};
+    item.request.onerror=()=>fail(item.request.error||Error("No se pudo leer el estado local para importar."));
+   }
+   t.oncomplete=()=>{if(!settled){settled=true;resolve(result);}};
+   t.onerror=()=>{if(!settled){settled=true;reject(t.error||Error("No se pudo aplicar el paquete incremental."));}};
+   t.onabort=()=>{if(!settled){settled=true;reject(t.error||Error("Importación incremental cancelada."));}};
   });
-  return{...plan.summary,conflicts:plan.conflicts,alreadyApplied:false,lastChangeId:plan.nextCursor};
  }
 
  async listSyncConflicts(){
