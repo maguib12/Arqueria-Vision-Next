@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyzeHeadAlignment } from "../src/head-alignment.js";
+import { calculatePoseMetrics } from "../src/biomechanics.js";
 const makePoints=()=>Array.from({length:33},()=>({x:.5,y:.5,z:0,visibility:1}));
 test("measures eye height and eye-line angle",()=>{
  const p=makePoints();p[2]={x:.45,y:.2,visibility:1};p[5]={x:.55,y:.22,visibility:1};
@@ -40,4 +41,19 @@ test("reports missing lateral landmarks instead of fabricating forward offset",(
  const r=analyzeHeadAlignment(p,"lateral-left");
  assert.equal(r.metrics.headForwardOffset,undefined);
  assert.ok(r.issues.includes("lateral-head-landmarks-not-visible"));
+});
+
+test("retains eye-height tracking when only one eye is visible",()=>{
+ const p=makePoints();p[2].visibility=.9;p[5].visibility=.1;
+ const r=analyzeHeadAlignment(p,"lateral-left");
+ assert.ok(Number.isFinite(r.metrics.eyeHeight.value));
+ assert.equal(r.metrics.eyeLineTilt,undefined);
+});
+test("exposes head metrics through the live biomechanics calculation",()=>{
+ const p=makePoints();p[0]={x:.68,y:.18,visibility:1};p[7]={x:.58,y:.2,visibility:1};
+ p[11]={x:.5,y:.45,visibility:1};p[23]={x:.5,y:.85,visibility:1};
+ const r=calculatePoseMetrics(p,"lateral-left");
+ assert.ok(r.metrics.headForwardOffset);
+ assert.ok(r.metrics.headPitchAngle);
+ assert.ok(r.metrics.eyeHeight);
 });
