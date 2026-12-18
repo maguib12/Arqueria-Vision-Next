@@ -38,3 +38,6 @@
 .dataset-validation-report{display:grid;gap:12px;margin-top:12px}.dataset-validation-list{padding:12px;background:#0c1928;border:1px solid var(--line);border-radius:10px}.dataset-validation-list>strong{font-size:13px;color:var(--accent2)}.dataset-validation-list ul{padding-left:20px;margin-bottom:0}.dataset-validation-list li{font-size:12px;color:var(--muted);line-height:1.55;margin:5px 0}
 
 .structured-training-export{display:grid;gap:10px}
+
+
+.blind-mode-control{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:1px solid #80643d;border-radius:10px;background:#211e18;color:#f0c77e;font-size:12px;line-height:1.5}.blind-mode-control input{flex:0 0 auto;width:17px;height:17px;margin:1px 0 0;accent-color:var(--accent2)}.blind-mode-notice{padding:10px 12px;border-left:3px solid var(--accent);background:#17283b;line-height:1.5}.second-annotator-id{width:100%;margin:4px 0 10px}.second-annotation-row{border-color:#47745b}
