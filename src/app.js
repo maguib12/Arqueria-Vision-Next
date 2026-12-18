@@ -447,10 +447,11 @@ async function renderStructuredTrainingExport(){
   if(qualityReview.length){const q=document.createElement("p");q.className="muted";q.textContent="Revisión de calidad: "+qualityReview.slice(0,4).map(x=>x.sequenceId+": "+x.report.warnings.join(", ")).join(" · ");status.append(q);}
   if(validation.warnings.length){const p=document.createElement("p");p.className="muted";p.textContent="Advertencias: "+validation.warnings.slice(0,5).join(" ");status.append(p);}
   button.disabled=!annotated.length||validation.issues.length>0||qualityBlocked.length>0;
-   const temporalChecks=annotated.map(seq=>({sequence:seq,...buildTemporalWindows(seq,normalizePoseSequence(seq,{minVisibility:0.45}),{windowSize:32,stride:16})}));
+   const temporalCandidates=annotated.filter(seq=>Object.keys(seq.phaseIntervals?.phases||{}).length>0);
+   const temporalChecks=temporalCandidates.map(seq=>({sequence:seq,...buildTemporalWindows(seq,normalizePoseSequence(seq,{minVisibility:0.45}),{windowSize:32,stride:16})}));
    const temporalErrors=temporalChecks.filter(item=>item.status==="blocked");
    const temporalSummary=summarizeTemporalWindows(temporalChecks);
-   const temporalInfo=document.createElement("p");temporalInfo.className="muted";temporalInfo.textContent="Ventanas temporales: "+temporalSummary.windowCount+" ventanas completas · "+temporalSummary.labelledFrames+" frames con etiqueta humana · "+temporalSummary.unlabelledFrames+" sin etiqueta · "+temporalSummary.discardedRemainder+" frames descartados en remanentes. Secuencias con intervalos inválidos o solapados: "+temporalErrors.length+". Las ventanas no mezclan secuencias ni interpolan datos.";status.append(temporalInfo);
+   const temporalInfo=document.createElement("p");temporalInfo.className="muted";temporalInfo.textContent="Ventanas temporales: "+temporalSummary.windowCount+" ventanas completas · "+temporalSummary.labelledFrames+" frames con etiqueta humana · "+temporalSummary.unlabelledFrames+" sin etiqueta · "+temporalSummary.discardedRemainder+" frames descartados en remanentes. "+(annotated.length-temporalCandidates.length)+" secuencia(s) con revisión cualitativa pero sin intervalos manuales se excluyen. Secuencias con intervalos inválidos o solapados: "+temporalErrors.length+". Las ventanas no mezclan secuencias ni interpolan datos.";status.append(temporalInfo);
    temporalButton.disabled=!annotated.length||validation.issues.length>0||qualityBlocked.length>0||temporalErrors.length>0||temporalSummary.windowCount===0;
   temporalButton.onclick=()=>{
     const results=temporalChecks.filter(item=>item.status==="ready");
