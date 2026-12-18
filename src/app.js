@@ -338,6 +338,39 @@ async function renderPhaseReview(){
    const markEnd=document.createElement("button");markEnd.type="button";markEnd.className="button button-quiet phase-mark-button";markEnd.textContent="Final aquí";markEnd.disabled=!frames.length;markEnd.addEventListener("click",()=>setPhaseFrame(row,"end"));
    row.append(name,start,end,time,markStart,markEnd);fields.append(row);
   });
+  const secondIntervals=seq.phaseAnnotations?.second?.phases||{};
+  const secondHeading=document.createElement("h4");secondHeading.textContent="Segunda anotación independiente";fields.append(secondHeading);
+  const secondNote=document.createElement("p");secondNote.className="muted";secondNote.textContent="El segundo entrenador registra intervalos sin sobrescribir la primera anotación.";fields.append(secondNote);
+  REVIEW_PHASES.forEach(([key,label])=>{
+   const saved=secondIntervals[key]||{},row=document.createElement("div");row.className="phase-interval-row second-annotation-row";row.dataset.phase=key;
+   const name=document.createElement("strong");name.textContent=label;
+   const start=document.createElement("input");start.type="number";start.className="second-interval-start";start.min="0";start.max=String(Math.max(0,frames.length-1));start.step="1";start.placeholder="Inicio 2.º";start.value=Number.isInteger(saved.frameStart)?String(saved.frameStart):"";
+   const end=document.createElement("input");end.type="number";end.className="second-interval-end";end.min="0";end.max=String(Math.max(0,frames.length-1));end.step="1";end.placeholder="Final 2.º";end.value=Number.isInteger(saved.frameEnd)?String(saved.frameEnd):"";
+   const markA=document.createElement("button");markA.type="button";markA.className="button button-quiet";markA.textContent="Inicio aquí";markA.disabled=!frames.length;markA.onclick=()=>{start.value=String(currentFrame);};
+   const markB=document.createElement("button");markB.type="button";markB.className="button button-quiet";markB.textContent="Final aquí";markB.disabled=!frames.length;markB.onclick=()=>{end.value=String(currentFrame);};
+   row.append(name,start,end,markA,markB);fields.append(row);
+  });
+  const secondSave=document.createElement("button");secondSave.type="button";secondSave.className="button button-secondary";secondSave.textContent="Guardar segunda anotación";
+  secondSave.onclick=async()=>{
+   const phases={};
+   for(const row of fields.querySelectorAll(".second-annotation-row")){
+    const a=row.querySelector(".second-interval-start").value.trim(),b=row.querySelector(".second-interval-end").value.trim();if(!a&&!b)continue;
+    if(!a||!b){toast("Completa inicio y final en la segunda anotación.");return;}
+    const frameStart=Number(a),frameEnd=Number(b);
+    if(!Number.isInteger(frameStart)||!Number.isInteger(frameEnd)||frameStart<0||frameEnd<frameStart||frameEnd>=frames.length){toast("Revisa los índices de la segunda anotación.");return;}
+    phases[row.dataset.phase]={frameStart,frameEnd};
+   }
+   if(!Object.keys(phases).length){toast("Marca al menos una fase en la segunda anotación.");return;}
+   const ordered=Object.entries(phases).sort((a,b)=>a[1].frameStart-b[1].frameStart);
+   for(let i=1;i<ordered.length;i++)if(ordered[i][1].frameStart<=ordered[i-1][1].frameEnd){toast("La segunda anotación contiene intervalos superpuestos.");return;}
+   try{const latest=await db.get("poseSequences",seq.id);await db.put("poseSequences",{...latest,phaseAnnotations:{...(latest.phaseAnnotations||{}),second:{phases,updatedAt:new Date().toISOString()}}});toast("Segunda anotación guardada por separado.");await renderPhaseReview();}
+   catch(error){toast("No se pudo guardar la segunda anotación: "+error.message);}
+  };fields.append(secondSave);
+  const agreement=comparePhaseAnnotations(intervals,secondIntervals,frames.length);
+  const agreementCard=document.createElement("div");agreementCard.className="dataset-validation-report";
+  const agreementTitle=document.createElement("strong");agreementTitle.textContent="Comparación entre anotadores";agreementCard.append(agreementTitle);
+  const agreementSummary=document.createElement("p");agreementSummary.className="muted";agreementSummary.textContent=agreement.status==="compared"?"Fases comparables: "+agreement.comparedPhaseCount+" / "+agreement.phaseCount+" · IoU medio: "+(agreement.meanPhaseIoU*100).toFixed(1)+"% · IoU global: "+(agreement.microIoU*100).toFixed(1)+"% · Acuerdo binario: "+(agreement.frameAgreement*100).toFixed(1)+"%.":"Se necesitan intervalos válidos de ambos anotadores.";agreementCard.append(agreementSummary);
+  agreement.phases.forEach(item=>{const p=document.createElement("p");p.className="muted";p.textContent=item.phase+": "+(item.status==="compared"?"IoU "+(item.iou*100).toFixed(1)+"% · diferencia inicio "+item.startDelta+" frames · final "+item.endDelta+" frames":item.status);agreementCard.append(p);});fields.append(agreementCard);
   $("#phase-review-status").textContent=seq.phaseReview?.updatedAt?"Última revisión: "+dateLabel(seq.phaseReview.updatedAt):"Esta secuencia aún no tiene evaluación manual.";
   $("#phase-interval-status").textContent=seq.phaseIntervals?.updatedAt?"Último etiquetado temporal: "+dateLabel(seq.phaseIntervals.updatedAt):"Esta secuencia aún no tiene intervalos temporales.";
  };
