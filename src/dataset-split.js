@@ -126,3 +126,19 @@ export function validateSequenceLinkIntegrity(sequences,sessions,shots,athletes)
  if(unlinkedShots)warnings.push("sequences-without-linked-shot:"+unlinkedShots);
  return{status:issues.length?"blocked":warnings.length?"review":"clear",issues,warnings,linkedShots,unlinkedShots};
 }
+
+
+/** Checks wall-clock capture bounds without inferring arrow-release time from score entry. */
+export function validateCaptureTimeBounds(sequences){
+ const issues=[],warnings=[];let timed=0,untimed=0;
+ for(const sequence of sequences||[]){
+  const start=Date.parse(sequence.captureStartedAt||""),end=Date.parse(sequence.captureEndedAt||"");
+  if(!Number.isFinite(start)||!Number.isFinite(end)){untimed++;continue;}
+  timed++;
+  if(end<start)issues.push("capture-end-before-start:"+sequence.id);
+  const captured=Date.parse(sequence.capturedAt||"");
+  if(Number.isFinite(captured)&&(captured<start||captured>end))warnings.push("captured-at-outside-capture-window:"+sequence.id);
+ }
+ if(untimed)warnings.push("sequences-without-capture-time-bounds:"+untimed);
+ return{status:issues.length?"blocked":warnings.length?"review":"clear",issues,warnings,timedSequences:timed,untimedSequences:untimed};
+}
