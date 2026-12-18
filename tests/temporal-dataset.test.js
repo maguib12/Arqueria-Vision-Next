@@ -366,7 +366,7 @@ test("coach adjudication remains limited to the seven manual review phases for i
  const result=buildTemporalWindows(sequence,makeNormalized(40),{windowSize:32,stride:16,labelSource:"adjudicated"});
  assert.equal(result.status,"ready");
  assert.equal(result.windows[0].frames[0].label,"preparation");
- assert.equal(result.windows[0].frames[15].label,"elevation");
- assert.equal(result.windows[0].frames[30].label,"followThrough");
+ assert.equal(result.windows[0].frames[3].label,"elevation");
+ assert.equal(result.windows[0].frames[18].label,"followThrough");
  assert.equal(result.windows[0].frames[5].label,null);
 });
