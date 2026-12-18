@@ -45,3 +45,11 @@ test("does not estimate slope when dates are identical",()=>{
  const r=analyzeAthleteProgression([sequence(1,"s1",[1,2,3]),sequence(2,"s2",[2,3,4])],sessions);
  assert.equal(r.groups[0].metrics[0].slopePer30Days,null);
 });
+
+test("does not mix longitudinal sessions captured with front and rear cameras",()=>{
+ const sessions=[session(1),session(2),session(3)];
+ const sequences=[sequence(1,"s1",[1,2,3]),sequence(2,"s2",[2,3,4]),sequence(3,"s3",[3,4,5]),sequence(4,"s1",[10,11,12],{cameraFacingMode:"user"}),sequence(5,"s2",[11,12,13],{cameraFacingMode:"user"}),sequence(6,"s3",[12,13,14],{cameraFacingMode:"user"})];
+ const r=analyzeAthleteProgression(sequences,sessions);
+ assert.equal(r.groups.length,2);assert.deepEqual(r.groups.map(g=>g.cameraFacingMode).sort(),["environment","user"]);
+ assert.equal(r.eligibleGroupCount,2);
+});
