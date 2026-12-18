@@ -242,3 +242,7 @@ La anotación primaria solicita nombre o identificador del anotador A y registra
 
 ## Historial de revisiones de adjudicación (v38)
 Cada vez que el responsable guarda una nueva adjudicación, la versión anterior se conserva en `phaseAdjudication.history` con fecha de archivo. El registro actual incrementa su número de revisión y permanece como única fuente para las etiquetas aprobadas. La primera adjudicación inicia en revisión 1 sin crear una revisión histórica ficticia. Este historial mejora la trazabilidad de cambios, pero no es inmutable frente a una persona con acceso de escritura a IndexedDB o a la copia local; para auditoría regulada se requeriría almacenamiento remoto con controles de acceso y registro de eventos.
+
+
+## Trazabilidad explícita en exportación adjudicada y límite de historial (v40)
+El paquete `arqueria-vision-coach-adjudicated-training-export` usa formato/esquema versión 2 e incluye por secuencia la revisión vigente, cantidad de revisiones anteriores y el historial archivado, además del registro completo de adjudicación. Así el conjunto de entrenamiento mantiene la procedencia de las etiquetas y permite identificar qué versión estaba vigente al exportar. El historial local conserva como máximo 50 revisiones anteriores por secuencia para controlar crecimiento de IndexedDB; el número de revisión sigue incrementándose y las revisiones más antiguas dejan de estar en el dispositivo al superar el límite. Para conservación histórica completa, exporta respaldos periódicos.
