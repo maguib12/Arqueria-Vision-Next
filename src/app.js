@@ -415,6 +415,41 @@ async function renderStorageManagement(){
  if(!relevant.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="Este perfil aún no tiene secuencias técnicas.";list.append(empty);}root.append(list);
 }
 
+function analyzeSequenceQuality(sequence){
+ const frames=Array.isArray(sequence.frames)?sequence.frames:[];
+ const groups={eyes:[2,5],shoulders:[11,12],elbows:[13,14],wrists:[15,16],hips:[23,24]};
+ const totals={},visibleTotals={};let goodFrames=0,missingFrames=0,edgeFrames=0,handFrames=0,handConf=[],gaps=[];
+ const coverage=[],isVisible=p=>!!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&(p.visibility??0)>=.6;
+ frames.forEach((frame,index)=>{const pts=frame.landmarks||[];let total=0,visible=0;
+  Object.entries(groups).forEach(([name,ids])=>{totals[name]=(totals[name]||0)+ids.length;const n=ids.filter(id=>isVisible(pts[id])).length;visibleTotals[name]=(visibleTotals[name]||0)+n;total+=ids.length;visible+=n;});
+  const ratio=total?visible/total:0;coverage.push(ratio);if(ratio>=.8)goodFrames++;if(!visible)missingFrames++;
+  if(CAPTURE_LANDMARK_IDS.some(id=>{const p=pts[id];return isVisible(p)&&(p.x<.025||p.x>.975||p.y<.025||p.y>.975);}))edgeFrames++;
+  if(Array.isArray(frame.hands)&&frame.hands.length){handFrames++;frame.hands.forEach(hand=>{const c=Number(hand.confidence);if(Number.isFinite(c))handConf.push(c);});}
+  if(index){const dt=Number(frame.timestampMs)-Number(frames[index-1].timestampMs);if(Number.isFinite(dt)&&dt>250)gaps.push(Math.round(dt));}
+ });
+ const mean=coverage.length?coverage.reduce((x,y)=>x+y,0)/coverage.length:0,goodRatio=frames.length?goodFrames/frames.length:0,gapRatio=frames.length>1?gaps.length/(frames.length-1):0;
+ let status="insufficient",label="Insuficiente";if(frames.length>=20&&mean>=.8&&goodRatio>=.8&&gapRatio<=.1){status="candidate";label="Candidata para revisión";}else if(frames.length>=10&&mean>=.6&&goodRatio>=.5){status="review";label="Revisar antes de usar";}
+ const regions=Object.fromEntries(Object.keys(groups).map(k=>[k,totals[k]?visibleTotals[k]/totals[k]:0]));
+ return {status,label,frameCount:frames.length,mean,goodRatio,missingFrames,edgeFrames,gapCount:gaps.length,handRatio:frames.length?handFrames/frames.length:0,handConfidence:handConf.length?handConf.reduce((x,y)=>x+y,0)/handConf.length:null,regions,limitations:"Indicadores de visibilidad y continuidad de detección; no miden precisión anatómica, estabilidad biomecánica, calibración ni calidad técnica. No constituyen autorización automática para entrenar un modelo."};
+}
+async function renderSequenceQuality(){
+ const root=$("#sequence-quality-content");if(!root||!selectedAthlete)return;
+ const seqs=(await db.byIndex("poseSequences","athleteId",selectedAthlete.id)).filter(s=>s.bow===selectedAthlete.bow).sort((x,y)=>new Date(y.capturedAt)-new Date(x.capturedAt));root.replaceChildren();
+ if(!seqs.length){const p=document.createElement("p");p.className="muted";p.textContent="Este arquero aún no tiene secuencias para evaluar.";root.append(p);return;}
+ const select=document.createElement("select");select.setAttribute("aria-label","Seleccionar secuencia para informe de calidad");seqs.forEach((s,i)=>select.add(new Option((i+1)+". "+dateLabel(s.capturedAt)+" · "+(CAMERA_VIEWS[s.cameraView]?.label||s.cameraView||"Vista desconocida"),s.id)));
+ const report=document.createElement("div");report.className="sequence-quality-report";root.append(select,report);
+ const render=()=>{const s=seqs.find(x=>x.id===select.value);if(!s)return;const q=analyzeSequenceQuality(s);report.replaceChildren();
+  const badge=document.createElement("p");badge.className="quality-status "+q.status;badge.textContent=q.label;report.append(badge);
+  const grid=document.createElement("div");grid.className="quality-metrics-grid";
+  [["Frames",q.frameCount],["Visibilidad corporal media",Math.round(q.mean*100)+"%"],["Frames con ≥80% de cobertura",Math.round(q.goodRatio*100)+"%"],["Frames sin puntos corporales",q.missingFrames],["Frames con puntos cerca del borde",q.edgeFrames],["Saltos temporales >250 ms",q.gapCount],["Frames con manos detectadas",Math.round(q.handRatio*100)+"%"],["Confianza media de manos",q.handConfidence===null?"No disponible":Math.round(q.handConfidence*100)+"%"]].forEach(([name,value])=>{const card=document.createElement("div");card.className="quality-metric";const label=document.createElement("span");label.textContent=name;const val=document.createElement("strong");val.textContent=value;card.append(label,val);grid.append(card);});report.append(grid);
+  const anatomy=document.createElement("div");anatomy.className="quality-anatomy";const heading=document.createElement("strong");heading.textContent="Cobertura por región corporal";anatomy.append(heading);
+  const names={eyes:"Ojos",shoulders:"Hombros",elbows:"Codos",wrists:"Muñecas",hips:"Caderas"};
+  Object.entries(q.regions).forEach(([key,value])=>{const row=document.createElement("div");row.className="quality-region";const label=document.createElement("span");label.textContent=names[key];const track=document.createElement("div");track.className="quality-track";const fill=document.createElement("span");fill.style.width=Math.round(value*100)+"%";track.append(fill);const pct=document.createElement("strong");pct.textContent=Math.round(value*100)+"%";row.append(label,track,pct);anatomy.append(row);});report.append(anatomy);
+  const note=document.createElement("p");note.className="muted";note.textContent=q.status==="candidate"?"Los indicadores cumplen umbrales preliminares. Revisa manualmente perspectiva, frames y etiquetas; no es ground truth ni aprobación automática.":q.status==="review"?"Hay datos parciales; revisa manualmente frames, perspectiva, etiquetas y video antes de usar la muestra.":"La muestra tiene pocos frames o cobertura corporal insuficiente.";report.append(note);
+  const limits=document.createElement("p");limits.className="muted";limits.textContent=q.limitations;report.append(limits);
+ };
+ select.addEventListener("change",render);select.value=seqs[0].id;render();
+}
 async function renderAthleteData() {
   if (!selectedAthlete) return;
   const [sessions, shots] = await Promise.all([
@@ -428,6 +463,7 @@ async function renderAthleteData() {
   await renderCoachNotes();
   await renderPhaseReview();
   await renderDatasetCuration();
+  await renderSequenceQuality();
   $("#stat-sessions").textContent = sessions.length;
   $("#stat-shots").textContent = shots.length;
   $("#stat-average").textContent = shots.length ? (total / shots.length).toFixed(2) : "—";
