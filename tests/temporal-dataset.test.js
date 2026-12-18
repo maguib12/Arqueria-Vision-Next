@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   buildTemporalWindows,
   comparePhaseAnnotations,
-  validatePhaseAdjudication
+  validatePhaseAdjudication,
+  archiveAdjudicationRevision
 } from "../src/temporal-dataset.js";
 
 const phases = ["preparation","elevation","opening","anchor","aim","release","followThrough"];
@@ -75,4 +76,22 @@ test("annotator comparison calculates inclusive IoU and boundary deltas",()=>{
   assert.equal(result.phases[0].iou,0.3333);
   assert.equal(result.phases[0].startDelta,5);
   assert.equal(result.phases[0].endDelta,5);
+});
+
+
+test("archives prior adjudication decisions without mutating the previous record",()=>{
+  const previous={phases:{preparation:{frameStart:0,frameEnd:2}},approvedBy:"coach-a",decision:"adjudicated",revision:1,history:[]};
+  const next={phases:{preparation:{frameStart:1,frameEnd:3}},approvedBy:"coach-b",decision:"consensus"};
+  const result=archiveAdjudicationRevision(previous,next);
+  assert.equal(previous.history.length,0);
+  assert.equal(result.revision,2);
+  assert.equal(result.history.length,1);
+  assert.equal(result.history[0].approvedBy,"coach-a");
+  assert.deepEqual(result.phases,next.phases);
+});
+
+test("initial adjudication starts revision one without a fake history entry",()=>{
+  const result=archiveAdjudicationRevision(null,{phases:{},approvedBy:"coach-a",decision:"adjudicated"});
+  assert.equal(result.revision,1);
+  assert.deepEqual(result.history,[]);
 });
