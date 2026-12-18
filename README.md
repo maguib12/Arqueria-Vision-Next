@@ -355,3 +355,12 @@ La pendiente, MAD y diferencias son descriptores estadísticos, no umbrales univ
 La copia JSON puede trasladarse manualmente entre instalaciones de celular, tablet y PC. La nueva opción **Combinar datos de otro dispositivo** importa perfiles, sesiones, flechas, secuencias y videos sin limpiar el almacenamiento local. Los registros con IDs nuevos se agregan; los registros idénticos se omiten; si un mismo ID contiene información diferente, se informa como conflicto y se conserva intacto el registro local. Los videos solo se consideran idénticos cuando coinciden la huella SHA-256 y el tamaño; si no hay huella, no se declara equivalencia y se informa conflicto.
 
 La opción **Restaurar copia completa** conserva su comportamiento anterior y reemplaza todos los datos locales tras confirmación. Se recomienda exportar una copia antes de restaurar. La combinación no sincroniza automáticamente, no resuelve conflictos ni transmite datos por internet: el traslado se realiza mediante un archivo JSON que el usuario mueve entre dispositivos. La sincronización en nube requerirá una etapa posterior con autenticación, backend, cifrado en tránsito y reposo, control de versiones, resolución explícita de conflictos y política de privacidad.
+
+
+## Registro incremental de cambios local (v59)
+
+La base IndexedDB se actualiza a versión 4 e incorpora el almacén `syncChanges`. Cada alta, modificación o eliminación hecha mediante la capa de datos registra, en la misma transacción, el almacén, identificador de entidad, operación, fecha y dispositivo de origen. También se registran las eliminaciones en cascada al borrar un arquero y los cambios producidos al restaurar o combinar una copia.
+
+El panel permite exportar un paquete incremental desde un cursor numérico por dispositivo. El paquete agrupa múltiples escrituras de una misma entidad y conserva su último estado; incluye instantáneas de registros actuales, tombstones de eliminaciones y blobs de video codificados para transporte. La exportación informa el cursor nuevo para que el usuario lo guarde y lo utilice en la siguiente extracción.
+
+**Límite importante:** esta etapa crea trazabilidad local y paquetes incrementales; todavía no importa ni aplica deltas, no transmite automáticamente y no implementa backend, cuentas, autenticación ni sincronización en nube. El cursor debe mantenerse separado por instalación de origen. La siguiente etapa deberá definir el protocolo de recepción, idempotencia, control de versiones y conflictos antes de conectar un servidor.
