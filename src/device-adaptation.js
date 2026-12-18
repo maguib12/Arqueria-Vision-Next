@@ -5,7 +5,7 @@
 export function classifyViewport(width,height,coarsePointer=false){
  const w=Number.isFinite(width)&&width>0?width:1024,h=Number.isFinite(height)&&height>0?height:768;
  const short=Math.min(w,h),long=Math.max(w,h);
- const formFactor=w<680?"phone":w<1100||coarsePointer&&w<1280?"tablet":"desktop";
+ const formFactor=short<600?"phone":w<1100||coarsePointer&&w<1360?"tablet":"desktop";
  return{formFactor,orientation:w>=h?"landscape":"portrait",compact:formFactor==="phone",shortSide:short,longSide:long};
 }
 export function buildDeviceProfile(options={}){
