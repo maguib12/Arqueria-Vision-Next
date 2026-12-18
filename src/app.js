@@ -1117,7 +1117,7 @@ async function savePoseSequence(frames,videoRecord=null,captureProtocol=activeCa
   const qualityNode=$("#capture-quality-live");if(qualityNode)qualityNode.textContent="Visibilidad estimada "+qualityLabel+" · "+Math.round(captureQuality.meanKeypointVisibility*100)+"% de landmarks seleccionados visibles en promedio · "+captureQuality.framesWithEdgeLandmarks+" frames con puntos cerca del borde. No es una calibración geométrica.";
   await db.put("poseSequences", {
     id: sequenceId, athleteId: selectedAthlete.id, sessionId: activeSession.id, eventGroupId: activeSession.eventGroupId || null,
-    bow: selectedAthlete.bow, shotId: null, shotLinkMethod: null, shotLinkedAt: null, cameraView: activeCameraView || selectedCameraView(), cameraViewLabel: CAMERA_VIEWS[activeCameraView || selectedCameraView()].label,
+    bow: selectedAthlete.bow, shotId: null, shotLinkMethod: null, shotLinkedAt: null, cameraView: activeCameraView || selectedCameraView(), cameraViewLabel: CAMERA_VIEWS[activeCameraView || selectedCameraView()].label, cameraFacingMode: frames[0]?.cameraFacingMode || selectedCameraFacingMode(),
     model: "MediaPipe Pose Landmarker Lite", handModel: frames.some(frame=>frame.handModel==="MediaPipe Hand Landmarker")?"MediaPipe Hand Landmarker":"unavailable", modelVersion: "0.10.14",
     sampleCount: frames.length, sampleIntervalMs: 100, videoPresent:!!videoRecord, videoSha256,
     headBaselineSnapshot: currentHeadBaseline(activeCameraView||selectedCameraView()), captureStartedAt: poseRecordingStartedAt || null, captureEndedAt: new Date().toISOString(), capturedAt: new Date().toISOString(), captureSetup, captureQuality, captureProtocol, frames,
