@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateAthleteSplitIsolation } from "../src/dataset-split.js";
+import { validateAthleteSplitIsolation, validateCaptureFingerprintIsolation } from "../src/dataset-split.js";
 import {
   buildTemporalWindows,
   comparePhaseAnnotations,
@@ -163,4 +163,25 @@ test("checks identity-group leakage across bow modalities",()=>{
  const athletes=[{id:"recurvo",bow:"recurvo",datasetSplit:"train",athleteIdentityGroupId:"person-2"},{id:"compuesto",bow:"compuesto",datasetSplit:"test",athleteIdentityGroupId:"person-2"}];
  const report=validateAthleteSplitIsolation([{id:"s1",athleteId:"recurvo",bow:"recurvo"}],athletes,"train","recurvo");
  assert.ok(report.issues.includes("identity-group-split-across-partitions:person-2:test,train"));
+});
+
+
+test("blocks exact duplicate video fingerprints across dataset partitions",()=>{
+ const athletes=[{id:"a1",datasetSplit:"train"},{id:"a2",datasetSplit:"test"}];
+ const sequences=[{id:"s1",athleteId:"a1",videoPresent:true,videoSha256:"abc123"},{id:"s2",athleteId:"a2",videoPresent:true,videoSha256:"ABC123"}];
+ const report=validateCaptureFingerprintIsolation(sequences,athletes);
+ assert.equal(report.status,"blocked");
+ assert.ok(report.issues.includes("duplicate-video-across-partitions:abc123:test,train"));
+});
+
+test("warns when a stored video has no fingerprint",()=>{
+ const report=validateCaptureFingerprintIsolation([{id:"s1",athleteId:"a1",videoPresent:true,videoSha256:null}],[{id:"a1",datasetSplit:"train"}]);
+ assert.equal(report.status,"review");
+ assert.equal(report.videosWithoutFingerprint,1);
+});
+
+test("allows duplicate video files within the same partition",()=>{
+ const athletes=[{id:"a1",datasetSplit:"train"},{id:"a2",datasetSplit:"train"}];
+ const report=validateCaptureFingerprintIsolation([{id:"s1",athleteId:"a1",videoPresent:true,videoSha256:"same"},{id:"s2",athleteId:"a2",videoPresent:true,videoSha256:"same"}],athletes);
+ assert.equal(report.issues.length,0);
 });
