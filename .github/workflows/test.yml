@@ -13,4 +13,4 @@ jobs:
         with:
           node-version: 22
       - run: for file in src/*.js; do node --check "$file"; done
-      - run: npm test
+      - run: npm test # Unit tests for dataset and capture isolation
