@@ -36,6 +36,7 @@ export async function analyzeVideoFile(file,{cameraView="lateral-left",sampleInt
   let landmarker=null,handLandmarker=null;
   try {
     await waitFor(video,"loadedmetadata");
+    if(video.readyState<2)await waitFor(video,"loadeddata");
     if(!Number.isFinite(video.duration)||video.duration<=0)throw new Error("No se pudo determinar la duración del video.");
     if(video.duration>300)throw new Error("Por seguridad de rendimiento, esta etapa admite videos de hasta 5 minutos.");
     const {FilesetResolver,PoseLandmarker,HandLandmarker}=await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}/+esm`);
@@ -47,9 +48,7 @@ export async function analyzeVideoFile(file,{cameraView="lateral-left",sampleInt
     const durationMs=Math.round(video.duration*1000),frames=[],step=sampleIntervalMs;
     for(let timeMs=0;timeMs<=durationMs;timeMs+=step){
       const target=Math.min(timeMs/1000,Math.max(0,video.duration-.001));
-      const seeked=waitFor(video,"seeked");
-      video.currentTime=target;
-      await seeked;
+      if(Math.abs(video.currentTime-target)>.001){const seeked=waitFor(video,"seeked");video.currentTime=target;await seeked;}
       ctx.drawImage(video,0,0,canvas.width,canvas.height);
       const timestampMs=Math.round(video.currentTime*1000);
       const pose=landmarker.detectForVideo(canvas,timestampMs);
