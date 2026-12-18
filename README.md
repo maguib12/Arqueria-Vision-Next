@@ -98,3 +98,9 @@ El cambio entre sesiones es estrictamente descriptivo: no se etiqueta como mejor
 
 ## Bitácora técnica del entrenador
 Cada sesión admite anotaciones manuales: observaciones técnicas, fortalezas observadas, punto de trabajo y ejercicio acordado. Las notas se guardan dentro del registro de la sesión en IndexedDB, se mantienen separadas por arquero y viajan con la copia de seguridad existente. La interfaz identifica explícitamente estas notas como contenido humano; no se presentan como conclusiones del modelo ni se convierten automáticamente en recomendaciones.
+
+
+## Relación entre métricas y bitácora del entrenador
+El seguimiento longitudinal ahora muestra, junto al promedio de cada métrica por sesión, una anotación resumida del entrenador para esa misma sesión. Se prioriza el punto de trabajo acordado y, si está vacío, se muestra la observación, ejercicio o fortaleza registrada. La bitácora completa permanece disponible en su panel independiente.
+
+Esta relación permite contextualizar cambios medidos con observaciones profesionales, pero no establece que la anotación haya causado una variación ni que el cambio represente una mejora. Las métricas siguen sujetas a las limitaciones de captura 2D, perspectiva y confianza descritas en este documento.
