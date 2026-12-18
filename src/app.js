@@ -2,7 +2,7 @@ import { db } from "./db.js";
 import { CameraPoseCoach } from "./camera.js";
 import { buildAthleteBaselines } from "./athlete-baseline.js";
 import { normalizePoseSequence, assessNormalizedSequence } from "./dataset-preprocessing.js";
-import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency } from "./temporal-dataset.js";
+import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations } from "./temporal-dataset.js";
 
 const $ = (selector) => document.querySelector(selector);
 const uuid = () => crypto.randomUUID();
