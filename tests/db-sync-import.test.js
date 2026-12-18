@@ -6,7 +6,7 @@ const stores=["athletes","sessions","shots","poseSequences","sequenceVideos","sy
 
 function makeSerializedDatabase(seed={}){
  const data={athletes:[],sessions:[],shots:[],poseSequences:[],sequenceVideos:[],syncChanges:[],syncCursors:[],syncConflicts:[],...seed};
- const calls=[];
+ const calls=[],reads=[];
  let active=false;
  const queue=[];
  let nextChangeId=1;
@@ -18,7 +18,7 @@ function makeSerializedDatabase(seed={}){
   tx._activate();
  };
  return {
-  data,calls,
+  data,calls,reads,
   transaction(names,mode){
    calls.push({names:[...names],mode});
    if(mode!=="readwrite")throw new Error("Unexpected transaction mode");
@@ -39,6 +39,7 @@ function makeSerializedDatabase(seed={}){
         hadRequests=true;pending++;
         queueMicrotask(()=>{
          request.result=data[name].find(row=>row[keyFor(name,row)]===key);
+         reads.push({name,key,result:request.result});
          request.onsuccess?.();pending--;maybeComplete();
         });
        };
@@ -58,7 +59,7 @@ function makeSerializedDatabase(seed={}){
        return request;
       },
       put(row){
-       const value={...row},key=keyFor(name,value),index=data[name].findIndex(item=>item[key]===key);
+       const value={...row},key=keyFor(name,value),index=data[name].findIndex(item=>item[keyFor(name,item)]===key);
        if(index<0)data[name].push(value);else data[name][index]=value;
        return {};
       },
@@ -113,7 +114,7 @@ test("concurrent duplicate imports are serialized and applied only once",async()
  const db=new ArcheryDB();db.promise=Promise.resolve(database);
  const results=await Promise.all([db.importSyncDelta(delta),db.importSyncDelta(delta)]);
  assert.equal(results.filter(x=>x.addedCount===1).length,1);
- assert.equal(results.filter(x=>x.alreadyApplied).length,1,JSON.stringify(results.map(x=>({addedCount:x.addedCount,unchangedCount:x.unchangedCount,alreadyApplied:x.alreadyApplied,lastChangeId:x.lastChangeId}))));
+ assert.equal(results.filter(x=>x.alreadyApplied).length,1,JSON.stringify({results:results.map(x=>({addedCount:x.addedCount,unchangedCount:x.unchangedCount,alreadyApplied:x.alreadyApplied,lastChangeId:x.lastChangeId})),reads:database.reads}));
  assert.equal(database.data.athletes.length,1);
  assert.equal(database.data.syncCursors[0].lastChangeId,1);
  assert.equal(database.data.syncChanges.length,1);
