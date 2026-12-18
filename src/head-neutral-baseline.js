@@ -24,6 +24,9 @@ export function createHeadNeutralBaseline(frames,{bow="unknown",view="unknown",m
   metrics[key]={value:round(center),unit:rule.unit,sampleCount:values.length,mad:round(spread)};
   if(spread>rule.stability)unstable.push({metric:key,mad:round(spread),maximum:rule.stability});
  }
+ const required=view==="frontal"?["eyeHeightRelativeToShoulders","headTiltRelativeToShoulders"]:["eyeHeightRelativeToShoulders","headPitchAngle","headForwardOffset"];
+ const missing=required.filter(key=>!metrics[key]);
+ if(missing.length)return{status:"insufficient",reason:"missing-required-head-metrics",missing,requiredFrames:minFrames};
  const usableCounts=Object.values(metrics).map(m=>m.sampleCount);
  if(!usableCounts.length)return{status:"insufficient",reason:"no-head-metrics-with-required-confidence",requiredFrames:minFrames};
  if(Math.max(...usableCounts)<minFrames)return{status:"insufficient",reason:"not-enough-confident-frames",requiredFrames:minFrames};
