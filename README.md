@@ -364,3 +364,12 @@ La base IndexedDB se actualiza a versión 4 e incorpora el almacén `syncChanges
 El panel permite exportar un paquete incremental desde un cursor numérico por dispositivo. El paquete agrupa múltiples escrituras de una misma entidad y conserva su último estado; incluye instantáneas de registros actuales, tombstones de eliminaciones y blobs de video codificados para transporte. La exportación informa el cursor nuevo para que el usuario lo guarde y lo utilice en la siguiente extracción.
 
 **Límite importante:** esta etapa crea trazabilidad local y paquetes incrementales; todavía no importa ni aplica deltas, no transmite automáticamente y no implementa backend, cuentas, autenticación ni sincronización en nube. El cursor debe mantenerse separado por instalación de origen. La siguiente etapa deberá definir el protocolo de recepción, idempotencia, control de versiones y conflictos antes de conectar un servidor.
+
+
+## Recepción incremental entre dispositivos (v60)
+
+El panel de copia de seguridad permite importar paquetes incrementales JSON exportados desde otra instalación. Cada dispositivo de origen conserva un cursor de recepción independiente en IndexedDB. Los paquetes ya aplicados se reconocen como repetidos; los paquetes que saltan cambios pendientes se rechazan y los paquetes parcialmente solapados se filtran por el cursor confirmado.
+
+La importación agrega registros nuevos y omite los que ya son idénticos. Si un ID ya existe con contenido diferente, no sobrescribe el registro local: guarda un conflicto persistente con el dispositivo, entidad, operación y contenido entrante. Las eliminaciones (tombstones) tampoco borran automáticamente una fila local existente; se registran como conflicto para revisión. Los cambios aceptados se anotan en el diario local para poder exportarse posteriormente desde este dispositivo. La escritura de datos, conflictos y cursor de origen se confirma en una sola transacción IndexedDB.
+
+**Límites:** la recepción es manual mediante archivos; no hay sincronización automática, backend, cuentas ni nube. Los conflictos quedan almacenados para una futura interfaz de resolución, pero esta versión no los resuelve automáticamente. Para datos críticos, conserva copias completas antes de transferir paquetes.
