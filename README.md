@@ -408,3 +408,12 @@ El inicio de captura valida que la pista de video activada corresponda a la cám
 Cada secuencia guarda metadatos no identificables de captura: modo solicitado, modo reportado, resolución y frecuencia de cuadros cuando el navegador los proporciona. No se almacena el identificador físico de la cámara.
 
 Al alternar cámara, la secuencia en curso se guarda antes del reinicio y se reinicia el conteo de visibilidad requerido para grabar, porque el nuevo encuadre debe superar nuevamente el protocolo. Si la cámara seleccionada no puede activarse, la aplicación intenta recuperar la cámara anterior y comunica el resultado. La perspectiva biomecánica continúa siendo independiente del lente frontal/trasero. Los análisis de repetibilidad y progresión también separan las secuencias por cámara frontal/trasera, para no mezclar capturas con ópticas y perspectivas de imagen potencialmente distintas.
+
+
+## Panel de estado de sincronización manual (v65)
+
+El panel local muestra el identificador de este dispositivo, el último número de cambio del historial, la cantidad de eventos registrados por almacén, los dispositivos de origen importados, el cursor recibido más reciente por cada origen y los conflictos pendientes. La fecha mostrada corresponde a la última importación incremental guardada en este equipo.
+
+El cursor de un origen es el último cambio de ese dispositivo que recibió este equipo. Para preparar el siguiente paquete desde el dispositivo de origen, consulta ese valor en el equipo receptor e introdúcelo en el campo de exportación del origen. Esto facilita continuar transferencias incrementales sin reenviar todo el historial.
+
+El panel no crea sincronización automática ni conexión en la nube: el intercambio sigue siendo manual mediante archivos JSON. El botón de actualización vuelve a consultar el estado local; el panel también se actualiza al importar paquetes o resolver conflictos.

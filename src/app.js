@@ -1307,6 +1307,33 @@ try {
 }
 
 
+async function renderSyncStatus(){
+ const root=$("#sync-status-content");if(!root)return;
+ const status=await db.getSyncStatus();root.replaceChildren();
+ const local=document.createElement("div");local.className="sync-status-local";
+ const localTitle=document.createElement("strong");localTitle.textContent="Este dispositivo";
+ const localId=document.createElement("code");localId.textContent=status.deviceId;
+ const localMeta=document.createElement("p");localMeta.textContent="Último cambio registrado: "+status.lastChangeId+" · Eventos en historial: "+status.journalEventCount;
+ local.append(localTitle,localId,localMeta);root.append(local);
+ const counts=document.createElement("div");counts.className="sync-status-counts";
+ for(const [store,count] of Object.entries(status.countsByStore)){const item=document.createElement("span");item.textContent=store+": "+count;counts.append(item);}
+ root.append(counts);
+ const sourcesTitle=document.createElement("h4");sourcesTitle.textContent="Dispositivos de origen recibidos";root.append(sourcesTitle);
+ if(!status.sources.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="Todavía no se ha importado ningún paquete incremental de otro dispositivo.";root.append(empty);}
+ for(const source of status.sources){
+  const card=document.createElement("article");card.className="sync-source-card";
+  const id=document.createElement("code");id.textContent=source.deviceId;
+  const cursor=document.createElement("strong");cursor.textContent="Cursor recibido: "+source.lastChangeId;
+  const date=document.createElement("p");date.className="muted";const parsed=Date.parse(source.lastSyncAt||"");date.textContent=Number.isFinite(parsed)?"Última importación: "+new Date(parsed).toLocaleString():"Fecha de importación no disponible";
+  card.append(id,cursor,date);root.append(card);
+ }
+ const conflicts=document.createElement("p");conflicts.className="sync-status-conflicts";conflicts.textContent="Conflictos pendientes de resolver: "+status.unresolvedConflictCount;root.append(conflicts);
+}
+$("#refresh-sync-status")?.addEventListener("click",async event=>{
+ const button=event.currentTarget;button.disabled=true;
+ try{await renderSyncStatus();}catch(error){toast("No se pudo actualizar el estado: "+error.message);}
+ finally{button.disabled=false;}
+});
 async function renderSyncConflicts(){
  const list=$("#sync-conflicts-list"),empty=$("#sync-conflicts-empty");if(!list||!empty)return;
  const conflicts=await db.listSyncConflicts();list.replaceChildren();empty.hidden=conflicts.length>0;
@@ -1326,12 +1353,12 @@ $("#sync-conflicts-list")?.addEventListener("click",async event=>{
  const id=Number(button.dataset.conflictId),resolution=button.dataset.resolution;
  if(resolution==="accept-remote"&&!confirm("Esta acción reemplazará o eliminará el registro local en conflicto. ¿Confirmas?"))return;
  button.disabled=true;
- try{await db.resolveSyncConflict(id,resolution);await renderSyncConflicts();if(selectedAthlete)await renderAthleteData();await renderAthletes();toast(resolution==="keep-local"?"Se conservó la versión local.":"Se aceptó la versión recibida.");}
+ try{await db.resolveSyncConflict(id,resolution);await renderSyncConflicts();await renderSyncStatus();if(selectedAthlete)await renderAthleteData();await renderAthletes();toast(resolution==="keep-local"?"Se conservó la versión local.":"Se aceptó la versión recibida.");}
  catch(error){button.disabled=false;toast("No se pudo resolver el conflicto: "+error.message);}
 });
 $("#export-sync-delta").addEventListener("click",async()=>{const cursorInput=$("#sync-delta-cursor"),status=$("#sync-delta-status");const cursor=Number(cursorInput.value);if(!Number.isSafeInteger(cursor)||cursor<0){toast("El cursor debe ser un entero no negativo.");return;}try{const delta=await db.exportChangesSince(cursor);const blob=new Blob([JSON.stringify(delta,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`arqueria-vision-delta-${delta.deviceId}-${delta.cursor.through}.json`;a.click();URL.revokeObjectURL(url);if(status)status.textContent="Cambios exportados: "+(Object.values(delta.upserts).reduce((n,rows)=>n+rows.length,0)+delta.deletes.length)+" · cursor anterior: "+delta.cursor.after+" · nuevo cursor: "+delta.cursor.through+". Guarda el nuevo cursor para la siguiente exportación de este dispositivo.";}catch(error){if(status)status.textContent="No se pudo exportar el delta: "+error.message;toast("Error al exportar cambios: "+error.message);}});
 $("#import-sync-delta-button").addEventListener("click",()=>$("#import-sync-delta-file").click());
-$("#import-sync-delta-file").addEventListener("change",async e=>{const file=e.target.files?.[0];if(!file)return;const status=$("#sync-import-status");try{const delta=JSON.parse(await file.text());if(!delta||delta.format!=="arqueria-vision-sync-delta")throw new Error("Selecciona un paquete incremental de Arquería Visión.");await shutdownCamera(true);const result=await db.importSyncDelta(delta);const summary=result.alreadyApplied?"Este paquete ya había sido aplicado.":"Agregados: "+result.addedCount+" · sin cambios: "+result.unchangedCount+" · conflictos: "+result.conflictCount+". Cursor del origen: "+result.lastChangeId+".";if(status)status.textContent=summary+(result.conflictCount?" Los conflictos se guardaron localmente y no se sobrescribieron datos.":"");if(!result.alreadyApplied){await renderAthletes();if(selectedAthlete)await renderAthleteData();}await renderSyncConflicts();toast(result.conflictCount?"Cambios importados con conflictos protegidos.":"Cambios incrementales importados.");}catch(err){if(status)status.textContent="No se pudo importar el paquete: "+err.message;toast("Error al importar cambios: "+err.message);}finally{e.target.value="";}});
+$("#import-sync-delta-file").addEventListener("change",async e=>{const file=e.target.files?.[0];if(!file)return;const status=$("#sync-import-status");try{const delta=JSON.parse(await file.text());if(!delta||delta.format!=="arqueria-vision-sync-delta")throw new Error("Selecciona un paquete incremental de Arquería Visión.");await shutdownCamera(true);const result=await db.importSyncDelta(delta);const summary=result.alreadyApplied?"Este paquete ya había sido aplicado.":"Agregados: "+result.addedCount+" · sin cambios: "+result.unchangedCount+" · conflictos: "+result.conflictCount+". Cursor del origen: "+result.lastChangeId+".";if(status)status.textContent=summary+(result.conflictCount?" Los conflictos se guardaron localmente y no se sobrescribieron datos.":"");if(!result.alreadyApplied){await renderAthletes();if(selectedAthlete)await renderAthleteData();}await renderSyncConflicts();await renderSyncStatus();toast(result.conflictCount?"Cambios importados con conflictos protegidos.":"Cambios incrementales importados.");}catch(err){if(status)status.textContent="No se pudo importar el paquete: "+err.message;toast("Error al importar cambios: "+err.message);}finally{e.target.value="";}});
 $("#export-backup").addEventListener("click",async()=>{try{const data=await db.exportData();const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`arqueria-vision-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);toast("Copia de seguridad exportada");}catch(e){toast("No se pudo exportar: "+e.message);}});
 $("#import-backup-button").addEventListener("click",()=>$("#import-backup-file").click());
 $("#import-merge-backup-button").addEventListener("click",()=>$("#import-merge-backup-file").click());
@@ -1341,3 +1368,4 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden&&cameraCoac
 window.addEventListener("pagehide",()=>{if(cameraCoach)shutdownCamera(false);});
 
 renderSyncConflicts().catch(error=>console.warn("No se pudieron cargar conflictos de sincronización:",error));
+renderSyncStatus().catch(error=>console.warn("No se pudo cargar el estado de sincronización:",error));
