@@ -94,6 +94,10 @@
         <div class="history-block"><div class="section-heading"><div><p class="eyebrow">PERFIL BIOMECÁNICO</p><h3>Línea base individual</h3></div></div><div id="athlete-baseline"><p class="muted">La línea base se construye con tus propias secuencias.</p></div></div>
         <div class="history-block"><div class="section-heading"><div><p class="eyebrow">EVOLUCIÓN ENTRE SESIONES</p><h3>Seguimiento longitudinal</h3></div></div><div id="longitudinal-trend"><p class="muted">La evolución se construye con secuencias de varias sesiones.</p></div></div>
         <div class="history-block"><div class="section-heading"><div><p class="eyebrow">ANÁLISIS INDIVIDUAL</p><h3>Comparación técnica de disparos</h3></div></div><div id="technical-comparison"><p class="muted">Vincula secuencias con flechas puntuadas para comparar.</p></div></div>
+        <div class="history-block" id="phase-review"><div class="section-heading"><div><p class="eyebrow">EVALUACIÓN HUMANA</p><h3>Revisión técnica por fases</h3></div></div>
+          <p class="muted">Selecciona una secuencia y registra el criterio del entrenador. Esta evaluación es manual e independiente de las fases estimadas por el algoritmo; no constituye una rúbrica científica validada.</p>
+          <div class="phase-review-form"><label for="phase-review-sequence">Secuencia grabada</label><select id="phase-review-sequence"></select><div id="phase-review-fields"></div><button id="save-phase-review" class="button button-primary" type="button">Guardar evaluación de fases</button><p id="phase-review-status" class="muted">Selecciona una secuencia.</p></div>
+          <div id="phase-review-history" class="coach-note-history"></div></div>
         <div class="history-block" id="coach-notes"><div class="section-heading"><div><p class="eyebrow">CRITERIO DEL ENTRENADOR</p><h3>Bitácora técnica por sesión</h3></div></div>
           <p class="muted">Registra observaciones humanas, fortalezas y acuerdos de trabajo. Estas notas no son generadas ni verificadas por el sistema.</p>
           <div class="coach-note-form">
