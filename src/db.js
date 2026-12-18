@@ -1,3 +1,4 @@
+import { planBackupMerge } from "./backup-merge.js";
 const DB_NAME="arqueria-vision-next", DB_VERSION=3;
 const STORES=["athletes","sessions","shots","poseSequences","sequenceVideos"];
 function requestResult(r){return new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||new Error("Error de IndexedDB"));});}
@@ -14,6 +15,21 @@ export class ArcheryDB{
  async exportData(){const a=await Promise.all(STORES.map(n=>this.getAll(n)));const data=Object.fromEntries(STORES.map((n,i)=>[n,a[i]]));data.sequenceVideos=await Promise.all(data.sequenceVideos.map(async v=>({...v,blobDataUrl:await blobToDataUrl(v.blob),blob:undefined})));return{format:"arqueria-vision-backup",version:2,exportedAt:new Date().toISOString(),data};}
  validateBackup(b){if(!b||b.format!=="arqueria-vision-backup"||![1,2].includes(b.version)||!b.data)throw Error("El archivo no es una copia válida de Arquería Visión.");for(const n of ["athletes","sessions","shots","poseSequences"]){if(!Array.isArray(b.data[n]))throw Error("La copia está incompleta: falta "+n+".");const ids=new Set();for(const x of b.data[n]){if(!x||typeof x.id!=="string"||!x.id||ids.has(x.id))throw Error("Hay registros inválidos o IDs duplicados en "+n+".");ids.add(x.id);}}if(b.version>=2&&!Array.isArray(b.data.sequenceVideos))throw Error("La copia está incompleta: faltan los videos.");const athletes=new Set(b.data.athletes.map(x=>x.id)),sessions=new Map(b.data.sessions.map(x=>[x.id,x])),sequences=new Set(b.data.poseSequences.map(x=>x.id));for(const s of b.data.sessions)if(!athletes.has(s.athleteId))throw Error("Una sesión referencia un arquero inexistente.");for(const x of b.data.shots)if(!athletes.has(x.athleteId)||!sessions.has(x.sessionId)||sessions.get(x.sessionId).athleteId!==x.athleteId||!Number.isInteger(x.score)||x.score<0||x.score>10)throw Error("La copia contiene una flecha inconsistente.");for(const x of b.data.poseSequences)if(!athletes.has(x.athleteId)||(x.sessionId&&(!sessions.has(x.sessionId)||sessions.get(x.sessionId).athleteId!==x.athleteId))||!Array.isArray(x.frames))throw Error("La copia contiene una secuencia técnica inconsistente.");for(const v of (b.data.sequenceVideos||[]))if(!sequences.has(v.sequenceId)||!athletes.has(v.athleteId)||typeof v.blobDataUrl!=="string")throw Error("La copia contiene un video sin secuencia válida.");}
  async restoreData(b){this.validateBackup(b);const videos=await Promise.all((b.data.sequenceVideos||[]).map(async v=>({...v,blob:await dataUrlToBlob(v.blobDataUrl),blobDataUrl:undefined})));const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction(STORES,"readwrite");for(const n of STORES){const s=t.objectStore(n);s.clear();const values=n==="sequenceVideos"?videos:(b.data[n]||[]);for(const x of values)s.put(x);}t.oncomplete=()=>res(true);t.onerror=()=>rej(t.error||Error("No se pudo restaurar la copia."));t.onabort=()=>rej(t.error||Error("Restauración cancelada."));});}
+ async mergeData(b){
+  this.validateBackup(b);
+  const videos=await Promise.all((b.data.sequenceVideos||[]).map(async v=>({...v,blob:await dataUrlToBlob(v.blobDataUrl),blobDataUrl:undefined})));
+  const [athletes,sessions,shots,poseSequences,sequenceVideos]=await Promise.all(STORES.map(n=>this.getAll(n)));
+  const existing={athletes,sessions,shots,poseSequences,sequenceVideos};
+  const incoming={...b.data,sequenceVideos:videos};
+  const plan=planBackupMerge(existing,incoming);
+  const d=await this.open();
+  await new Promise((res,rej)=>{
+   const t=d.transaction(STORES,"readwrite");
+   for(const n of STORES)for(const row of plan.additions[n])t.objectStore(n).put(row);
+   t.oncomplete=()=>res(true);t.onerror=()=>rej(t.error||Error("No se pudieron combinar los datos."));t.onabort=()=>rej(t.error||Error("Combinación cancelada."));
+  });
+  return{...plan.summary,conflicts:plan.conflicts};
+ }
  async deleteAthlete(id){const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction(STORES,"readwrite");t.objectStore("athletes").delete(id);for(const n of ["sessions","shots","poseSequences","sequenceVideos"]){const req=t.objectStore(n).index("athleteId").openCursor(IDBKeyRange.only(id));req.onsuccess=()=>{const c=req.result;if(c){c.delete();c.continue();}};}t.oncomplete=res;t.onerror=()=>rej(t.error||Error("No se pudo eliminar el arquero."));t.onabort=()=>rej(t.error||Error("Eliminación cancelada."));});}
 }
 export const db=new ArcheryDB();

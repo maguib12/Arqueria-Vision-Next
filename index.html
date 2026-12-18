@@ -52,8 +52,8 @@
 
       <section class="panel backup-panel" aria-labelledby="backup-title">
         <div class="section-heading"><div><p class="eyebrow">PROTECCIÓN DE DATOS</p><h2 id="backup-title">Copia de seguridad</h2></div></div>
-        <p class="muted">Exporta perfiles, sesiones, puntuaciones y secuencias de postura. Restaurar reemplaza los datos actuales de este dispositivo.</p>
-        <div class="form-row"><button id="export-backup" class="button button-secondary" type="button">Exportar copia JSON</button><button id="import-backup-button" class="button button-quiet" type="button">Restaurar copia</button><input id="import-backup-file" type="file" accept="application/json,.json" hidden></div>
+        <p class="muted">Exporta perfiles, sesiones, puntuaciones y secuencias de postura para trasladarlos a otro dispositivo. Restaurar reemplaza los datos actuales; combinar agrega registros nuevos sin borrar ni sobrescribir los existentes.</p>
+        <div class="form-row"><button id="export-backup" class="button button-secondary" type="button">Exportar copia JSON</button><button id="import-merge-backup-button" class="button button-secondary" type="button">Combinar datos de otro dispositivo</button><button id="import-backup-button" class="button button-quiet" type="button">Restaurar copia completa</button><input id="import-backup-file" type="file" accept="application/json,.json" hidden><input id="import-merge-backup-file" type="file" accept="application/json,.json" hidden></div><p id="backup-merge-status" class="muted" aria-live="polite">La combinación es manual: primero exporta la copia en el dispositivo de origen y luego impórtala aquí.</p>
       </section>
       <section id="workspace" class="panel workspace hidden" aria-live="polite">
         <div class="section-heading">
