@@ -8,3 +8,10 @@ test("does not compare repeatability without measured capture setup",()=>{const 
 test("does not declare a repeatability result with fewer than three shots",()=>{const r=compareShotConsistency([seq(1),seq(2)]);assert.equal(r.status,"insufficient-shots");assert.equal(r.groups[0].eligible,false);});
 test("uses one summary per sequence rather than frame count weighting",()=>{const long=seq(1);long.frames=Array.from({length:100},(_,i)=>frame(i,100));const r=compareShotConsistency([long,seq(2),seq(3)]);const m=r.groups[0].phases.flatMap(p=>p.metrics).find(x=>x.key==="leftElbowAngle");assert.equal(m.perShot.length,3);});
 test("preserves separate groups for hand role calibration and release style",()=>{const r=compareShotConsistency([seq(1),seq(2),seq(3),seq(4,{handRoleCalibration:{Left:"bow",Right:"string",releaseStyle:"fingers"}})]);assert.equal(r.compatibleGroupCount,2);});
+
+test("keeps front and rear camera shots in separate repeatability groups",()=>{
+ const r=compareShotConsistency([seq(1),seq(2),seq(3),seq(4,{cameraFacingMode:"user"}),seq(5,{cameraFacingMode:"user"}),seq(6,{cameraFacingMode:"user"})]);
+ assert.equal(r.compatibleGroupCount,2);
+ assert.deepEqual(r.groups.map(g=>g.cameraFacingMode).sort(),["environment","user"]);
+ assert.equal(r.eligibleGroupCount,2);
+});
