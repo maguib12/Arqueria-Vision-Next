@@ -20,8 +20,20 @@ const CAMERA_VIEWS = {
  superior: {label:"Superior",hint:"Observa orientación del tronco, línea de hombros y desviaciones laterales. Instala la cámara elevada y firmemente asegurada."},
  frontal: {label:"Frontal",hint:"Observa simetría de hombros, inclinación, posición de codos, cabeza y desplazamientos laterales."}
 };
+const CAMERA_GUIDES = {
+ "lateral-left":{title:"Vista lateral izquierda",placement:"Coloca la cámara a un costado del arquero, aproximadamente perpendicular a la línea de tiro, del lado izquierdo que deseas observar. Mantén todo el cuerpo y ambas manos dentro del encuadre.",checks:["Cámara fuera del pasillo de tiro y de la trayectoria de la flecha.","Incluye cabeza, hombros, codos, muñecas, caderas y pies cuando sea posible.","Evita que el arco o el propio cuerpo oculten de forma persistente los puntos que deseas estudiar."],safety:"Mantén cámara y operador fuera de la línea de tiro. No invadas el área de seguridad ni te acerques al arquero mientras esté en posición de disparo.",diagram:"side-left"},
+ "lateral-right":{title:"Vista lateral derecha",placement:"Coloca la cámara al costado opuesto, aproximadamente perpendicular a la línea de tiro. Usa el mismo encuadre y distancia en futuras sesiones de esta vista.",checks:["Cámara fuera del pasillo de tiro y de la trayectoria de la flecha.","Incluye cabeza, hombros, codos, muñecas, caderas y pies cuando sea posible.","Registra el lado físico real; no lo deduzcas del reflejo de la previsualización."],safety:"Mantén cámara y operador fuera de la línea de tiro. No invadas el área de seguridad ni te acerques al arquero mientras esté en posición de disparo.",diagram:"side-right"},
+ superior:{title:"Vista superior",placement:"Usa únicamente un soporte elevado diseñado y asegurado para esa carga. Encuadra el cuerpo desde arriba sin ubicar el dispositivo sobre la trayectoria de la flecha ni sobre personas.",checks:["Soporte elevado asegurado y revisado antes de iniciar la práctica.","Dispositivo fuera de la trayectoria de flecha y sin riesgo de caída sobre el arquero.","No uses esta vista para interpretar ángulos biomecánicos: el modelo cenital no está validado."],safety:"No montes equipos improvisados sobre el arquero, el blanco o el corredor de tiro. Si no existe una ubicación elevada segura, no realices esta toma.",diagram:"top"},
+ frontal:{title:"Vista frontal",placement:"La vista frontal puede quedar alineada con la dirección de disparo. No coloques cámara ni operador delante del arquero ni en el corredor de flecha. Solo usa una posición lateralmente desplazada y aprobada por el responsable de seguridad.",checks:["Ubicación lateral fuera de la línea de tiro y de toda trayectoria posible.","No hay personas ni equipos delante del arquero durante el disparo.","La vista real y el ángulo de observación quedan anotados para repetir la configuración."],safety:"Si no se puede obtener una vista frontal segura sin entrar en el corredor de tiro, no grabes esta perspectiva durante disparos reales. Prioriza una toma lateral.",diagram:"front"}
+};
+function renderCameraGuide(){
+ const view=selectedCameraView(),guide=CAMERA_GUIDES[view],bow=selectedAthlete?.bow||"recurvo";
+ $("#camera-guide-title").textContent=guide.title;$("#camera-guide-placement").textContent=guide.placement;$("#camera-guide-mode").textContent=bowLabel(bow);$("#camera-guide-safety").textContent=guide.safety;
+ $("#camera-guide-bow-note").textContent=bow==="compuesto"?"Modalidad compuesto: procura que el encuadre incluya el arco completo, visor, zona de disparador/mano de cuerda y mano de arco, sin asumir que el modelo detecta con precisión esos elementos.":"Modalidad recurvo: procura incluir el arco completo, estabilizadores si los hay, mano de cuerda y mano de arco; la cámara no confirma contacto con cuerda ni punto de anclaje.";
+ const list=$("#camera-guide-checks");list.replaceChildren();guide.checks.forEach(item=>{const li=document.createElement("li");li.textContent=item;list.append(li);});$("#camera-guide-diagram").dataset.view=guide.diagram;
+}
 function selectedCameraView(){return $("#camera-view")?.value||"lateral-left";}
-$("#camera-view").addEventListener("change",()=>{const view=CAMERA_VIEWS[selectedCameraView()];$("#camera-view-hint").textContent=view.hint;if(cameraCoach){toast("Detén la cámara antes de cambiar la perspectiva.");}});
+$("#camera-view").addEventListener("change",()=>{const view=CAMERA_VIEWS[selectedCameraView()];$("#camera-view-hint").textContent=view.hint;renderCameraGuide();if(cameraCoach){toast("Detén la cámara antes de cambiar la perspectiva.");}});
 
 function toast(message) {
   const node = $("#toast");
@@ -77,6 +89,7 @@ async function renderAthletes() {
 
 async function selectAthlete(athlete) {
   selectedAthlete = athlete;
+  renderCameraGuide();
   activeSession = null;
   $("#workspace").classList.remove("hidden");
   $("#selected-name").textContent = athlete.name;
