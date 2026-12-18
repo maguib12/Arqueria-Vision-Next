@@ -7,6 +7,7 @@ import { assessVideoPoseSynchronization } from "./video-sync.js";
 import { drawHeadAlignmentOverlay } from "./head-alignment.js";
 import { createHeadNeutralBaseline, compareHeadToNeutral, headBaselineKey } from "./head-neutral-baseline.js";
 import { analyzeHeadPhaseTimeline, HEAD_PHASE_METRICS } from "./head-phase-analysis.js";
+import { analyzeHandPhaseTimeline, HAND_PHASE_METRICS } from "./hand-phase-analysis.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -330,6 +331,65 @@ async function renderPhaseReview(){
   const frameSlider=document.createElement("input");frameSlider.type="range";frameSlider.min="0";frameSlider.max=String(Math.max(0,frames.length-1));frameSlider.step="1";frameSlider.value="0";frameSlider.setAttribute("aria-label","Línea de tiempo de la secuencia");
   const frameLabel=document.createElement("strong");frameLabel.className="pose-player-time";
   const headTimeline=analyzeHeadPhaseTimeline(frames,seq.phaseIntervals||{});
+  const handTimeline=analyzeHandPhaseTimeline(frames,seq.phaseIntervals||{});
+  const handPanel=document.createElement("section");handPanel.className="hand-phase-timeline";
+  const handTitle=document.createElement("h4");handTitle.textContent="Manos y dedos por fase";handPanel.append(handTitle);
+  const handNote=document.createElement("p");handNote.className="muted";handNote.textContent=handTimeline.status==="ready"
+    ? "Seguimiento separado por lateralidad del modelo. La gráfica muestra separación pulgar–índice y flexión del índice; el cursor sigue el frame actual."
+    : "No hay detecciones de manos con confianza suficiente en esta secuencia. Revisa encuadre, iluminación y oclusiones.";handPanel.append(handNote);
+  const handCanvas=document.createElement("canvas");handCanvas.className="hand-phase-chart";handCanvas.width=960;handCanvas.height=210;handCanvas.setAttribute("role","img");handCanvas.setAttribute("aria-label","Evolución temporal de separación pulgar índice y flexión del dedo índice, separada por mano.");handPanel.append(handCanvas);
+  const handSummary=document.createElement("div");handSummary.className="hand-phase-summary";handSummary.setAttribute("aria-label","Resumen de seguimiento de manos y dedos por fase");handPanel.append(handSummary);
+  const drawHandTimeline=(selectedIndex)=>{
+    const ctx=handCanvas.getContext("2d"),w=handCanvas.width,h=handCanvas.height,left=190,right=24,top=16,bottom=20,plotW=w-left-right,plotH=h-top-bottom;
+    ctx.clearRect(0,0,w,h);ctx.fillStyle="#0b1726";ctx.fillRect(0,0,w,h);
+    const total=Math.max(1,frames.length-1),xFor=i=>left+(i/total)*plotW;
+    const tracks=[{key:"thumbIndexTipDistance",label:"Separación pulgar–índice",color:"#65c9e8"},{key:"indexFlexionAngle",label:"Flexión del índice",color:"#f0c77e"}],laneH=plotH/2;
+    tracks.forEach((track,lane)=>{
+      const y0=top+lane*laneH,pad=laneH*.15;
+      ctx.strokeStyle="rgba(160,180,200,.22)";ctx.beginPath();ctx.moveTo(left,y0+laneH);ctx.lineTo(w-right,y0+laneH);ctx.stroke();
+      ctx.fillStyle=track.color;ctx.font="12px sans-serif";ctx.fillText(track.label,left-180,y0+laneH/2+4);
+      const vals=handTimeline.samples.map(x=>x.values[track.key]).filter(Number.isFinite);
+      if(!vals.length){ctx.fillStyle="#8293a5";ctx.fillText("Sin mediciones confiables",left+8,y0+laneH/2+4);return;}
+      let min=Math.min(...vals),max=Math.max(...vals);if(max-min<.001){min-=1;max+=1;}
+      const range=max-min;ctx.lineWidth=2;
+      handTimeline.groups.forEach((group,g)=>{
+        const samples=handTimeline.samples.filter(x=>x.handedness===group.handedness);
+        ctx.strokeStyle=g===0?"#65c9e8":"#c49be8";ctx.beginPath();let drawing=false;
+        samples.forEach(sample=>{const value=sample.values[track.key];if(!Number.isFinite(value)){drawing=false;return;}
+          const x=xFor(sample.frameIndex),y=y0+pad+(1-(value-min)/range)*(laneH-pad*2);
+          if(!drawing){ctx.moveTo(x,y);drawing=true;}else ctx.lineTo(x,y);
+        });ctx.stroke();
+      });
+    });
+    if(frames.length){const x=xFor(selectedIndex);ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,h-bottom);ctx.stroke();ctx.setLineDash([]);}
+    ctx.fillStyle="#8293a5";ctx.font="10px sans-serif";ctx.fillText("Inicio",left,h-6);ctx.textAlign="right";ctx.fillText("Final",w-right,h-6);ctx.textAlign="left";
+  };
+  const renderHandSummary=()=>{
+    handSummary.replaceChildren();
+    if(!handTimeline.groups.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="Sin manos detectadas. No se calculan valores sustitutos.";handSummary.append(empty);}
+    handTimeline.groups.forEach(group=>{
+      const heading=document.createElement("h5");heading.textContent=(group.handedness==="Left"?"Mano izquierda (modelo)":group.handedness==="Right"?"Mano derecha (modelo)":"Mano sin lateralidad")+
+        " · "+group.sampleCount+" muestras · cobertura "+Math.round(group.trackingCoverage*100)+"%";handSummary.append(heading);
+      const table=document.createElement("div");table.className="hand-phase-table";
+      const header=document.createElement("div");header.className="hand-phase-row hand-phase-header";
+      ["Fase / origen","Muestras","Pulgar–índice","Flexión índice","Flexión medio","Continuidad"].forEach(label=>{const cell=document.createElement("strong");cell.textContent=label;header.append(cell);});table.append(header);
+      group.phases.forEach(phase=>{
+        const row=document.createElement("div");row.className="hand-phase-row";
+        const name=document.createElement("span");name.textContent=phase.label+" · "+(phase.source==="manual"?"manual":phase.source==="automatic"?"heurística":"sin etiqueta");
+        const count=document.createElement("span");count.textContent=String(phase.sampleCount);
+        const fmt=(metric,suffix="")=>metric.status==="available"?metric.median+suffix:"Insuficiente ("+metric.sampleCount+"/3)";
+        const gap=document.createElement("span");gap.textContent=fmt(phase.metrics.thumbIndexTipDistance);
+        const index=document.createElement("span");index.textContent=fmt(phase.metrics.indexFlexionAngle,"°");
+        const middle=document.createElement("span");middle.textContent=fmt(phase.metrics.middleFlexionAngle,"°");
+        const continuity=document.createElement("span");continuity.textContent=Math.round(phase.continuityRatio*100)+"%";
+        row.append(name,count,gap,index,middle,continuity);table.append(row);
+      });
+      handSummary.append(table);
+    });
+    handTimeline.limitations.forEach(message=>{const p=document.createElement("p");p.className="muted";p.textContent=message;handSummary.append(p);});
+  };
+  renderHandSummary();
+
   const timelinePanel=document.createElement("section");timelinePanel.className="head-phase-timeline";
   const timelineTitle=document.createElement("h4");timelineTitle.textContent="Evolución de la cabeza durante el tiro";timelinePanel.append(timelineTitle);
   const timelineNote=document.createElement("p");timelineNote.className="muted";timelineNote.textContent=headTimeline.phaseCoverage.manual
@@ -415,13 +475,13 @@ async function renderPhaseReview(){
   let currentFrame=0,playTimer=null;
   const stopPlayback=()=>{if(playTimer!==null)window.clearInterval(playTimer);playTimer=null;toggle.textContent="Reproducir";};
   stopCurrentPosePlayback=()=>{stopPlayback();if(activeReviewObjectUrl){URL.revokeObjectURL(activeReviewObjectUrl);activeReviewObjectUrl=null;}};
-  const setFrame=(n,syncVideo=true)=>{currentFrame=Math.max(0,Math.min(frames.length-1,n));drawFrame(currentFrame);drawHeadTimeline(currentFrame);const ms=frames[currentFrame]?.videoTimeMs;if(syncVideo&&Number.isFinite(ms)&&recordedVideo.readyState>=1&&Math.abs(recordedVideo.currentTime-ms/1000)>.08)recordedVideo.currentTime=Math.max(0,ms/1000);};
+  const setFrame=(n,syncVideo=true)=>{currentFrame=Math.max(0,Math.min(frames.length-1,n));drawFrame(currentFrame);drawHeadTimeline(currentFrame);drawHandTimeline(currentFrame);const ms=frames[currentFrame]?.videoTimeMs;if(syncVideo&&Number.isFinite(ms)&&recordedVideo.readyState>=1&&Math.abs(recordedVideo.currentTime-ms/1000)>.08)recordedVideo.currentTime=Math.max(0,ms/1000);};
   const setPhaseFrame=(row,which)=>{const input=row.querySelector(which==="start"?".phase-interval-start":".phase-interval-end");input.value=String(currentFrame);input.dispatchEvent(new Event("input",{bubbles:true}));};
   previous.addEventListener("click",()=>{stopPlayback();setFrame(currentFrame-1);});
   next.addEventListener("click",()=>{stopPlayback();setFrame(currentFrame+1);});
   frameSlider.addEventListener("input",()=>{stopPlayback();setFrame(Number(frameSlider.value));});
   toggle.addEventListener("click",()=>{if(playTimer!==null){stopPlayback();return;}if(!frames.length)return;if(currentFrame>=frames.length-1)setFrame(0);toggle.textContent="Pausar";playTimer=window.setInterval(()=>{if(currentFrame>=frames.length-1){stopPlayback();return;}setFrame(currentFrame+1);},100/Number(speed.value));});
-  player.append(recordedVideo,preview,frameLabel,frameSlider,controls);fields.append(player,timelinePanel);drawHeadTimeline(0);
+  player.append(recordedVideo,preview,frameLabel,frameSlider,controls);fields.append(player,timelinePanel,handPanel);drawHeadTimeline(0);drawHandTimeline(0);
   if(!frames.length){toggle.disabled=true;previous.disabled=true;next.disabled=true;frameSlider.disabled=true;}
   setFrame(0);
   if(revealPrimary){
