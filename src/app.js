@@ -646,7 +646,11 @@ async function attachVideoFingerprintMetadata(sequences){
 }
 function validateDataset(sequences,athletes,bow,partition,allSequences=sequences,allSessions=[],allShots=[]){
  const issues=[],warnings=[],ids=new Set(),views=new Set(),stats={total:sequences.length,reviewed:0,temporal:0,frames:0,annotatedFrames:0};
- const splitIsolation=validateAthleteSplitIsolation(sequences,athletes,partition,bow);\n const linkIntegrity=validateSequenceLinkIntegrity(allSequences,allSessions,allShots,athletes);\n const captureTimeBounds=validateCaptureTimeBounds(allSequences);\n issues.push(...linkIntegrity.issues,...captureTimeBounds.issues);\n warnings.push(...linkIntegrity.warnings,...captureTimeBounds.warnings);
+ const splitIsolation=validateAthleteSplitIsolation(sequences,athletes,partition,bow);
+ const linkIntegrity=validateSequenceLinkIntegrity(allSequences,allSessions,allShots,athletes);
+ const captureTimeBounds=validateCaptureTimeBounds(allSequences);
+ issues.push(...linkIntegrity.issues,...captureTimeBounds.issues);
+ warnings.push(...linkIntegrity.warnings,...captureTimeBounds.warnings);
  issues.push(...splitIsolation.issues);
  warnings.push(...splitIsolation.warnings);
  const athleteIds=new Set();
