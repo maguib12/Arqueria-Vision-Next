@@ -723,6 +723,7 @@ async function renderAthleteData() {
   await renderDatasetCuration();
   await renderDatasetValidator();
   await renderSequenceQuality();
+  await renderStorageManagement();
   $("#stat-sessions").textContent = sessions.length;
   $("#stat-shots").textContent = shots.length;
   $("#stat-average").textContent = shots.length ? (total / shots.length).toFixed(2) : "—";
