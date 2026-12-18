@@ -105,3 +105,13 @@ test("archives a chain of adjudication revisions in chronological order",()=>{
   assert.deepEqual(third.history.map(item=>item.approvedBy),["coach-a","coach-b"]);
   assert.equal(third.approvedBy,"coach-c");
 });
+
+
+test("caps adjudication history at fifty archived revisions",()=>{
+  let current=null;
+  for(let i=0;i<55;i++)current=archiveAdjudicationRevision(current,{phases:{preparation:{frameStart:i,frameEnd:i}},approvedBy:"coach-"+i,decision:"adjudicated"});
+  assert.equal(current.revision,55);
+  assert.equal(current.history.length,50);
+  assert.equal(current.history[0].approvedBy,"coach-4");
+  assert.equal(current.history.at(-1).approvedBy,"coach-53");
+});
