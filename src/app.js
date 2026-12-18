@@ -1309,6 +1309,9 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
 
 let importedVideoFile=null, importedVideoAnalysis=null, importedVideoPreviewUrl=null;
 const videoFileInput=$("#video-import-file");
+$("#video-mark-start")?.addEventListener("click",()=>{const video=$("#video-import-preview");if(video&&Number.isFinite(video.currentTime))$("#video-shot-start").value=video.currentTime.toFixed(2);});
+$("#video-mark-end")?.addEventListener("click",()=>{const video=$("#video-import-preview");if(video&&Number.isFinite(video.currentTime))$("#video-shot-end").value=video.currentTime.toFixed(2);});
+
 videoFileInput?.addEventListener("change",()=>{
  const file=videoFileInput.files?.[0];importedVideoFile=file||null;importedVideoAnalysis=null;
  const preview=$("#video-import-preview"),status=$("#video-import-status"),save=$("#video-import-save"),analyze=$("#video-import-analyze");
