@@ -138,3 +138,22 @@ test("warns when a partition has fewer than two athlete profiles",()=>{
  assert.equal(report.status,"review");
  assert.ok(report.warnings.includes("fewer-than-two-athletes-for-generalization-check"));
 });
+
+
+test("blocks duplicate athlete profile identifiers",()=>{
+ const report=validateAthleteSplitIsolation([{id:"s1",athleteId:"a1",bow:"recurvo"}],[{id:"a1",bow:"recurvo",datasetSplit:"train"},{id:"a1",bow:"recurvo",datasetSplit:"train"}],"train","recurvo");
+ assert.ok(report.issues.includes("duplicate-athlete-profile-id:a1"));
+});
+
+test("blocks manually grouped profiles for one archer when split across partitions",()=>{
+ const athletes=[{id:"a1",bow:"recurvo",datasetSplit:"train",athleteIdentityGroupId:"person-1"},{id:"a2",bow:"recurvo",datasetSplit:"test",athleteIdentityGroupId:"person-1"}];
+ const report=validateAthleteSplitIsolation([{id:"s1",athleteId:"a1",bow:"recurvo"}],athletes,"train","recurvo");
+ assert.equal(report.status,"blocked");
+ assert.ok(report.issues.includes("identity-group-split-across-partitions:person-1:test,train"));
+});
+
+test("does not flag one identity group assigned consistently to one partition",()=>{
+ const athletes=[{id:"a1",bow:"recurvo",datasetSplit:"train",athleteIdentityGroupId:"person-1"},{id:"a2",bow:"recurvo",datasetSplit:"train",athleteIdentityGroupId:"person-1"}];
+ const report=validateAthleteSplitIsolation([{id:"s1",athleteId:"a1",bow:"recurvo"},{id:"s2",athleteId:"a2",bow:"recurvo"}],athletes,"train","recurvo");
+ assert.equal(report.issues.length,0);
+});
