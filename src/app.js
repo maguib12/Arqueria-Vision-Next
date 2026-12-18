@@ -10,7 +10,7 @@ let activeSession = null;
 let deferredInstallPrompt = null;
 let cameraCoach = null;
 let activeCameraView = null;
-let videoRecorder = null, videoChunks = [], videoRecordingStartPerf = null;
+let videoRecorder = null, videoChunks = [], videoRecordingStartPerf = null, activeReviewObjectUrl = null;
 const CAMERA_VIEWS = {
  "lateral-left": {label:"Lateral izquierda",hint:"Observa alineación corporal, codo, muñeca de anclaje, cabeza y relación muñeca-ojo."},
  "lateral-right": {label:"Lateral derecha",hint:"Observa los mismos parámetros desde el lado contrario; la interpretación depende de la lateralidad del arquero."},
@@ -265,9 +265,9 @@ async function renderPhaseReview(){
   const duration=frames.length>1&&Number.isFinite(frames[0]?.timestampMs)&&Number.isFinite(frames.at(-1)?.timestampMs)?Math.max(0,frames.at(-1).timestampMs-frames[0].timestampMs):null;
   const info=document.createElement("p");info.className="muted";info.textContent=frames.length+" frames"+(duration!==null?" · "+(duration/1000).toFixed(2)+" s":"")+" · índices desde 0 · intervalo inclusivo";fields.append(info);
   const player=document.createElement("div");player.className="pose-sequence-player";
-  const recordedVideo=document.createElement("video");recordedVideo.className="pose-sequence-video";recordedVideo.controls=true;recordedVideo.playsInline=true;recordedVideo.preload="metadata";recordedVideo.setAttribute("aria-label","Video original de la secuencia");
+  const recordedVideo=document.createElement("video");recordedVideo.className="pose-sequence-video hidden";recordedVideo.controls=true;recordedVideo.playsInline=true;recordedVideo.preload="metadata";recordedVideo.setAttribute("aria-label","Video original de la secuencia");
   const preview=document.createElement("canvas");preview.className="pose-sequence-preview";preview.width=640;preview.height=360;preview.setAttribute("aria-label","Reconstrucción del esqueleto estimado para el frame seleccionado");
-  db.get("sequenceVideos",seq.id).then(record=>{if(record?.blob){recordedVideo.src=URL.createObjectURL(record.blob);recordedVideo.dataset.objectUrl=recordedVideo.src;}else recordedVideo.classList.add("hidden");}).catch(()=>recordedVideo.classList.add("hidden"));
+  db.get("sequenceVideos",seq.id).then(record=>{if(record?.blob){recordedVideo.src=URL.createObjectURL(record.blob);recordedVideo.dataset.objectUrl=recordedVideo.src;activeReviewObjectUrl=recordedVideo.src;recordedVideo.classList.remove("hidden");}else recordedVideo.classList.add("hidden");}).catch(()=>recordedVideo.classList.add("hidden"));
   const controls=document.createElement("div");controls.className="pose-player-controls";
   const previous=document.createElement("button");previous.type="button";previous.className="button button-quiet";previous.textContent="◀ Frame";
   const toggle=document.createElement("button");toggle.type="button";toggle.className="button button-secondary";toggle.textContent="Reproducir";
@@ -277,12 +277,12 @@ async function renderPhaseReview(){
   const speed=document.createElement("select");speed.setAttribute("aria-label","Velocidad de reproducción");[[0.5,"0.5×"],[1,"1×"],[2,"2×"],[4,"4×"]].forEach(([v,t])=>speed.add(new Option(t,String(v))));speed.value="1";
   controls.append(previous,toggle,next,speed);
   const drawFrame=(index)=>{const frame=frames[index],ctx=preview.getContext("2d");ctx.clearRect(0,0,preview.width,preview.height);ctx.fillStyle="#081321";ctx.fillRect(0,0,preview.width,preview.height);const pts=frame?.landmarks||[],links=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[28,30],[30,32]];ctx.strokeStyle="#f0c77e";ctx.lineWidth=3;for(const [a,b] of links){if(!pts[a]||!pts[b]||(pts[a].visibility??0)<.25||(pts[b].visibility??0)<.25)continue;ctx.beginPath();ctx.moveTo(pts[a].x*preview.width,pts[a].y*preview.height);ctx.lineTo(pts[b].x*preview.width,pts[b].y*preview.height);ctx.stroke();}ctx.fillStyle="#f0c77e";pts.forEach(p=>{if((p.visibility??0)<.25)return;ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,4,0,Math.PI*2);ctx.fill();});ctx.strokeStyle="#8fc6a7";ctx.fillStyle="#8fc6a7";for(const hand of frame?.hands||[]){const hp=hand.landmarks||[];for(const [a,b] of [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]]){if(!hp[a]||!hp[b])continue;ctx.beginPath();ctx.moveTo(hp[a].x*preview.width,hp[a].y*preview.height);ctx.lineTo(hp[b].x*preview.width,hp[b].y*preview.height);ctx.stroke();}hp.forEach(p=>{ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,2.5,0,Math.PI*2);ctx.fill();});}const stamp=frame?.timestampMs;frameLabel.textContent="Frame "+index+" / "+Math.max(0,frames.length-1)+(Number.isFinite(stamp)&&Number.isFinite(frames[0]?.timestampMs)?" · "+((stamp-frames[0].timestampMs)/1000).toFixed(2)+" s":"");frameSlider.value=String(index);};
-  const nearestFrameForVideo=()=>{if(!Number.isFinite(recordedVideo.currentTime)||!frames.length)return;const t=recordedVideo.currentTime*1000;let best=0,bestDelta=Infinity;frames.forEach((frame,i)=>{const ms=Number.isFinite(frame.videoTimeMs)?frame.videoTimeMs:(frame.timestampMs-frames[0].timestampMs);const delta=Math.abs(ms-t);if(delta<bestDelta){best=i;bestDelta=delta;}});currentFrame=best;drawFrame(best);};
+  const nearestFrameForVideo=()=>{if(!Number.isFinite(recordedVideo.currentTime)||!frames.length)return;const t=recordedVideo.currentTime*1000;let best=0,bestDelta=Infinity;frames.forEach((frame,i)=>{const ms=Number.isFinite(frame.videoTimeMs)?frame.videoTimeMs:(frame.timestampMs-frames[0].timestampMs);const delta=Math.abs(ms-t);if(delta<bestDelta){best=i;bestDelta=delta;}});setFrame(best,false);};
   recordedVideo.addEventListener("timeupdate",nearestFrameForVideo);recordedVideo.addEventListener("seeked",nearestFrameForVideo);
   let currentFrame=0,playTimer=null;
   const stopPlayback=()=>{if(playTimer!==null)window.clearInterval(playTimer);playTimer=null;toggle.textContent="Reproducir";};
-  stopCurrentPosePlayback=stopPlayback;
-  const setFrame=(n)=>{currentFrame=Math.max(0,Math.min(frames.length-1,n));drawFrame(currentFrame);};
+  stopCurrentPosePlayback=()=>{stopPlayback();if(activeReviewObjectUrl){URL.revokeObjectURL(activeReviewObjectUrl);activeReviewObjectUrl=null;}};
+  const setFrame=(n,syncVideo=true)=>{currentFrame=Math.max(0,Math.min(frames.length-1,n));drawFrame(currentFrame);const ms=frames[currentFrame]?.videoTimeMs;if(syncVideo&&Number.isFinite(ms)&&recordedVideo.readyState>=1&&Math.abs(recordedVideo.currentTime-ms/1000)>.08)recordedVideo.currentTime=Math.max(0,ms/1000);};
   const setPhaseFrame=(row,which)=>{const input=row.querySelector(which==="start"?".phase-interval-start":".phase-interval-end");input.value=String(currentFrame);input.dispatchEvent(new Event("input",{bubbles:true}));};
   previous.addEventListener("click",()=>{stopPlayback();setFrame(currentFrame-1);});
   next.addEventListener("click",()=>{stopPlayback();setFrame(currentFrame+1);});
