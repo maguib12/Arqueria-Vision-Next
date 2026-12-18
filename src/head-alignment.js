@@ -86,7 +86,7 @@ export function drawHeadAlignmentOverlay(ctx,points,width,height,view="lateral-l
    const e=ears[0],n=xy(0),ear=xy(p.indexOf(e));
    const shoulder=view==="lateral-left"?xy(11):xy(12);
    line(ear,n,"#ff9b70",[],Math.max(2.5,width/450));ctx.save();ctx.fillStyle="#ff9b70";ctx.font=`${Math.max(12,width/75)}px sans-serif`;ctx.fillText("EJE CABEZA",Math.min(width-125,ear.x+8),Math.max(18,ear.y-10));ctx.restore();
-   line(shoulder,ear,"#f0c77e",[7,5],Math.max(2,width/550));
+   line(shoulder,ear,"#f0c77e",[7,5],Math.max(2,width/550));ctx.save();ctx.fillStyle="#f0c77e";ctx.font=`${Math.max(11,width/82)}px sans-serif`;ctx.fillText("AVANCE CABEZA",Math.min(width-145,shoulder.x+8),Math.max(18,(shoulder.y+ear.y)/2));ctx.restore();
    dot(ear,"#ff9b70",Math.max(3,width/250));
    dot(n,"#ff9b70",Math.max(3,width/250));
   }
