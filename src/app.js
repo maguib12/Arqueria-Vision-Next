@@ -60,6 +60,7 @@ function renderCameraGuide(){
  const list=$("#camera-guide-checks");list.replaceChildren();guide.checks.forEach(item=>{const li=document.createElement("li");li.textContent=item;list.append(li);});$("#camera-guide-diagram").dataset.view=guide.diagram;
 }
 function selectedCameraView(){return $("#camera-view")?.value||"lateral-left";}
+function selectedCameraFacingMode(){return $("#camera-facing")?.value||"environment";}
 function currentHeadBaseline(view=activeCameraView||selectedCameraView()){
  const key=headBaselineKey(selectedAthlete?.bow,view);
  return selectedAthlete?.headAlignmentBaselines?.[key]||null;
@@ -95,10 +96,10 @@ async function shutdownCamera(saveRecording=true){
  if(!cameraCoach)return;
  if(cameraCoach.recording&&saveRecording&&selectedAthlete&&activeSession){try{const frames=cameraCoach.stopRecording();const video=await finishVideoRecording();await savePoseSequence(frames,video);}catch(e){console.warn("No se pudo guardar la secuencia:",e);}}
  else {if(cameraCoach.recording)cameraCoach.stopRecording();await finishVideoRecording();}
- await cameraCoach.dispose();cameraCoach=null;activeCameraView=null;$("#camera-view").disabled=false;
+ await cameraCoach.dispose();cameraCoach=null;activeCameraView=null;$("#camera-view").disabled=false;$("#camera-facing").disabled=false;$("#camera-stage").dataset.facingMode="";
  $("#camera-start").classList.remove("hidden");$("#camera-start").disabled=false;
  $("#record-pose").classList.add("hidden");$("#record-pose").textContent="Grabar secuencia";$("#record-pose").classList.remove("is-recording");
- $("#camera-stop").classList.add("hidden");$("#camera-placeholder").classList.remove("hidden");
+ $("#camera-stop").classList.add("hidden");$("#camera-switch").classList.add("hidden");$("#camera-placeholder").classList.remove("hidden");
 }
 function renderLiveMetrics(result,hands=[]){const root=$("#live-metrics");if(!root||!result)return;const names={leftElbowAngle:"Codo izquierdo",rightElbowAngle:"Codo derecho",leftShoulderAngle:"Hombro izquierdo",rightShoulderAngle:"Hombro derecho",eyeHeight:"Altura de los ojos en imagen",eyeHeightRelativeToShoulders:"Altura de ojos respecto a hombros",eyeLineTilt:"Inclinación de la línea ocular",headTiltRelativeToShoulders:"Inclinación de cabeza respecto a hombros",headPitchAngle:"Inclinación adelante/atrás de cabeza",headForwardOffset:"Adelantamiento de cabeza (longitudes de torso)",shoulderLineTilt:"Inclinación hombros",shoulderHeightDifference:"Diferencia de altura de hombros",wristHeightDifference:"Diferencia de altura de muñecas",leftWristToEyeDistance:"Muñeca izq. a ojo",rightWristToEyeDistance:"Muñeca der. a ojo",leftWristHeight:"Altura muñeca izq.",rightWristHeight:"Altura muñeca der."};root.replaceChildren();const status=document.createElement("p");status.className="muted";status.textContent=result.quality==="usable"?"Detección utilizable · confianza media "+Math.round(result.confidence*100)+"%":result.quality==="low-confidence"?"Detección parcial · evita comparar esta muestra":result.quality==="view-not-validated"?"Vista superior: modelo cenital pendiente de entrenamiento y validación":"Esperando puntos corporales visibles";root.append(status);for(const[key,item]of Object.entries(result.metrics||{})){const row=document.createElement("div");row.className="metric-row";const label=document.createElement("span");label.textContent=names[key]||key;const value=document.createElement("strong");value.textContent=item.value+" "+item.unit;row.append(label,value);root.append(row);}if(hands.length){const heading=document.createElement("p");heading.className="muted";heading.textContent="Seguimiento de manos · "+hands.length+" mano(s) detectada(s)";root.append(heading);hands.forEach((hand,index)=>{const row=document.createElement("div");row.className="metric-row";const label=document.createElement("span");label.textContent=(hand.handedness==="Left"?"Izquierda":hand.handedness==="Right"?"Derecha":"Mano "+(index+1))+" · pulgar/índice";const value=document.createElement("strong");value.textContent=hand.metrics.thumbIndexTipDistance+" (distancia normalizada)";row.append(label,value);root.append(row);for(const [finger,angle]of Object.entries(hand.metrics.fingerJointAngles)){if(angle===null)continue;const r=document.createElement("div");r.className="metric-row";const l=document.createElement("span");l.textContent="Ángulo "+finger;const v=document.createElement("strong");v.textContent=angle+"°";r.append(l,v);root.append(r);}});}else{const note=document.createElement("p");note.className="muted";note.textContent="Manos no detectadas en esta muestra. Ajusta distancia, iluminación y encuadre.";root.append(note);}}
 async function refreshSequenceShotOptions(){const select=$("#sequence-shot");if(!select||!activeSession)return;const shots=await db.byIndex("shots","sessionId",activeSession.id);select.replaceChildren(new Option("Sin vincular",""));shots.sort((a,b)=>a.createdAt.localeCompare(b.createdAt)).forEach((shot,index)=>select.add(new Option("Flecha "+(index+1)+" · "+(shot.score===0?"M":shot.score)+" · "+dateLabel(shot.createdAt),shot.id)));}
@@ -1048,24 +1049,26 @@ $("#camera-start").addEventListener("click", async () => {
   $("#camera-start").disabled = true;
   try {
     activeCameraView = selectedCameraView();
-    $("#camera-view").disabled = true;
+    const facingMode=selectedCameraFacingMode();
+    $("#camera-view").disabled = true;$("#camera-facing").disabled=true;
     cameraCoach = new CameraPoseCoach({
-      view: activeCameraView,
+      view: activeCameraView, facingMode,
       video: $("#camera-video"), canvas: $("#pose-canvas"),
       onStatus: (message) => { $("#camera-status").textContent = message; },
       onFrame: (frame) => { if(videoRecordingStartPerf!==null)frame.videoTimeMs=Math.max(0,frame.timestampMs-videoRecordingStartPerf); recentHeadFrames.push(frame);if(recentHeadFrames.length>30)recentHeadFrames.shift();const baseline=currentHeadBaseline();if(baseline){frame.headBaselineReference=baseline;frame.headBaselineComparison=compareHeadToNeutral(frame,baseline);}renderHeadNeutralFeedback(frame.headBaselineComparison);const calibrate=$("#set-head-neutral-baseline");if(calibrate)calibrate.disabled=recentHeadFrames.length<15||!!cameraCoach?.recording; $("#camera-placeholder").classList.add("hidden"); renderLiveMetrics(frame.metrics,frame.hands); updateCaptureReadiness(frame); const p=frame.phase; $("#live-phase").textContent=p?`Fase estimada: ${p.phase.replaceAll("_"," ")} · confianza ${Math.round(p.confidence*100)}% — ${p.reason}`:"Fase no disponible"; }
     });
     cameraCoach.setHeadBaseline(currentHeadBaseline());
     await cameraCoach.start();
+    $("#camera-stage").dataset.facingMode=facingMode;
     $("#camera-start").classList.add("hidden");
     $("#camera-start").disabled = false;
     $("#record-pose").classList.remove("hidden");
-    $("#camera-stop").classList.remove("hidden");
+    $("#camera-stop").classList.remove("hidden");$("#camera-switch").classList.remove("hidden");
   } catch (error) {
     $("#camera-start").disabled = false;
     $("#camera-status").textContent = error.message;
     if (cameraCoach) { await cameraCoach.dispose(); cameraCoach = null; }
-    activeCameraView = null; $("#camera-view").disabled = false;
+    activeCameraView = null; $("#camera-view").disabled = false;$("#camera-facing").disabled=false;$("#camera-stage").dataset.facingMode="";
     toast("No se pudo iniciar la cámara");
   }
 });
@@ -1145,6 +1148,23 @@ $("#record-pose").addEventListener("click", async () => {
     catch (error) { toast("Error al guardar: " + error.message); }
   }
 });
+
+$("#camera-switch").addEventListener("click",async()=>{
+ if(!cameraCoach)return;
+ const next=$("#camera-facing").value==="environment"?"user":"environment";
+ const label=next==="user"?"frontal (selfie)":"trasera";
+ const wasRecording=!!cameraCoach.recording;
+ $("#camera-switch").disabled=true;
+ try{
+  await shutdownCamera(true);
+  $("#camera-facing").value=next;
+  $("#camera-status").textContent="Cambiando a cámara "+label+"…";
+  if(wasRecording)toast("Secuencia anterior guardada. Reiniciando con cámara "+label+".");
+  $("#camera-start").click();
+ }catch(error){$("#camera-status").textContent="No se pudo cambiar la cámara: "+error.message;toast("No se pudo cambiar la cámara.");}
+ finally{$("#camera-switch").disabled=false;}
+});
+
 $("#camera-stop").addEventListener("click", async () => {
   if (!cameraCoach) return;
   if (cameraCoach.recording) {
