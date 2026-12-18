@@ -230,3 +230,7 @@ La exportación de ventanas con etiquetas aprobadas calcula los controles de cal
 La interfaz de anotación incorpora una guía desplegable con descripciones operativas de preparación, elevación, apertura/tracción, anclaje, apuntado/expansión, suelta y seguimiento. La segunda anotación registra `protocolVersion: "phase-rubric-v1"` y conserva los tiempos relativos cuando están disponibles, además de los índices de frame inclusivos. El objetivo es hacer explícitos los criterios de delimitación y facilitar auditoría de cambios de protocolo.
 
 Estas descripciones son una convención operativa inicial, no una rúbrica biomecánica validada. Algunos límites —en particular anclaje/apuntado y el evento exacto de suelta— pueden no ser distinguibles con precisión desde una sola vista 2D o con los landmarks disponibles. El anotador debe evitar falsa precisión y documentar los casos ambiguos; no se infiere el evento a partir de la pose.
+
+
+## Pruebas automatizadas del módulo temporal
+El repositorio incorpora pruebas con el runner nativo `node:test` y el comando `npm test`. Las pruebas cubren ventanas temporales y máscaras, uso exclusivo de etiquetas adjudicadas, bloqueo de adjudicaciones incompletas, rechazo de fases desconocidas/solapadas y cálculo de IoU con límites inclusivos. Un workflow de GitHub Actions ejecuta la suite en pushes a `main` y pull requests hacia `main`. La existencia del workflow no equivale a que una ejecución haya finalizado correctamente; consulta el estado de Actions para confirmar cada corrida.
