@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { validateAthleteSplitIsolation } from "../src/dataset-split.js";
 import {
   buildTemporalWindows,
   comparePhaseAnnotations,
@@ -114,4 +115,26 @@ test("caps adjudication history at fifty archived revisions",()=>{
   assert.equal(current.history.length,50);
   assert.equal(current.history[0].approvedBy,"coach-4");
   assert.equal(current.history.at(-1).approvedBy,"coach-53");
+});
+
+
+test("blocks sequences whose athlete profile belongs to another split",()=>{
+ const athletes=[{id:"a1",bow:"recurvo",datasetSplit:"train"},{id:"a2",bow:"recurvo",datasetSplit:"test"}];
+ const sequences=[{id:"s1",athleteId:"a1",bow:"recurvo"},{id:"s2",athleteId:"a2",bow:"recurvo"}];
+ const report=validateAthleteSplitIsolation(sequences,athletes,"train","recurvo");
+ assert.equal(report.status,"blocked");
+ assert.ok(report.issues.includes("athlete-partition-mismatch:a2:test"));
+});
+
+test("blocks unknown athlete references and duplicate sequence identifiers",()=>{
+ const sequences=[{id:"same",athleteId:"missing",bow:"recurvo"},{id:"same",athleteId:"a1",bow:"recurvo"}];
+ const report=validateAthleteSplitIsolation(sequences,[{id:"a1",bow:"recurvo",datasetSplit:"train"}],"train","recurvo");
+ assert.ok(report.issues.includes("unknown-athlete:missing"));
+ assert.ok(report.issues.includes("duplicate-sequence-id:same"));
+});
+
+test("warns when a partition has fewer than two athlete profiles",()=>{
+ const report=validateAthleteSplitIsolation([{id:"s1",athleteId:"a1",bow:"recurvo"}],[{id:"a1",bow:"recurvo",datasetSplit:"validation"}],"validation","recurvo");
+ assert.equal(report.status,"review");
+ assert.ok(report.warnings.includes("fewer-than-two-athletes-for-generalization-check"));
 });
