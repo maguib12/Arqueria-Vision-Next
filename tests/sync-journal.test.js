@@ -104,3 +104,26 @@ test("delta planner rejects orphan records before applying them",()=>{
  const e=base(1,"poseSequences","p2"),d=deltaPackage([e],{poseSequences:[{...e,record:{id:"p2",athleteId:"missing",sessionId:"s1"}}]});
  assert.throws(()=>planSyncDeltaApply(d,relationData(),0,"device-b"),/registro inexistente/);
 });
+
+import {summarizeSyncStatus} from "../src/sync-journal.js";
+test("summarizes local journal activity and per-entity counts",()=>{
+ const status=summarizeSyncStatus({deviceId:"device-local",changes:[base(1),base(2,"sessions","s1"),base(3,"shots","f1"),base(4,"shots","f2")],cursors:[],conflicts:[]});
+ assert.equal(status.deviceId,"device-local");assert.equal(status.lastChangeId,4);assert.equal(status.journalEventCount,4);
+ assert.deepEqual(status.countsByStore,{athletes:1,sessions:1,shots:2,poseSequences:0,sequenceVideos:0});
+});
+test("orders received-device cursors by most recent sync and preserves cursor values",()=>{
+ const status=summarizeSyncStatus({deviceId:"local",changes:[],cursors:[
+  {deviceId:"device-old",lastChangeId:12,lastSyncAt:"2026-12-17T10:00:00.000Z"},
+  {deviceId:"device-new",lastChangeId:25,lastSyncAt:"2026-12-18T10:00:00.000Z"}
+ ],conflicts:[]});
+ assert.equal(status.sources[0].deviceId,"device-new");assert.equal(status.sources[0].lastChangeId,25);
+ assert.equal(status.sources[1].deviceId,"device-old");
+});
+test("counts unresolved conflicts but excludes resolved history",()=>{
+ const status=summarizeSyncStatus({deviceId:"local",conflicts:[{status:"pending"},{status:"resolved"},{},null]});
+ assert.equal(status.unresolvedConflictCount,2);
+});
+test("rejects malformed local device identity and state arrays",()=>{
+ assert.throws(()=>summarizeSyncStatus({deviceId:""}),/Identificador/);
+ assert.throws(()=>summarizeSyncStatus({deviceId:"local",changes:{}}),/Estado/);
+});
