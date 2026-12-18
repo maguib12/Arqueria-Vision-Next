@@ -10,7 +10,7 @@ function makeSerializedDatabase(seed={}){
  let active=false;
  const queue=[];
  let nextChangeId=1;
- const keyFor=(name,row)=>name==="syncCursors"?row.deviceId:name==="syncConflicts"?"conflictId":name==="syncChanges"?"changeId":name==="sequenceVideos"?"sequenceId":"id";
+ const keyField=name=>name==="syncCursors"?"deviceId":name==="syncConflicts"?"conflictId":name==="syncChanges"?"changeId":name==="sequenceVideos"?"sequenceId":"id";
  const startNext=()=>{
   if(active||!queue.length)return;
   active=true;
@@ -18,7 +18,7 @@ function makeSerializedDatabase(seed={}){
   tx._activate();
  };
  return {
-  data,calls,reads,
+  data,calls,
   transaction(names,mode){
    calls.push({names:[...names],mode});
    if(mode!=="readwrite")throw new Error("Unexpected transaction mode");
@@ -38,8 +38,7 @@ function makeSerializedDatabase(seed={}){
        const execute=()=>{
         hadRequests=true;pending++;
         queueMicrotask(()=>{
-         request.result=data[name].find(row=>row[keyFor(name,row)]===key);
-         reads.push({name,key,result:request.result});
+         request.result=data[name].find(row=>row[keyField(name)]===key);
          request.onsuccess?.();pending--;maybeComplete();
         });
        };
@@ -59,7 +58,7 @@ function makeSerializedDatabase(seed={}){
        return request;
       },
       put(row){
-       const value={...row},key=keyFor(name,value),index=data[name].findIndex(item=>item[keyFor(name,item)]===key);
+       const value={...row},key=value[keyField(name)],index=data[name].findIndex(item=>item[keyField(name)]===key);
        if(index<0)data[name].push(value);else data[name][index]=value;
        return {};
       },
