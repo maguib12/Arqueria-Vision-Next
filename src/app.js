@@ -94,8 +94,10 @@ function toast(message) {
 
 async function shutdownCamera(saveRecording=true){
  if(!cameraCoach)return;
- if(cameraCoach.recording&&saveRecording&&selectedAthlete&&activeSession){try{const frames=cameraCoach.stopRecording();const video=await finishVideoRecording();await savePoseSequence(frames,video);}catch(e){console.warn("No se pudo guardar la secuencia:",e);}}
- else {if(cameraCoach.recording)cameraCoach.stopRecording();await finishVideoRecording();}
+ if(cameraCoach.recording&&saveRecording&&selectedAthlete&&activeSession){
+  const frames=cameraCoach.stopRecording();const video=await finishVideoRecording();
+  await savePoseSequence(frames,video,activeCaptureProtocol);activeCaptureProtocol=null;
+ }else{if(cameraCoach.recording)cameraCoach.stopRecording();await finishVideoRecording();}
  await cameraCoach.dispose();cameraCoach=null;activeCameraView=null;$("#camera-view").disabled=false;$("#camera-facing").disabled=false;$("#camera-stage").dataset.facingMode="";
  $("#camera-start").classList.remove("hidden");$("#camera-start").disabled=false;
  $("#record-pose").classList.add("hidden");$("#record-pose").textContent="Grabar secuencia";$("#record-pose").classList.remove("is-recording");
@@ -1044,35 +1046,38 @@ function finishVideoRecording(){
  const recorder=videoRecorder;if(!recorder)return Promise.resolve(null);
  return new Promise(resolve=>{const done=()=>{const blob=videoChunks.length?new Blob(videoChunks,{type:recorder.mimeType||videoChunks[0]?.type||"video/webm"}):null;const result=blob?.size?{blob,mimeType:blob.type,size:blob.size,durationMs:Math.max(0,performance.now()-videoRecordingStartPerf)}:null;videoRecorder=null;videoChunks=[];videoRecordingStartPerf=null;resolve(result);};recorder.addEventListener("stop",done,{once:true});try{if(recorder.state!=="inactive")recorder.stop();else done();}catch{done();}});
 }
-$("#camera-start").addEventListener("click", async () => {
-  if (!selectedAthlete || !activeSession) { toast("Inicia una sesión antes de activar la cámara."); return; }
-  $("#camera-start").disabled = true;
-  try {
-    activeCameraView = selectedCameraView();
-    const facingMode=selectedCameraFacingMode();
-    $("#camera-view").disabled = true;$("#camera-facing").disabled=true;
-    cameraCoach = new CameraPoseCoach({
-      view: activeCameraView, facingMode,
-      video: $("#camera-video"), canvas: $("#pose-canvas"),
-      onStatus: (message) => { $("#camera-status").textContent = message; },
-      onFrame: (frame) => { if(videoRecordingStartPerf!==null)frame.videoTimeMs=Math.max(0,frame.timestampMs-videoRecordingStartPerf); recentHeadFrames.push(frame);if(recentHeadFrames.length>30)recentHeadFrames.shift();const baseline=currentHeadBaseline();if(baseline){frame.headBaselineReference=baseline;frame.headBaselineComparison=compareHeadToNeutral(frame,baseline);}renderHeadNeutralFeedback(frame.headBaselineComparison);const calibrate=$("#set-head-neutral-baseline");if(calibrate)calibrate.disabled=recentHeadFrames.length<15||!!cameraCoach?.recording; $("#camera-placeholder").classList.add("hidden"); renderLiveMetrics(frame.metrics,frame.hands); updateCaptureReadiness(frame); const p=frame.phase; $("#live-phase").textContent=p?`Fase estimada: ${p.phase.replaceAll("_"," ")} · confianza ${Math.round(p.confidence*100)}% — ${p.reason}`:"Fase no disponible"; }
-    });
-    cameraCoach.setHeadBaseline(currentHeadBaseline());
-    await cameraCoach.start();
-    $("#camera-stage").dataset.facingMode=facingMode;
-    $("#camera-start").classList.add("hidden");
-    $("#camera-start").disabled = false;
-    $("#record-pose").classList.remove("hidden");
-    $("#camera-stop").classList.remove("hidden");$("#camera-switch").classList.remove("hidden");
-  } catch (error) {
-    $("#camera-start").disabled = false;
-    $("#camera-status").textContent = error.message;
-    if (cameraCoach) { await cameraCoach.dispose(); cameraCoach = null; }
-    activeCameraView = null; $("#camera-view").disabled = false;$("#camera-facing").disabled=false;$("#camera-stage").dataset.facingMode="";
-    toast("No se pudo iniciar la cámara");
-  }
-});
-
+async function startCameraCapture(facingMode=selectedCameraFacingMode()){
+ if(!selectedAthlete||!activeSession)throw new Error("Inicia una sesión antes de activar la cámara.");
+ if(cameraCoach)return;
+ $("#camera-start").disabled=true;
+ activeCameraView=selectedCameraView();$("#camera-facing").value=facingMode;
+ $("#camera-view").disabled=true;$("#camera-facing").disabled=true;
+ try{
+  cameraCoach=new CameraPoseCoach({
+   view:activeCameraView,facingMode,video:$("#camera-video"),canvas:$("#pose-canvas"),
+   onStatus:message=>{$("#camera-status").textContent=message;},
+   onFrame:frame=>{
+    if(videoRecordingStartPerf!==null)frame.videoTimeMs=Math.max(0,frame.timestampMs-videoRecordingStartPerf);
+    recentHeadFrames.push(frame);if(recentHeadFrames.length>30)recentHeadFrames.shift();
+    const baseline=currentHeadBaseline();if(baseline){frame.headBaselineReference=baseline;frame.headBaselineComparison=compareHeadToNeutral(frame,baseline);}
+    renderHeadNeutralFeedback(frame.headBaselineComparison);const calibrate=$("#set-head-neutral-baseline");
+    if(calibrate)calibrate.disabled=recentHeadFrames.length<15||!!cameraCoach?.recording;
+    $("#camera-placeholder").classList.add("hidden");renderLiveMetrics(frame.metrics,frame.hands);updateCaptureReadiness(frame);
+    const p=frame.phase;$("#live-phase").textContent=p?"Fase estimada: "+p.phase.replaceAll("_"," ")+" · confianza "+Math.round(p.confidence*100)+"% — "+p.reason:"Fase no disponible";
+   }
+  });
+  cameraCoach.setHeadBaseline(currentHeadBaseline());await cameraCoach.start();
+  $("#camera-stage").dataset.facingMode=facingMode;
+  $("#camera-start").classList.add("hidden");$("#camera-start").disabled=false;
+  $("#record-pose").classList.remove("hidden");$("#camera-stop").classList.remove("hidden");$("#camera-switch").classList.remove("hidden");
+  return cameraCoach.captureInfo;
+ }catch(error){
+  if(cameraCoach){await cameraCoach.dispose();cameraCoach=null;}
+  activeCameraView=null;$("#camera-view").disabled=false;$("#camera-facing").disabled=false;$("#camera-stage").dataset.facingMode="";
+  $("#camera-start").disabled=false;throw error;
+ }
+}
+$("#camera-start").addEventListener("click",async()=>{try{await startCameraCapture();}catch(error){$("#camera-status").textContent=error.message;toast("No se pudo iniciar la cámara");}});
 function checkedCaptureItems(){return Object.fromEntries(CAPTURE_CHECKS.map(key=>[key,!!document.querySelector('.capture-check[data-check="'+key+'"]')?.checked]));}
 function updateCaptureManualStatus(){const checks=checkedCaptureItems(),count=Object.values(checks).filter(Boolean).length;$("#capture-protocol-manual").textContent=count+" de "+CAPTURE_CHECKS.length+" condiciones confirmadas.";return Object.values(checks).every(Boolean);}
 function updateCaptureReadiness(frame){const points=frame?.landmarks||[];const visible=CAPTURE_LANDMARK_IDS.filter(id=>{const p=points[id];return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&(p.visibility??0)>=.6;});const complete=visible.length===CAPTURE_LANDMARK_IDS.length;captureVisibleStreak=complete?captureVisibleStreak+1:0;const manual=updateCaptureManualStatus();captureProtocolReady=manual&&captureVisibleStreak>=10;const live=$("#capture-protocol-live");if(live)live.textContent="Puntos esenciales visibles: "+visible.length+"/"+CAPTURE_LANDMARK_IDS.length+" · muestras consecutivas completas: "+captureVisibleStreak+"/10. "+(complete?"Visibilidad suficiente en esta muestra.":"Ajusta el encuadre para mostrar hombros, codos, muñecas, caderas y ojos.");const button=$("#record-pose");if(button&&!cameraCoach?.recording){button.disabled=!captureProtocolReady;button.title=captureProtocolReady?"Protocolo confirmado y visibilidad estable.":"Confirma las 5 condiciones y mantén visibles todos los puntos durante 10 muestras consecutivas.";}}
@@ -1117,7 +1122,7 @@ async function savePoseSequence(frames,videoRecord=null,captureProtocol=activeCa
   const qualityNode=$("#capture-quality-live");if(qualityNode)qualityNode.textContent="Visibilidad estimada "+qualityLabel+" · "+Math.round(captureQuality.meanKeypointVisibility*100)+"% de landmarks seleccionados visibles en promedio · "+captureQuality.framesWithEdgeLandmarks+" frames con puntos cerca del borde. No es una calibración geométrica.";
   await db.put("poseSequences", {
     id: sequenceId, athleteId: selectedAthlete.id, sessionId: activeSession.id, eventGroupId: activeSession.eventGroupId || null,
-    bow: selectedAthlete.bow, shotId: null, shotLinkMethod: null, shotLinkedAt: null, cameraView: activeCameraView || selectedCameraView(), cameraViewLabel: CAMERA_VIEWS[activeCameraView || selectedCameraView()].label, cameraFacingMode: frames[0]?.cameraFacingMode || selectedCameraFacingMode(),
+    bow: selectedAthlete.bow, shotId: null, shotLinkMethod: null, shotLinkedAt: null, cameraView: activeCameraView || selectedCameraView(), cameraViewLabel: CAMERA_VIEWS[activeCameraView || selectedCameraView()].label, cameraFacingMode: frames[0]?.cameraFacingMode || selectedCameraFacingMode(), cameraCapture: cameraCoach?.captureInfo || null,
     model: "MediaPipe Pose Landmarker Lite", handModel: frames.some(frame=>frame.handModel==="MediaPipe Hand Landmarker")?"MediaPipe Hand Landmarker":"unavailable", modelVersion: "0.10.14",
     sampleCount: frames.length, sampleIntervalMs: 100, videoPresent:!!videoRecord, videoSha256,
     headBaselineSnapshot: currentHeadBaseline(activeCameraView||selectedCameraView()), captureStartedAt: poseRecordingStartedAt || null, captureEndedAt: new Date().toISOString(), capturedAt: new Date().toISOString(), captureSetup, captureQuality, captureProtocol, frames,
@@ -1151,17 +1156,24 @@ $("#record-pose").addEventListener("click", async () => {
 
 $("#camera-switch").addEventListener("click",async()=>{
  if(!cameraCoach)return;
- const next=$("#camera-facing").value==="environment"?"user":"environment";
- const label=next==="user"?"frontal (selfie)":"trasera";
- const wasRecording=!!cameraCoach.recording;
+ const previous=$("#camera-facing").value,next=previous==="environment"?"user":"environment";
+ const label=next==="user"?"frontal (selfie)":"trasera",wasRecording=!!cameraCoach.recording;
  $("#camera-switch").disabled=true;
  try{
   await shutdownCamera(true);
-  $("#camera-facing").value=next;
+  captureVisibleStreak=0;captureProtocolReady=false;recentHeadFrames=[];activeCaptureProtocol=null;
+  const recordButton=$("#record-pose");if(recordButton)recordButton.disabled=true;
   $("#camera-status").textContent="Cambiando a cámara "+label+"…";
   if(wasRecording)toast("Secuencia anterior guardada. Reiniciando con cámara "+label+".");
-  $("#camera-start").click();
- }catch(error){$("#camera-status").textContent="No se pudo cambiar la cámara: "+error.message;toast("No se pudo cambiar la cámara.");}
+  try{await startCameraCapture(next);}
+  catch(nextError){
+   $("#camera-facing").value=previous;
+   $("#camera-status").textContent="No se pudo activar la cámara "+label+". Se intentará recuperar la cámara anterior.";
+   await startCameraCapture(previous);
+   $("#camera-status").textContent="No se pudo activar "+label+" ("+nextError.message+"). Se recuperó la cámara anterior.";
+   toast("Se mantuvo la cámara anterior porque la otra no está disponible.");
+  }
+ }catch(error){$("#camera-status").textContent="No se pudo cambiar ni recuperar la cámara: "+error.message;toast("No se pudo cambiar la cámara.");}
  finally{$("#camera-switch").disabled=false;}
 });
 
