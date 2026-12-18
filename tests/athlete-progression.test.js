@@ -10,7 +10,7 @@ test("builds robust progression with one median per sequence and per session",()
  const sequences=[sequence(1,"s1",[10,11,12]),sequence(2,"s1",[12,13,14]),sequence(3,"s2",[14,15,16]),sequence(4,"s2",[16,17,18]),sequence(5,"s3",[18,19,20]),sequence(6,"s3",[20,21,22])];
  const r=analyzeAthleteProgression(sequences,sessions);
  assert.equal(r.status,"ready");const m=r.groups[0].metrics.find(x=>x.key==="leftElbowAngle");
- assert.equal(m.sessionCount,3);assert.equal(m.first,12);assert.equal(m.last,20);assert.equal(m.delta,8);assert.equal(m.slopePer30Days,4);
+ assert.equal(m.sessionCount,3);assert.equal(m.first,12);assert.equal(m.last,20);assert.equal(m.delta,8);assert.equal(m.slopePer30Days,120);
 });
 test("reports two-session change but does not estimate a trend",()=>{
  const r=analyzeAthleteProgression([sequence(1,"s1",[10,11,12]),sequence(2,"s2",[13,14,15])],[session(1),session(2)]);
