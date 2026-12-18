@@ -163,7 +163,7 @@ async function renderLongitudinalTrend(){
   results.append(table);
  };
  viewSelect.addEventListener("change",render);
- metricSelect.addEventListener("change",()=>{});
+ metricSelect.addEventListener("change",render);
  render();
 }
 
