@@ -339,3 +339,12 @@ La interfaz se desarrolla con estrategia responsive-first para teléfonos, table
 La PWA conserva modo standalone y ofrece instalación contextual: evento de instalación del navegador cuando está disponible y guía manual para Safari en iPhone/iPad u otros navegadores sin evento instalable. Para cámara e instalación se requiere contexto seguro HTTPS (excepto localhost) y soporte del navegador. La detección de capacidades es orientativa: no garantiza rendimiento de inferencia, compatibilidad de todos los modelos ni disponibilidad de cámara. No se fuerza orientación de pantalla ni se presupone una cámara específica.
 
 **Alcance de esta etapa:** base de adaptación visual e instalación. Aún hace falta probar físicamente el flujo de cámara, grabación, reproducción, permisos, memoria y rendimiento en distintos teléfonos/tabletas y navegadores antes de declarar compatibilidad certificada.
+
+
+## Seguimiento longitudinal robusto entre sesiones (v57)
+
+El panel longitudinal resume primero cada secuencia con la mediana de sus muestras corporales confiables (confianza mínima 0.65 y al menos tres muestras por métrica), y después resume cada sesión con la mediana de sus secuencias. De esta manera, una grabación extensa no domina el resultado. Las sesiones se ordenan por fecha y se muestran el cambio entre primera y última sesión, la dispersión MAD y, cuando existen al menos tres sesiones fechadas, una pendiente robusta Theil–Sen expresada por 30 días.
+
+Los grupos se separan por arquero, modalidad, perspectiva, configuración de captura y asignación funcional de manos/tipo de liberación. Para considerar el montaje conocido se exige distancia y altura positivas, inclinación registrada (se admite 0°) y encuadre de cuerpo completo. Los grupos con configuración incompleta se marcan como no confirmados y no presentan pendiente como tendencia comparable. Con solo dos sesiones se muestra el cambio descriptivo, sin estimar pendiente. Se excluyen secuencias huérfanas, sin fecha válida o con sesión de otro arquero.
+
+La pendiente, MAD y diferencias son descriptores estadísticos, no umbrales universales ni evidencia automática de mejora. El análisis actual usa métricas corporales globales por secuencia; la interpretación por fase y la validación con video real siguen requiriendo revisión humana. Cambios de equipo, fatiga, entrenador, entorno o protocolo no registrados pueden explicar parte de las diferencias. El módulo no sincroniza datos entre dispositivos; los registros continúan locales en cada instalación.
