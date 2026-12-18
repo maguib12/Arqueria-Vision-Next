@@ -26,7 +26,8 @@ export function analyzeHeadAlignment(points,view="lateral-left"){
   if(visible(leftShoulder)&&visible(rightShoulder)){
    const shoulderMid=mid(leftShoulder,rightShoulder);
    const shoulderTilt=lineAngle(leftShoulder,rightShoulder);
-   add("eyeHeightRelativeToShoulders",eyeMid.y-shoulderMid.y,"normalized-image-y",[leftEye,rightEye,leftShoulder,rightShoulder]);
+   const torsoScales=[];if(visible(leftHip))torsoScales.push(Math.hypot(leftShoulder.x-leftHip.x,leftShoulder.y-leftHip.y));if(visible(rightHip))torsoScales.push(Math.hypot(rightShoulder.x-rightHip.x,rightShoulder.y-rightHip.y));const torsoScale=torsoScales.length?torsoScales.reduce((a,b)=>a+b,0)/torsoScales.length:0;
+   if(torsoScale>.02)add("eyeHeightRelativeToShoulders",(eyeMid.y-shoulderMid.y)/torsoScale,"torso-lengths",[leftEye,rightEye,leftShoulder,rightShoulder,...(visible(leftHip)?[leftHip]:[]),...(visible(rightHip)?[rightHip]:[])]);
    add("headTiltRelativeToShoulders",wrapAngle(lineAngle(leftEye,rightEye)-shoulderTilt),"deg",[leftEye,rightEye,leftShoulder,rightShoulder]);
   }
  }
@@ -67,7 +68,7 @@ export function drawHeadAlignmentOverlay(ctx,points,width,height,view="lateral-l
  if(ok(leftEye)&&ok(rightEye)){
   const a=xy(2),b=xy(5),m={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
   line(a,b,"#55d6e8",[],Math.max(2,width/500));
-  line({x:width*.04,y:m.y},{x:width*.96,y:m.y},"#55d6e8",[10,8],Math.max(1.5,width/700));
+  line({x:width*.04,y:m.y},{x:width*.96,y:m.y},"#55d6e8",[10,8],Math.max(1.5,width/700));ctx.save();ctx.fillStyle="#55d6e8";ctx.font=`${Math.max(12,width/75)}px sans-serif`;ctx.fillText("ALTURA OJOS",width*.045,Math.max(16,m.y-8));ctx.restore();
   dot(a,"#55d6e8",Math.max(3,width/250));dot(b,"#55d6e8",Math.max(3,width/250));
   if(ok(leftShoulder)&&ok(rightShoulder)){
    const s={x:(leftShoulder.x+rightShoulder.x)*width/2,y:(leftShoulder.y+rightShoulder.y)*height/2};
@@ -79,7 +80,7 @@ export function drawHeadAlignmentOverlay(ctx,points,width,height,view="lateral-l
   if(ears.length){
    const e=ears[0],n=xy(0),ear=xy(p.indexOf(e));
    const shoulder=view==="lateral-left"?xy(11):xy(12);
-   line(ear,n,"#ff9b70",[],Math.max(2.5,width/450));
+   line(ear,n,"#ff9b70",[],Math.max(2.5,width/450));ctx.save();ctx.fillStyle="#ff9b70";ctx.font=`${Math.max(12,width/75)}px sans-serif`;ctx.fillText("EJE CABEZA",Math.min(width-125,ear.x+8),Math.max(18,ear.y-10));ctx.restore();
    line(shoulder,ear,"#f0c77e",[7,5],Math.max(2,width/550));
    dot(ear,"#ff9b70",Math.max(3,width/250));
    dot(n,"#ff9b70",Math.max(3,width/250));
