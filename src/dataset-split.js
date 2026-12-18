@@ -88,3 +88,41 @@ export function validateSessionEventIsolation(sequences,sessions,athletes){
  if(sessionsWithoutEventGroup)warnings.push("sessions-without-event-group:"+sessionsWithoutEventGroup);
  return{status:issues.length?"blocked":warnings.length?"review":"clear",issues,warnings,eventGroupCount:groups.size};
 }
+
+
+/** Validates referential integrity between athlete, session, shot and pose capture records. */
+export function validateSequenceLinkIntegrity(sequences,sessions,shots,athletes){
+ const issues=[],warnings=[],athleteById=new Map((athletes||[]).map(x=>[x.id,x])),sessionById=new Map((sessions||[]).map(x=>[x.id,x])),shotById=new Map((shots||[]).map(x=>[x.id,x]));
+ let linkedShots=0,unlinkedShots=0;
+ for(const session of sessions||[]){
+  if(!athleteById.has(session.athleteId))issues.push("session-unknown-athlete:"+session.id);
+  if(session.bow&&athleteById.has(session.athleteId)&&session.bow!==athleteById.get(session.athleteId).bow)issues.push("session-bow-mismatch:"+session.id);
+ }
+ for(const shot of shots||[]){
+  const session=sessionById.get(shot.sessionId);
+  if(!session){issues.push("shot-unknown-session:"+shot.id);continue;}
+  if(session.athleteId!==shot.athleteId)issues.push("shot-session-athlete-mismatch:"+shot.id);
+  if(!athleteById.has(shot.athleteId))issues.push("shot-unknown-athlete:"+shot.id);
+ }
+ for(const sequence of sequences||[]){
+  const athlete=athleteById.get(sequence.athleteId);
+  if(!athlete){issues.push("sequence-unknown-athlete:"+sequence.id);continue;}
+  if(sequence.bow&&sequence.bow!==athlete.bow)issues.push("sequence-athlete-bow-mismatch:"+sequence.id);
+  if(!sequence.sessionId){warnings.push("sequence-without-session:"+sequence.id);continue;}
+  const session=sessionById.get(sequence.sessionId);
+  if(!session){issues.push("sequence-unknown-session:"+sequence.id);continue;}
+  if(session.athleteId!==sequence.athleteId)issues.push("sequence-session-athlete-mismatch:"+sequence.id);
+  if(sequence.bow&&session.bow&&sequence.bow!==session.bow)issues.push("sequence-session-bow-mismatch:"+sequence.id);
+  if(sequence.shotId){
+   linkedShots++;
+   const shot=shotById.get(sequence.shotId);
+   if(!shot)issues.push("sequence-unknown-shot:"+sequence.id+":"+sequence.shotId);
+   else{
+    if(shot.athleteId!==sequence.athleteId)issues.push("sequence-shot-athlete-mismatch:"+sequence.id);
+    if(shot.sessionId!==sequence.sessionId)issues.push("sequence-shot-session-mismatch:"+sequence.id);
+   }
+  }else unlinkedShots++;
+ }
+ if(unlinkedShots)warnings.push("sequences-without-linked-shot:"+unlinkedShots);
+ return{status:issues.length?"blocked":warnings.length?"review":"clear",issues,warnings,linkedShots,unlinkedShots};
+}
