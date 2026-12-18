@@ -1,6 +1,7 @@
 import { db } from "./db.js";
 import { CameraPoseCoach } from "./camera.js";
 import { buildAthleteBaselines } from "./athlete-baseline.js";
+import { normalizePoseSequence } from "./dataset-preprocessing.js";
 
 const $ = (selector) => document.querySelector(selector);
 const uuid = () => crypto.randomUUID();
@@ -463,6 +464,7 @@ async function renderStructuredTrainingExport(){
      model:seq.model||null,modelVersion:seq.modelVersion||null,handModel:seq.handModel||null,
      sampleCount:frames.length,captureQuality:seq.captureQuality||null,captureProtocol:seq.captureProtocol||null,
      captureSetup:seq.captureSetup||null,
+     preprocessing:normalizePoseSequence(seq,{minVisibility:0.45}),
      annotations:{scope:"human-authored",phaseReview:seq.phaseReview||null,phaseIntervals:validIntervals},
      frames
     });
