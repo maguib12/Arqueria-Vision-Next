@@ -40,6 +40,25 @@ const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const smoothBox = (oldBox,newBox,alpha) => Object.fromEntries(
   ["x1","y1","x2","y2"].map(k=>[k,oldBox[k]+alpha*(newBox[k]-oldBox[k])])
 );
+function componentGeometry(anchors, frameWidth=1, frameHeight=1) {
+  const points=anchors.map(p=>({x:p.x*frameWidth,y:p.y*frameHeight}));
+  const mean=points.reduce((a,p)=>({x:a.x+p.x/points.length,y:a.y+p.y/points.length}),{x:0,y:0});
+  let xx=0,xy=0,yy=0;
+  for(const p of points){const x=p.x-mean.x,y=p.y-mean.y;xx+=x*x;xy+=x*y;yy+=y*y;}
+  const angle=.5*Math.atan2(2*xy,xx-yy),ux=Math.cos(angle),uy=Math.sin(angle);
+  const projections=points.map(p=>(p.x-mean.x)*ux+(p.y-mean.y)*uy);
+  const min=Math.min(...projections),max=Math.max(...projections),span=max-min;
+  const start={x:mean.x+min*ux,y:mean.y+min*uy},end={x:mean.x+max*ux,y:mean.y+max*uy};
+  const residual=Math.sqrt(points.reduce((sum,p,i)=>{
+    const projected=projections[i];const dx=p.x-(mean.x+projected*ux),dy=p.y-(mean.y+projected*uy);
+    return sum+dx*dx+dy*dy;
+  },0)/points.length);
+  return {method:"2d-principal-axis",anchorCount:points.length,
+    center:{x:mean.x/frameWidth,y:mean.y/frameHeight},
+    axis:{start:{x:start.x/frameWidth,y:start.y/frameHeight},end:{x:end.x/frameWidth,y:end.y/frameHeight}},
+    lengthPx:span,angleDeg:angle*180/Math.PI,lineFitRmsPx:residual,
+    frameWidth,frameHeight,units:"pixels; not physical dimensions"};
+}
 function validateDetection(d, component, minConfidence) {
   if (!d || d.component !== component || !validBox(d.box) ||
       !Number.isFinite(d.confidence) || d.confidence < minConfidence) return false;
@@ -58,8 +77,8 @@ export class BowEquipmentTracker {
        this.alpha<=0||this.alpha>1) throw new RangeError("Parámetros de seguimiento fuera de rango.");
     this.previous=new Map();
   }
-  update({timestampMs, detections=[]}) {
-    if(!Number.isFinite(timestampMs)||!Array.isArray(detections))
+  update({timestampMs, detections=[], frameWidth=1, frameHeight=1}) {
+    if(!Number.isFinite(timestampMs)||!Array.isArray(detections)||!Number.isFinite(frameWidth)||!Number.isFinite(frameHeight)||frameWidth<=0||frameHeight<=0)
       throw new TypeError("Frame o timestamp inválido.");
     const components=BOW_EQUIPMENT[this.bow].components, output={};
     for(const [key,definition] of Object.entries(components)) {
@@ -86,7 +105,7 @@ export class BowEquipmentTracker {
       const box=continuous?smoothBox(prior.box,selected.box,this.alpha):selected.box;
       const anchors=selected.anchors.map(p=>({...p}));
       const result={label:definition.label,status:"tracked",observed:true,
-        confidence:clamp(selected.confidence,0,1),box,anchors,timestampMs,
+        confidence:clamp(selected.confidence,0,1),box,anchors,geometry:componentGeometry(anchors,frameWidth,frameHeight),timestampMs,
         continuous,rawBox:selected.box};
       output[key]=result;
       this.previous.set(key,{timestampMs,box,center:center(box)});
