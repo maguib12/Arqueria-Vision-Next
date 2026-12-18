@@ -136,6 +136,8 @@ async function renderAthleteBaseline(){
  const sequences=await db.byIndex("poseSequences","athleteId",selectedAthlete.id);
  const groups=buildAthleteBaselines(sequences.filter(s=>s.bow===selectedAthlete.bow));
  root.replaceChildren();
+ const neutralEntries=Object.entries(selectedAthlete.headAlignmentBaselines||{});
+ if(neutralEntries.length){const neutral=document.createElement("section");neutral.className="baseline-group";const title=document.createElement("h4");title.textContent="Referencias neutrales guardadas";neutral.append(title);neutralEntries.forEach(([key,baseline])=>{const row=document.createElement("p");row.className="muted";const metric=baseline.metrics?.headForwardOffset?.value;row.textContent=key+" · "+Object.keys(baseline.metrics||{}).length+" mediciones · "+new Date(baseline.createdAt).toLocaleString("es-CO")+(Number.isFinite(metric)?" · avance neutral "+metric.toFixed(3)+" longitudes de torso":"");neutral.append(row);});root.append(neutral);}
  if(!groups.length){const p=document.createElement("p");p.className="muted";p.textContent="Todavía no hay secuencias con métricas utilizables para construir una línea base individual.";root.append(p);return;}
  groups.forEach(group=>{
   const section=document.createElement("section");section.className="baseline-group";
