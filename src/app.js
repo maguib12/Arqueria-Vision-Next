@@ -261,6 +261,28 @@ async function renderPhaseReview(){
   const frames=seq.frames||[];
   const duration=frames.length>1&&Number.isFinite(frames[0]?.timestampMs)&&Number.isFinite(frames.at(-1)?.timestampMs)?Math.max(0,frames.at(-1).timestampMs-frames[0].timestampMs):null;
   const info=document.createElement("p");info.className="muted";info.textContent=frames.length+" frames"+(duration!==null?" · "+(duration/1000).toFixed(2)+" s":"")+" · índices desde 0 · intervalo inclusivo";fields.append(info);
+  const player=document.createElement("div");player.className="pose-sequence-player";
+  const preview=document.createElement("canvas");preview.className="pose-sequence-preview";preview.width=640;preview.height=360;preview.setAttribute("aria-label","Reconstrucción del esqueleto estimado para el frame seleccionado");
+  const controls=document.createElement("div");controls.className="pose-player-controls";
+  const previous=document.createElement("button");previous.type="button";previous.className="button button-quiet";previous.textContent="◀ Frame";
+  const toggle=document.createElement("button");toggle.type="button";toggle.className="button button-secondary";toggle.textContent="Reproducir";
+  const next=document.createElement("button");next.type="button";next.className="button button-quiet";next.textContent="Frame ▶";
+  const frameSlider=document.createElement("input");frameSlider.type="range";frameSlider.min="0";frameSlider.max=String(Math.max(0,frames.length-1));frameSlider.step="1";frameSlider.value="0";frameSlider.setAttribute("aria-label","Línea de tiempo de la secuencia");
+  const frameLabel=document.createElement("strong");frameLabel.className="pose-player-time";
+  const speed=document.createElement("select");speed.setAttribute("aria-label","Velocidad de reproducción");[[0.5,"0.5×"],[1,"1×"],[2,"2×"],[4,"4×"]].forEach(([v,t])=>speed.add(new Option(t,String(v))));speed.value="1";
+  controls.append(previous,toggle,next,speed);
+  const drawFrame=(index)=>{const frame=frames[index],ctx=preview.getContext("2d");ctx.clearRect(0,0,preview.width,preview.height);ctx.fillStyle="#081321";ctx.fillRect(0,0,preview.width,preview.height);const pts=frame?.landmarks||[],links=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[28,30],[30,32]];ctx.strokeStyle="#f0c77e";ctx.lineWidth=3;for(const [a,b] of links){if(!pts[a]||!pts[b]||(pts[a].visibility??0)<.25||(pts[b].visibility??0)<.25)continue;ctx.beginPath();ctx.moveTo(pts[a].x*preview.width,pts[a].y*preview.height);ctx.lineTo(pts[b].x*preview.width,pts[b].y*preview.height);ctx.stroke();}ctx.fillStyle="#f0c77e";pts.forEach(p=>{if((p.visibility??0)<.25)return;ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,4,0,Math.PI*2);ctx.fill();});ctx.strokeStyle="#8fc6a7";ctx.fillStyle="#8fc6a7";for(const hand of frame?.hands||[]){const hp=hand.landmarks||[];for(const [a,b] of [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]]){if(!hp[a]||!hp[b])continue;ctx.beginPath();ctx.moveTo(hp[a].x*preview.width,hp[a].y*preview.height);ctx.lineTo(hp[b].x*preview.width,hp[b].y*preview.height);ctx.stroke();}hp.forEach(p=>{ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,2.5,0,Math.PI*2);ctx.fill();});}const stamp=frame?.timestampMs;frameLabel.textContent="Frame "+index+" / "+Math.max(0,frames.length-1)+(Number.isFinite(stamp)?" · "+(stamp/1000).toFixed(2)+" s":"");frameSlider.value=String(index);};
+  let currentFrame=0,playTimer=null;
+  const stopPlayback=()=>{if(playTimer!==null)window.clearInterval(playTimer);playTimer=null;toggle.textContent="Reproducir";};
+  const setFrame=(n)=>{currentFrame=Math.max(0,Math.min(frames.length-1,n));drawFrame(currentFrame);};
+  const setPhaseFrame=(row,which)=>{const input=row.querySelector(which==="start"?".phase-interval-start":".phase-interval-end");input.value=String(currentFrame);input.dispatchEvent(new Event("input",{bubbles:true}));};
+  previous.addEventListener("click",()=>{stopPlayback();setFrame(currentFrame-1);});
+  next.addEventListener("click",()=>{stopPlayback();setFrame(currentFrame+1);});
+  frameSlider.addEventListener("input",()=>{stopPlayback();setFrame(Number(frameSlider.value));});
+  toggle.addEventListener("click",()=>{if(playTimer!==null){stopPlayback();return;}if(!frames.length)return;if(currentFrame>=frames.length-1)setFrame(0);toggle.textContent="Pausar";playTimer=window.setInterval(()=>{if(currentFrame>=frames.length-1){stopPlayback();return;}setFrame(currentFrame+1);},100/Number(speed.value));});
+  player.append(preview,frameLabel,frameSlider,controls);fields.append(player);
+  if(!frames.length){toggle.disabled=true;previous.disabled=true;next.disabled=true;frameSlider.disabled=true;}
+  setFrame(0);
   REVIEW_PHASES.forEach(([key,label])=>{
    const card=document.createElement("div");card.className="phase-review-row";card.dataset.phase=key;
    const heading=document.createElement("strong");heading.textContent=label;
@@ -280,7 +302,9 @@ async function renderPhaseReview(){
    const time=document.createElement("small");time.className="muted phase-interval-time";
    const updateTime=()=>{const a=Number(start.value),b=Number(end.value);if(start.value!==""&&end.value!==""&&Number.isInteger(a)&&Number.isInteger(b)&&frames[a]&&frames[b]){const ta=frames[a].timestampMs,tb=frames[b].timestampMs;time.textContent="Tiempo relativo: "+(Number.isFinite(ta)?(ta/1000).toFixed(2)+" s":"frame "+a)+" – "+(Number.isFinite(tb)?(tb/1000).toFixed(2)+" s":"frame "+b);}else time.textContent="Sin intervalo definido";};
    start.addEventListener("input",updateTime);end.addEventListener("input",updateTime);updateTime();
-   row.append(name,start,end,time);fields.append(row);
+   const markStart=document.createElement("button");markStart.type="button";markStart.className="button button-quiet phase-mark-button";markStart.textContent="Inicio aquí";markStart.disabled=!frames.length;markStart.addEventListener("click",()=>setPhaseFrame(row,"start"));
+   const markEnd=document.createElement("button");markEnd.type="button";markEnd.className="button button-quiet phase-mark-button";markEnd.textContent="Final aquí";markEnd.disabled=!frames.length;markEnd.addEventListener("click",()=>setPhaseFrame(row,"end"));
+   row.append(name,start,end,time,markStart,markEnd);fields.append(row);
   });
   $("#phase-review-status").textContent=seq.phaseReview?.updatedAt?"Última revisión: "+dateLabel(seq.phaseReview.updatedAt):"Esta secuencia aún no tiene evaluación manual.";
   $("#phase-interval-status").textContent=seq.phaseIntervals?.updatedAt?"Último etiquetado temporal: "+dateLabel(seq.phaseIntervals.updatedAt):"Esta secuencia aún no tiene intervalos temporales.";
