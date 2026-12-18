@@ -60,3 +60,31 @@ export function validateCaptureFingerprintIsolation(sequences,athletes){
  if(videosWithoutFingerprint)warnings.push("videos-without-fingerprint:"+videosWithoutFingerprint);
  return{status:issues.length?"blocked":warnings.length?"review":"clear",issues,warnings,videoCount:[...fingerprints.values()].reduce((n,x)=>n+x.length,0),fingerprintedFiles:fingerprints.size,videosWithoutFingerprint};
 }
+
+
+/** Detects manually grouped training events that cross dataset partitions. */
+export function validateSessionEventIsolation(sequences,sessions,athletes){
+ const issues=[],warnings=[],athleteById=new Map((athletes||[]).map(a=>[a.id,a])),sessionById=new Map((sessions||[]).map(s=>[s.id,s])),groups=new Map();
+ let sequencesWithoutSession=0, sessionsWithoutEventGroup=0;
+ for(const sequence of sequences||[]){
+  if(!sequence.sessionId){sequencesWithoutSession++;continue;}
+  const session=sessionById.get(sequence.sessionId);
+  if(!session){issues.push("unknown-session:"+sequence.id+":"+sequence.sessionId);continue;}
+  if(session.athleteId!==sequence.athleteId)issues.push("session-athlete-mismatch:"+sequence.id);
+  const group=typeof session.eventGroupId==="string"?session.eventGroupId.trim():"";
+  if(!group){sessionsWithoutEventGroup++;continue;}
+  const athlete=athleteById.get(sequence.athleteId);
+  if(!athlete)continue;
+  const partition=VALID_PARTITIONS.has(athlete.datasetSplit)?athlete.datasetSplit:"unassigned";
+  if(!groups.has(group))groups.set(group,new Map());
+  const members=groups.get(group);
+  if(!members.has(partition))members.set(partition,new Set());
+  members.get(partition).add(session.id);
+ }
+ for(const [group,partitions] of groups){
+  if(partitions.size>1)issues.push("event-group-split-across-partitions:"+group+":"+[...partitions.keys()].sort().join(","));
+ }
+ if(sequencesWithoutSession)warnings.push("sequences-without-session:"+sequencesWithoutSession);
+ if(sessionsWithoutEventGroup)warnings.push("sessions-without-event-group:"+sessionsWithoutEventGroup);
+ return{status:issues.length?"blocked":warnings.length?"review":"clear",issues,warnings,eventGroupCount:groups.size};
+}
