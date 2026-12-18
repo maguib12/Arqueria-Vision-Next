@@ -199,7 +199,7 @@ async function renderTechnicalComparison(){
    return{score,metrics,phaseCounts,sequence:seq};
   }).filter(x=>Object.keys(x.metrics).length);
   const high=entries.filter(x=>x.score>=8),low=entries.filter(x=>x.score<=7);
-  const note=document.createElement("p");note.className="muted";note.textContent="Comparación descriptiva · misma perspectiva y modalidad. Se incluyen solo muestras de postura utilizables y métricas con confianza ≥65%. No demuestra causalidad ni calidad técnica por sí sola.";results.append(note);
+  const setups=new Set(entries.map(x=>JSON.stringify(x.sequence.captureSetup||{})));const setupWarning=document.createElement("p");setupWarning.className="muted";setupWarning.textContent=setups.size>1?"Advertencia: las secuencias comparadas registran configuraciones de cámara distintas o incompletas. Las diferencias pueden deberse al encuadre o posición de cámara; interpreta con cautela.":"Configuración de cámara registrada igual o no documentada entre las secuencias. La ausencia de datos no confirma que el montaje haya sido idéntico.";results.append(setupWarning);const note=document.createElement("p");note.className="muted";note.textContent="Comparación descriptiva · misma perspectiva y modalidad. Se incluyen solo muestras de postura utilizables y métricas con confianza ≥65%. No demuestra causalidad ni calidad técnica por sí sola.";results.append(note);
   const count=document.createElement("p");count.className="muted";count.textContent="Secuencias vinculadas válidas: "+entries.length+" · puntuación 8–10: "+high.length+" · puntuación 0–7: "+low.length;results.append(count);
   if(!high.length||!low.length){const p=document.createElement("p");p.className="muted";p.textContent="Registra y vincula al menos una secuencia de cada grupo de puntuación para calcular diferencias.";results.append(p);return;}
   const keys=[...new Set(entries.flatMap(x=>Object.keys(x.metrics)))].filter(k=>high.some(x=>Number.isFinite(x.metrics[k]))&&low.some(x=>Number.isFinite(x.metrics[k])));
@@ -534,6 +534,18 @@ $("#camera-start").addEventListener("click", async () => {
     toast("No se pudo iniciar la cámara");
   }
 });
+
+function readCaptureSetup(){
+ const number=id=>{const raw=$(id)?.value?.trim();if(raw==="")return null;const value=Number(raw);return Number.isFinite(value)&&value>=0?value:null;};
+ return {distanceCm:number("#capture-distance"),cameraHeightCm:number("#capture-height"),downTiltDeg:number("#capture-tilt"),framing:$("#capture-framing")?.value||"not-assessed",recordedAt:new Date().toISOString()};
+}
+function assessCaptureQuality(frames){
+ const ids=[2,5,11,12,13,14,15,16,23,24],visibility=[],edgeFrames=[];
+ for(const frame of frames){const points=frame.landmarks||[];const visible=ids.filter(i=>{const p=points[i];return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&(p.visibility??0)>=.6;});visibility.push(visible.length/ids.length);if(visible.some(i=>{const p=points[i];return p.x<.025||p.x>.975||p.y<.025||p.y>.975;}))edgeFrames.push(frame);}
+ const average=visibility.length?visibility.reduce((a,b)=>a+b,0)/visibility.length:0;
+ return {version:1,frameCount:frames.length,meanKeypointVisibility:+average.toFixed(3),framesWithEdgeLandmarks:edgeFrames.length,visibilityBand:average>=.85?"high":average>=.65?"moderate":"low",limitations:"Indicador automático aproximado de visibilidad y posible recorte; no evalúa calibración geométrica, escala física ni calidad biomecánica."};
+}
+
 async function savePoseSequence(frames,videoRecord=null) {
   if (!frames.length || !selectedAthlete || !activeSession) return;
   const sequenceId=uuid();
