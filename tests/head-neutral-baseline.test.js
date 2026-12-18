@@ -32,7 +32,8 @@ test("rejects unsupported top view",()=>{
 test("ignores low-confidence metrics",()=>{
  const frames=sample().map(f=>({...f,metrics:{metrics:{...f.metrics.metrics,headPitchAngle:{value:5,confidence:.2}}}}));
  const r=createHeadNeutralBaseline(frames,{view:"lateral-left"});
- assert.equal(r.baseline.metrics.headPitchAngle,undefined);
+ assert.equal(r.status,"insufficient");
+ assert.ok(r.missing.includes("headPitchAngle"));
 });
 test("detects forward-head deviation against fixed neutral reference",()=>{
  const baseline=createHeadNeutralBaseline(sample(),{view:"lateral-left"}).baseline;
@@ -50,3 +51,14 @@ test("reports no baseline and insufficient live metrics",()=>{
  assert.equal(compareHeadToNeutral({metrics:{metrics:{}}},{metrics:{eyeHeight:{value:.3}}}).status,"insufficient");
 });
 test("keys references by bow and camera view",()=>assert.equal(headBaselineKey("compuesto","lateral-right"),"compuesto|lateral-right"));
+
+test("requires eye-height reference before saving a lateral baseline",()=>{
+ const frames=sample().map(f=>({...f,metrics:{metrics:{...f.metrics.metrics,eyeHeightRelativeToShoulders:{value:.3,confidence:.2}}}}));
+ const r=createHeadNeutralBaseline(frames,{view:"lateral-left"});
+ assert.equal(r.status,"insufficient");
+ assert.ok(r.missing.includes("eyeHeightRelativeToShoulders"));
+});
+test("baseline records modality and view separately",()=>{
+ const r=createHeadNeutralBaseline(sample(),{bow:"compuesto",view:"lateral-right"});
+ assert.equal(r.baseline.bow,"compuesto");assert.equal(r.baseline.view,"lateral-right");
+});
