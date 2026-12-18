@@ -136,3 +136,9 @@ Los videos permanecen en el dispositivo y pueden ocupar mucho espacio. La copia 
 El panel muestra, para el arquero y modalidad seleccionados, la cantidad de videos locales, la suma de tamaños declarados de sus blobs y cuántas secuencias no tienen video. Consulta `navigator.storage.estimate()` cuando está disponible; uso, cuota y espacio disponible corresponden al origen completo del sitio, no exclusivamente a esta aplicación.
 
 Cada video puede eliminarse individualmente. La operación borra únicamente el registro de `sequenceVideos`; conserva landmarks, métricas biomecánicas, revisión humana e intervalos temporales. Los tamaños se basan en `Blob.size` y no representan el consumo físico total de IndexedDB. La disponibilidad es una estimación del navegador y puede variar según sus cuotas y políticas. Se recomienda exportar una copia de seguridad antes de eliminar videos.
+
+
+## Registro de montaje y calidad de captura
+Antes de grabar se pueden documentar manualmente la distancia al arquero, altura de cámara, inclinación hacia abajo y estado del encuadre. Estos valores quedan guardados en `captureSetup` dentro de cada secuencia y permiten advertir cuando las secuencias comparadas contienen configuraciones registradas diferentes o incompletas.
+
+Al guardar una secuencia se calcula `captureQuality`: proporción media de visibilidad de un conjunto de landmarks corporales seleccionados y número de frames con landmarks cerca del borde de imagen. Es un indicador aproximado de visibilidad/posible recorte, no una validación de calibración, precisión geométrica, escala física ni calidad biomecánica. El sistema no detecta automáticamente distancia, altura, inclinación, zoom ni orientación física de cámara; esos campos son anotaciones manuales. La comparación advierte sobre configuraciones distintas, pero no corrige matemáticamente las métricas ni garantiza comparabilidad.
