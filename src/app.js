@@ -280,6 +280,46 @@ async function renderPhaseReview(){
  });
 }
 
+
+async function renderDatasetCuration(){
+ const root=$("#dataset-curation");if(!root||!selectedAthlete)return;
+ const sequences=(await db.byIndex("poseSequences","athleteId",selectedAthlete.id)).filter(s=>s.bow===selectedAthlete.bow);
+ const reviewed=sequences.filter(s=>s.phaseReview?.phases&&Object.values(s.phaseReview.phases).some(p=>p.status));
+ const counts={correcto:0,revisar:0,"no-evaluable":0};
+ reviewed.forEach(s=>Object.values(s.phaseReview.phases).forEach(p=>{if(counts[p.status]!==undefined)counts[p.status]++;}));
+ const views=new Set(reviewed.map(s=>s.cameraView||"unknown"));
+ root.replaceChildren();
+ const summary=document.createElement("p");summary.className="muted";
+ summary.textContent="Secuencias del arquero: "+sequences.length+" · con revisión manual: "+reviewed.length+" · sin revisar: "+(sequences.length-reviewed.length)+". Estados de fase: "+counts.correcto+" correctas, "+counts.revisar+" por revisar y "+counts["no-evaluable"]+" no evaluables. Perspectivas revisadas: "+(views.size||0)+".";
+ root.append(summary);
+ const caution=document.createElement("p");caution.className="muted";
+ caution.textContent="La exportación contiene secuencias completas con revisión manual, separadas por arquero y modalidad. Las etiquetas actuales son de nivel secuencia, no etiquetas temporales por frame; por tanto, el archivo sirve para auditoría y curación inicial, no como dataset supervisado listo para entrenar un detector de fases.";
+ root.append(caution);
+ const button=document.createElement("button");button.type="button";button.className="button button-secondary";button.textContent="Exportar secuencias revisadas (JSON)";button.disabled=!reviewed.length;
+ button.addEventListener("click",()=>{
+  const payload={
+   format:"arqueria-vision-reviewed-sequences",
+   formatVersion:1,
+   exportedAt:new Date().toISOString(),
+   annotationScope:"sequence-level",
+   athlete:{id:selectedAthlete.id,name:selectedAthlete.name,bow:selectedAthlete.bow},
+   sequences:reviewed.map(s=>({
+    id:s.id,athleteId:s.athleteId,sessionId:s.sessionId,shotId:s.shotId||null,bow:s.bow,
+    cameraView:s.cameraView||null,cameraViewLabel:s.cameraViewLabel||null,
+    capturedAt:s.capturedAt,model:s.model||null,modelVersion:s.modelVersion||null,
+    handModel:s.handModel||null,sampleCount:s.sampleCount||s.frames?.length||0,
+    dataType:s.dataType||null,metricVersion:s.metricVersion||null,
+    phaseReview:s.phaseReview,frames:s.frames||[]
+   }))
+  };
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download="arqueria-dataset-revisado-"+selectedAthlete.bow+"-"+new Date().toISOString().slice(0,10)+".json";a.click();
+  URL.revokeObjectURL(url);toast("Dataset revisado exportado.");
+ });
+ root.append(button);
+}
+
 async function renderAthleteData() {
   if (!selectedAthlete) return;
   const [sessions, shots] = await Promise.all([
@@ -292,6 +332,7 @@ async function renderAthleteData() {
   await renderLongitudinalTrend();
   await renderCoachNotes();
   await renderPhaseReview();
+  await renderDatasetCuration();
   $("#stat-sessions").textContent = sessions.length;
   $("#stat-shots").textContent = shots.length;
   $("#stat-average").textContent = shots.length ? (total / shots.length).toFixed(2) : "—";
