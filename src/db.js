@@ -1,6 +1,6 @@
 import { planBackupMerge } from "./backup-merge.js";
-import { createSyncChange, coalesceSyncChanges, getOrCreateDeviceId } from "./sync-journal.js";
-const DB_NAME="arqueria-vision-next", DB_VERSION=4;
+import { createSyncChange, coalesceSyncChanges, getOrCreateDeviceId, planSyncDeltaApply } from "./sync-journal.js";
+const DB_NAME="arqueria-vision-next", DB_VERSION=5;
 const STORES=["athletes","sessions","shots","poseSequences","sequenceVideos"];
 function requestResult(r){return new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||new Error("Error de IndexedDB"));});}
 function currentDeviceId(){let storage;try{storage=globalThis.localStorage;}catch{}return getOrCreateDeviceId(storage,globalThis.crypto);}
@@ -10,7 +10,7 @@ function blobToDataUrl(blob){return new Promise((resolve,reject)=>{const reader=
 async function dataUrlToBlob(value){const response=await fetch(value);return response.blob();}
 export class ArcheryDB{
  constructor(){this.promise=null;}
- open(){if(this.promise)return this.promise;this.promise=new Promise((resolve,reject)=>{const r=indexedDB.open(DB_NAME,DB_VERSION);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("syncChanges")){const s=d.createObjectStore("syncChanges",{keyPath:"changeId",autoIncrement:true});s.createIndex("changedAt","changedAt",{unique:false});s.createIndex("store","store",{unique:false});}if(!d.objectStoreNames.contains("athletes")){const s=d.createObjectStore("athletes",{keyPath:"id"});s.createIndex("name","name",{unique:false});}if(!d.objectStoreNames.contains("sessions")){const s=d.createObjectStore("sessions",{keyPath:"id"});s.createIndex("athleteId","athleteId",{unique:false});s.createIndex("startedAt","startedAt",{unique:false});}if(!d.objectStoreNames.contains("shots")){const s=d.createObjectStore("shots",{keyPath:"id"});s.createIndex("athleteId","athleteId",{unique:false});s.createIndex("sessionId","sessionId",{unique:false});}if(!d.objectStoreNames.contains("poseSequences")){const s=d.createObjectStore("poseSequences",{keyPath:"id"});s.createIndex("athleteId","athleteId",{unique:false});s.createIndex("sessionId","sessionId",{unique:false});s.createIndex("shotId","shotId",{unique:false});}if(!d.objectStoreNames.contains("sequenceVideos")){const s=d.createObjectStore("sequenceVideos",{keyPath:"sequenceId"});s.createIndex("athleteId","athleteId",{unique:false});}};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||new Error("No se pudo abrir la base local"));r.onblocked=()=>reject(new Error("Cierra otras pestañas de Arquería Visión para actualizar la base."));});return this.promise;}
+ open(){if(this.promise)return this.promise;this.promise=new Promise((resolve,reject)=>{const r=indexedDB.open(DB_NAME,DB_VERSION);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("syncChanges")){const s=d.createObjectStore("syncChanges",{keyPath:"changeId",autoIncrement:true});s.createIndex("changedAt","changedAt",{unique:false});s.createIndex("store","store",{unique:false});}if(!d.objectStoreNames.contains("syncCursors"))d.createObjectStore("syncCursors",{keyPath:"deviceId"});if(!d.objectStoreNames.contains("syncConflicts")){const s=d.createObjectStore("syncConflicts",{keyPath:"conflictId",autoIncrement:true});s.createIndex("sourceDeviceId","sourceDeviceId",{unique:false});s.createIndex("detectedAt","detectedAt",{unique:false});}if(!d.objectStoreNames.contains("athletes")){const s=d.createObjectStore("athletes",{keyPath:"id"});s.createIndex("name","name",{unique:false});}if(!d.objectStoreNames.contains("sessions")){const s=d.createObjectStore("sessions",{keyPath:"id"});s.createIndex("athleteId","athleteId",{unique:false});s.createIndex("startedAt","startedAt",{unique:false});}if(!d.objectStoreNames.contains("shots")){const s=d.createObjectStore("shots",{keyPath:"id"});s.createIndex("athleteId","athleteId",{unique:false});s.createIndex("sessionId","sessionId",{unique:false});}if(!d.objectStoreNames.contains("poseSequences")){const s=d.createObjectStore("poseSequences",{keyPath:"id"});s.createIndex("athleteId","athleteId",{unique:false});s.createIndex("sessionId","sessionId",{unique:false});s.createIndex("shotId","shotId",{unique:false});}if(!d.objectStoreNames.contains("sequenceVideos")){const s=d.createObjectStore("sequenceVideos",{keyPath:"sequenceId"});s.createIndex("athleteId","athleteId",{unique:false});}};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||new Error("No se pudo abrir la base local"));r.onblocked=()=>reject(new Error("Cierra otras pestañas de Arquería Visión para actualizar la base."));});return this.promise;}
  async get(n,id){const d=await this.open(),t=d.transaction(n,"readonly");return requestResult(t.objectStore(n).get(id));}
  async getAll(n){const d=await this.open(),t=d.transaction(n,"readonly");return requestResult(t.objectStore(n).getAll());}
  async put(n,v){if(!STORES.includes(n))throw new Error("Almacén no válido.");const d=await this.open(),t=d.transaction([n,"syncChanges"],"readwrite");t.objectStore(n).put(v);recordSyncChange(t,n,entityId(n,v),"upsert");return new Promise((res,rej)=>{t.oncomplete=()=>res(v);t.onerror=()=>rej(t.error||new Error("No se pudo guardar"));t.onabort=()=>rej(t.error||new Error("Guardado cancelado"));});}
@@ -64,6 +64,36 @@ export class ArcheryDB{
    upserts[change.store].push({changeId:change.changeId,changedAt:change.changedAt,deviceId:change.deviceId,record:value});
   }
   return{format:"arqueria-vision-sync-delta",version:1,deviceId:currentDeviceId(),generatedAt:new Date().toISOString(),cursor:compact,upserts,deletes};
+ }
+
+ async importSyncDelta(delta){
+  const sourceDeviceId=delta?.deviceId;
+  const cursorRow=typeof sourceDeviceId==="string"?await this.get("syncCursors",sourceDeviceId):null;
+  const savedCursor=cursorRow?.lastChangeId||0;
+  const localData=Object.fromEntries(await Promise.all(STORES.map(async n=>[n,await this.getAll(n)])));
+  const prepared={...delta,upserts:{...delta?.upserts}};
+  for(const n of STORES)prepared.upserts[n]=(delta?.upserts?.[n]||[]).map(x=>({...x}));
+  for(const item of prepared.upserts.sequenceVideos){
+   if(typeof item.record?.blobDataUrl!=="string"||!item.record.blobDataUrl.startsWith("data:"))throw new Error("El paquete no contiene un video codificado de forma válida.");
+   const {blobDataUrl,...record}=item.record;
+   item.record={...record,blob:await dataUrlToBlob(blobDataUrl)};
+  }
+  const plan=planSyncDeltaApply(prepared,localData,savedCursor,currentDeviceId());
+  if(plan.alreadyApplied)return{...plan.summary,conflicts:[],alreadyApplied:true,lastChangeId:savedCursor};
+  const d=await this.open();
+  await new Promise((resolve,reject)=>{
+   const t=d.transaction([...STORES,"syncChanges","syncCursors","syncConflicts"],"readwrite");
+   for(const n of STORES)for(const row of plan.additions[n]){
+    t.objectStore(n).put(row);recordSyncChange(t,n,entityId(n,row),"upsert");
+   }
+   for(const conflict of plan.conflicts)t.objectStore("syncConflicts").add({
+    sourceDeviceId,sourceChangeId:conflict.incoming.changeId,store:conflict.store,entityId:conflict.id,
+    operation:conflict.operation,reason:conflict.reason,incoming:conflict.incoming,detectedAt:new Date().toISOString()
+   });
+   t.objectStore("syncCursors").put({deviceId:sourceDeviceId,lastChangeId:plan.nextCursor,lastSyncAt:new Date().toISOString()});
+   t.oncomplete=resolve;t.onerror=()=>reject(t.error||Error("No se pudo aplicar el paquete incremental."));t.onabort=()=>reject(t.error||Error("Importación incremental cancelada."));
+  });
+  return{...plan.summary,conflicts:plan.conflicts,alreadyApplied:false,lastChangeId:plan.nextCursor};
  }
  async deleteAthlete(id){
   const d=await this.open();
