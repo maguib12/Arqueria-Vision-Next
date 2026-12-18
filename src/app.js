@@ -268,6 +268,7 @@ async function renderCoachNotes(){
 let stopCurrentPosePlayback=()=>{};
 function adjudicationStatusLabel(status){return status==="complete"?"Completa":status==="partial"?"Parcial":status==="blocked"?"Bloqueada":"Pendiente";}
 const REVIEW_PHASES=[["preparation","Preparación"],["elevation","Elevación"],["opening","Apertura / tracción"],["anchor","Anclaje"],["aim","Apuntado / expansión"],["release","Suelta"],["followThrough","Seguimiento"]];
+const PHASE_ANNOTATION_GUIDE={preparation:"Desde la postura estable de preparación hasta el inicio de la elevación del arco.",elevation:"Desde que comienza a elevarse el arco hasta el inicio claro de la tracción.",opening:"Desde el inicio de la tracción/apertura hasta alcanzar la posición de anclaje.",anchor:"Intervalo en que se establece y mantiene el punto de anclaje antes de la expansión/apuntado.",aim:"Desde el inicio de la expansión o apuntado posterior al anclaje hasta el comienzo observable de la suelta.",release:"Acción visible de liberar la cuerda o activar el disparador; delimita solo lo que pueda observarse en el video.",followThrough:"Continuación del gesto inmediatamente posterior a la suelta hasta que el movimiento se estabiliza o termina la secuencia."};
 async function renderPhaseReview(){
  const root=$("#phase-review");if(!root||!selectedAthlete)return;
  const sequences=(await db.byIndex("poseSequences","athleteId",selectedAthlete.id)).filter(s=>s.bow===selectedAthlete.bow).sort((a,b)=>new Date(b.capturedAt)-new Date(a.capturedAt));
@@ -348,6 +349,7 @@ async function renderPhaseReview(){
   const secondIntervals=seq.phaseAnnotations?.second?.phases||{};
   const secondHeading=document.createElement("h4");secondHeading.textContent=revealPrimary?"Segunda anotación":"Anotación ciega · Entrenador B";fields.append(secondHeading);
   const secondNote=document.createElement("p");secondNote.className="muted";secondNote.textContent=revealPrimary?"La segunda anotación se conserva separada de la primera.":"Registra tu revisión sin consultar la anotación A. La interfaz no muestra sus intervalos ni sus evaluaciones.";fields.append(secondNote);
+  const rubricDetails=document.createElement("details");rubricDetails.className="phase-annotation-rubric";const rubricSummary=document.createElement("summary");rubricSummary.textContent="Guía operativa de definición de fases (protocolo v1)";rubricDetails.append(rubricSummary);const rubricList=document.createElement("ul");REVIEW_PHASES.forEach(([key,label])=>{const item=document.createElement("li");const strong=document.createElement("strong");strong.textContent=label+": ";item.append(strong,document.createTextNode(PHASE_ANNOTATION_GUIDE[key]));rubricList.append(item);});rubricDetails.append(rubricList);const rubricWarning=document.createElement("p");rubricWarning.className="muted";rubricWarning.textContent="Guía operativa para mejorar consistencia, no una rúbrica biomecánica validada. Si el límite no es observable con claridad, registra el intervalo solo si puedes justificarlo; no inventes un frame preciso.";rubricDetails.append(rubricWarning);fields.append(rubricDetails);
   const secondAnnotator=document.createElement("input");secondAnnotator.type="text";secondAnnotator.maxLength=100;secondAnnotator.className="second-annotator-id";secondAnnotator.placeholder="Nombre o identificador del entrenador B";secondAnnotator.value=seq.phaseAnnotations?.second?.annotatorId||"";secondAnnotator.setAttribute("aria-label","Identificación del segundo entrenador");fields.append(secondAnnotator);
   REVIEW_PHASES.forEach(([key,label])=>{
    const saved=secondIntervals[key]||{},row=document.createElement("div");row.className="phase-interval-row second-annotation-row";row.dataset.phase=key;
@@ -366,13 +368,13 @@ async function renderPhaseReview(){
     if(!a||!b){toast("Completa inicio y final en la segunda anotación.");return;}
     const frameStart=Number(a),frameEnd=Number(b);
     if(!Number.isInteger(frameStart)||!Number.isInteger(frameEnd)||frameStart<0||frameEnd<frameStart||frameEnd>=frames.length){toast("Revisa los índices de la segunda anotación.");return;}
-    phases[row.dataset.phase]={frameStart,frameEnd};
+    const startMs=frames[frameStart]?.timestampMs,endMs=frames[frameEnd]?.timestampMs;phases[row.dataset.phase]={frameStart,frameEnd,timestampStartMs:Number.isFinite(startMs)&&Number.isFinite(frames[0]?.timestampMs)?startMs-frames[0].timestampMs:null,timestampEndMs:Number.isFinite(endMs)&&Number.isFinite(frames[0]?.timestampMs)?endMs-frames[0].timestampMs:null};
    }
    if(!secondAnnotator.value.trim()){toast("Identifica al segundo entrenador antes de guardar.");return;}
    if(!Object.keys(phases).length){toast("Marca al menos una fase en la segunda anotación.");return;}
    const ordered=Object.entries(phases).sort((a,b)=>a[1].frameStart-b[1].frameStart);
    for(let i=1;i<ordered.length;i++)if(ordered[i][1].frameStart<=ordered[i-1][1].frameEnd){toast("La segunda anotación contiene intervalos superpuestos.");return;}
-   try{const latest=await db.get("poseSequences",seq.id);await db.put("poseSequences",{...latest,phaseAnnotations:{...(latest.phaseAnnotations||{}),second:{phases,annotatorId:secondAnnotator.value.trim(),annotationMode:"blind-ui",updatedAt:new Date().toISOString()}}});toast("Segunda anotación guardada por separado.");await renderPhaseReview();}
+   try{const latest=await db.get("poseSequences",seq.id);await db.put("poseSequences",{...latest,phaseAnnotations:{...(latest.phaseAnnotations||{}),second:{phases,annotatorId:secondAnnotator.value.trim(),annotationMode:"blind-ui",protocolVersion:"phase-rubric-v1",updatedAt:new Date().toISOString()}}});toast("Segunda anotación guardada por separado.");await renderPhaseReview();}
    catch(error){toast("No se pudo guardar la segunda anotación: "+error.message);}
   };fields.append(secondSave);
   if(revealPrimary){
