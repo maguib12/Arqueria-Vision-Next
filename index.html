@@ -94,6 +94,16 @@
         <div class="history-block"><div class="section-heading"><div><p class="eyebrow">PERFIL BIOMECÁNICO</p><h3>Línea base individual</h3></div></div><div id="athlete-baseline"><p class="muted">La línea base se construye con tus propias secuencias.</p></div></div>
         <div class="history-block"><div class="section-heading"><div><p class="eyebrow">EVOLUCIÓN ENTRE SESIONES</p><h3>Seguimiento longitudinal</h3></div></div><div id="longitudinal-trend"><p class="muted">La evolución se construye con secuencias de varias sesiones.</p></div></div>
         <div class="history-block"><div class="section-heading"><div><p class="eyebrow">ANÁLISIS INDIVIDUAL</p><h3>Comparación técnica de disparos</h3></div></div><div id="technical-comparison"><p class="muted">Vincula secuencias con flechas puntuadas para comparar.</p></div></div>
+        <div class="history-block" id="coach-notes"><div class="section-heading"><div><p class="eyebrow">CRITERIO DEL ENTRENADOR</p><h3>Bitácora técnica por sesión</h3></div></div>
+          <p class="muted">Registra observaciones humanas, fortalezas y acuerdos de trabajo. Estas notas no son generadas ni verificadas por el sistema.</p>
+          <div class="coach-note-form">
+            <label for="coach-note-session">Sesión</label><select id="coach-note-session"></select>
+            <label for="coach-observations">Observaciones técnicas</label><textarea id="coach-observations" rows="3" maxlength="2000" placeholder="Describe lo observado durante la sesión..."></textarea>
+            <label for="coach-strengths">Fortalezas observadas</label><textarea id="coach-strengths" rows="2" maxlength="1000" placeholder="Aspectos que conviene conservar..."></textarea>
+            <label for="coach-focus">Punto de trabajo acordado</label><textarea id="coach-focus" rows="2" maxlength="1000" placeholder="Un aspecto concreto para revisar..."></textarea>
+            <label for="coach-exercise">Ejercicio o tarea acordada</label><textarea id="coach-exercise" rows="2" maxlength="1000" placeholder="Ejercicio para la próxima práctica..."></textarea>
+            <button id="save-coach-note" class="button button-primary" type="button">Guardar anotación</button><p id="coach-note-status" class="muted">Selecciona una sesión.</p>
+          </div><div id="coach-note-history" class="coach-note-history"></div></div>
         <div class="history-block">
           <div class="section-heading"><div><p class="eyebrow">ACTIVIDAD RECIENTE</p><h3>Historial</h3></div></div>
           <div id="shot-history" class="history-list"><p class="muted">Aún no hay disparos registrados.</p></div>
