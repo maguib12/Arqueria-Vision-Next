@@ -157,3 +157,10 @@ test("does not flag one identity group assigned consistently to one partition",(
  const report=validateAthleteSplitIsolation([{id:"s1",athleteId:"a1",bow:"recurvo"},{id:"s2",athleteId:"a2",bow:"recurvo"}],athletes,"train","recurvo");
  assert.equal(report.issues.length,0);
 });
+
+
+test("checks identity-group leakage across bow modalities",()=>{
+ const athletes=[{id:"recurvo",bow:"recurvo",datasetSplit:"train",athleteIdentityGroupId:"person-2"},{id:"compuesto",bow:"compuesto",datasetSplit:"test",athleteIdentityGroupId:"person-2"}];
+ const report=validateAthleteSplitIsolation([{id:"s1",athleteId:"recurvo",bow:"recurvo"}],athletes,"train","recurvo");
+ assert.ok(report.issues.includes("identity-group-split-across-partitions:person-2:test,train"));
+});
