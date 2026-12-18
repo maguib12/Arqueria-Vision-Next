@@ -95,6 +95,41 @@ export class ArcheryDB{
   });
   return{...plan.summary,conflicts:plan.conflicts,alreadyApplied:false,lastChangeId:plan.nextCursor};
  }
+
+ async listSyncConflicts(){
+  const rows=await this.getAll("syncConflicts");
+  return rows.filter(row=>row.status!=="resolved").sort((a,b)=>Date.parse(b.detectedAt)-Date.parse(a.detectedAt));
+ }
+ async resolveSyncConflict(conflictId,resolution){
+  if(!Number.isSafeInteger(conflictId)||conflictId<1)throw new TypeError("Identificador de conflicto inválido.");
+  if(!["keep-local","accept-remote"].includes(resolution))throw new TypeError("Resolución de conflicto no válida.");
+  const d=await this.open();
+  return new Promise((resolve,reject)=>{
+   const t=d.transaction(["syncConflicts",...STORES,"syncChanges"],"readwrite");
+   const conflicts=t.objectStore("syncConflicts"),req=conflicts.get(conflictId);
+   req.onsuccess=()=>{
+    const conflict=req.result;
+    if(!conflict||conflict.status==="resolved"){t.abort();reject(new Error("El conflicto ya no está pendiente."));return;}
+    const incoming=conflict.incoming,store=conflict.store;
+    if(resolution==="accept-remote"){
+     if(incoming.operation==="delete"){
+      t.objectStore(store).delete(conflict.entityId);
+      recordSyncChange(t,store,conflict.entityId,"delete");
+     }else{
+      const row=incoming.record;
+      if(!row||entityId(store,row)!==conflict.entityId){t.abort();reject(new Error("El registro recibido no coincide con el conflicto."));return;}
+      t.objectStore(store).put(row);
+      recordSyncChange(t,store,conflict.entityId,"upsert");
+     }
+    }
+    conflict.status="resolved";conflict.resolution=resolution;conflict.resolvedAt=new Date().toISOString();
+    conflicts.put(conflict);
+   };
+   t.oncomplete=()=>resolve({conflictId,resolution});
+   t.onerror=()=>reject(t.error||new Error("No se pudo resolver el conflicto."));
+   t.onabort=()=>reject(t.error||new Error("Resolución cancelada."));
+  });
+ }
  async deleteAthlete(id){
   const d=await this.open();
   return new Promise((res,rej)=>{

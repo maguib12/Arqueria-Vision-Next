@@ -373,3 +373,11 @@ El panel de copia de seguridad permite importar paquetes incrementales JSON expo
 La importación agrega registros nuevos y omite los que ya son idénticos. Si un ID ya existe con contenido diferente, no sobrescribe el registro local: guarda un conflicto persistente con el dispositivo, entidad, operación y contenido entrante. Las eliminaciones (tombstones) tampoco borran automáticamente una fila local existente; se registran como conflicto para revisión. Los cambios aceptados se anotan en el diario local para poder exportarse posteriormente desde este dispositivo. La escritura de datos, conflictos y cursor de origen se confirma en una sola transacción IndexedDB.
 
 **Límites:** la recepción es manual mediante archivos; no hay sincronización automática, backend, cuentas ni nube. Los conflictos quedan almacenados para una futura interfaz de resolución, pero esta versión no los resuelve automáticamente. Para datos críticos, conserva copias completas antes de transferir paquetes.
+
+## Revisión y resolución de conflictos (v61)
+
+El panel de copia de seguridad muestra los conflictos recibidos que siguen pendientes. Para cada registro permite conservar explícitamente la versión local o aceptar la versión del dispositivo de origen. Aceptar la versión remota solicita confirmación y reemplaza el registro; aceptar una eliminación solicita confirmación antes de borrar la fila local. Conservar la versión local no modifica el registro.
+
+Las decisiones quedan guardadas con estado y fecha de resolución. Cuando se acepta una versión remota, la decisión también se registra en el diario local de cambios para que pueda propagarse en una exportación incremental posterior. Los conflictos resueltos dejan de aparecer en la bandeja pendiente, pero permanecen en IndexedDB como historial.
+
+Esta pantalla no sustituye una copia de seguridad y no realiza sincronización automática. La selección de una versión es una decisión explícita del usuario; se recomienda revisar el ID y el dispositivo de origen antes de aceptar una sustitución o eliminación.

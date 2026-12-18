@@ -1274,9 +1274,32 @@ try {
   toast("No se pudo iniciar el almacenamiento local");
 }
 
+
+async function renderSyncConflicts(){
+ const list=$("#sync-conflicts-list"),empty=$("#sync-conflicts-empty");if(!list||!empty)return;
+ const conflicts=await db.listSyncConflicts();list.replaceChildren();empty.hidden=conflicts.length>0;
+ for(const conflict of conflicts){
+  const card=document.createElement("article");card.className="sync-conflict-card";
+  const heading=document.createElement("h4");heading.textContent=(conflict.operation==="delete"?"Eliminación recibida":"Versiones diferentes")+" · "+conflict.store;
+  const details=document.createElement("p");details.textContent="Registro: "+conflict.entityId+" · Dispositivo origen: "+conflict.sourceDeviceId+" · Motivo: "+(conflict.reason==="local-record-exists"?"el registro local existe": "el registro local tiene contenido diferente")+".";
+  const incoming=document.createElement("p");const record=conflict.incoming?.record;const preview=record?(record.name||record.title||record.athleteName||"Registro recibido"):"El origen solicita eliminar este registro.";incoming.textContent="Versión recibida: "+preview;
+  const actions=document.createElement("div");actions.className="sync-conflict-actions";
+  const keep=document.createElement("button");keep.type="button";keep.className="button button-secondary";keep.textContent="Conservar versión local";keep.dataset.conflictId=String(conflict.conflictId);keep.dataset.resolution="keep-local";
+  const accept=document.createElement("button");accept.type="button";accept.className="button button-primary";accept.textContent=conflict.operation==="delete"?"Aceptar eliminación":"Aceptar versión recibida";accept.dataset.conflictId=String(conflict.conflictId);accept.dataset.resolution="accept-remote";
+  actions.append(keep,accept);card.append(heading,details,incoming,actions);list.append(card);
+ }
+}
+$("#sync-conflicts-list")?.addEventListener("click",async event=>{
+ const button=event.target.closest("button[data-conflict-id]");if(!button)return;
+ const id=Number(button.dataset.conflictId),resolution=button.dataset.resolution;
+ if(resolution==="accept-remote"&&!confirm("Esta acción reemplazará o eliminará el registro local en conflicto. ¿Confirmas?"))return;
+ button.disabled=true;
+ try{await db.resolveSyncConflict(id,resolution);await renderSyncConflicts();if(selectedAthlete)await renderAthleteData();await renderAthletes();toast(resolution==="keep-local"?"Se conservó la versión local.":"Se aceptó la versión recibida.");}
+ catch(error){button.disabled=false;toast("No se pudo resolver el conflicto: "+error.message);}
+});
 $("#export-sync-delta").addEventListener("click",async()=>{const cursorInput=$("#sync-delta-cursor"),status=$("#sync-delta-status");const cursor=Number(cursorInput.value);if(!Number.isSafeInteger(cursor)||cursor<0){toast("El cursor debe ser un entero no negativo.");return;}try{const delta=await db.exportChangesSince(cursor);const blob=new Blob([JSON.stringify(delta,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`arqueria-vision-delta-${delta.deviceId}-${delta.cursor.through}.json`;a.click();URL.revokeObjectURL(url);if(status)status.textContent="Cambios exportados: "+(Object.values(delta.upserts).reduce((n,rows)=>n+rows.length,0)+delta.deletes.length)+" · cursor anterior: "+delta.cursor.after+" · nuevo cursor: "+delta.cursor.through+". Guarda el nuevo cursor para la siguiente exportación de este dispositivo.";}catch(error){if(status)status.textContent="No se pudo exportar el delta: "+error.message;toast("Error al exportar cambios: "+error.message);}});
 $("#import-sync-delta-button").addEventListener("click",()=>$("#import-sync-delta-file").click());
-$("#import-sync-delta-file").addEventListener("change",async e=>{const file=e.target.files?.[0];if(!file)return;const status=$("#sync-import-status");try{const delta=JSON.parse(await file.text());if(!delta||delta.format!=="arqueria-vision-sync-delta")throw new Error("Selecciona un paquete incremental de Arquería Visión.");await shutdownCamera(true);const result=await db.importSyncDelta(delta);const summary=result.alreadyApplied?"Este paquete ya había sido aplicado.":"Agregados: "+result.addedCount+" · sin cambios: "+result.unchangedCount+" · conflictos: "+result.conflictCount+". Cursor del origen: "+result.lastChangeId+".";if(status)status.textContent=summary+(result.conflictCount?" Los conflictos se guardaron localmente y no se sobrescribieron datos.":"");if(!result.alreadyApplied){await renderAthletes();if(selectedAthlete)await renderAthleteData();}toast(result.conflictCount?"Cambios importados con conflictos protegidos.":"Cambios incrementales importados.");}catch(err){if(status)status.textContent="No se pudo importar el paquete: "+err.message;toast("Error al importar cambios: "+err.message);}finally{e.target.value="";}});
+$("#import-sync-delta-file").addEventListener("change",async e=>{const file=e.target.files?.[0];if(!file)return;const status=$("#sync-import-status");try{const delta=JSON.parse(await file.text());if(!delta||delta.format!=="arqueria-vision-sync-delta")throw new Error("Selecciona un paquete incremental de Arquería Visión.");await shutdownCamera(true);const result=await db.importSyncDelta(delta);const summary=result.alreadyApplied?"Este paquete ya había sido aplicado.":"Agregados: "+result.addedCount+" · sin cambios: "+result.unchangedCount+" · conflictos: "+result.conflictCount+". Cursor del origen: "+result.lastChangeId+".";if(status)status.textContent=summary+(result.conflictCount?" Los conflictos se guardaron localmente y no se sobrescribieron datos.":"");if(!result.alreadyApplied){await renderAthletes();if(selectedAthlete)await renderAthleteData();}await renderSyncConflicts();toast(result.conflictCount?"Cambios importados con conflictos protegidos.":"Cambios incrementales importados.");}catch(err){if(status)status.textContent="No se pudo importar el paquete: "+err.message;toast("Error al importar cambios: "+err.message);}finally{e.target.value="";}});
 $("#export-backup").addEventListener("click",async()=>{try{const data=await db.exportData();const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`arqueria-vision-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);toast("Copia de seguridad exportada");}catch(e){toast("No se pudo exportar: "+e.message);}});
 $("#import-backup-button").addEventListener("click",()=>$("#import-backup-file").click());
 $("#import-merge-backup-button").addEventListener("click",()=>$("#import-merge-backup-file").click());
@@ -1284,3 +1307,5 @@ $("#import-merge-backup-file").addEventListener("change",async e=>{const file=e.
 $("#import-backup-file").addEventListener("change",async e=>{const file=e.target.files?.[0];if(!file)return;try{const backup=JSON.parse(await file.text());db.validateBackup(backup);if(!confirm("Se reemplazarán todos los datos actuales de este dispositivo. ¿Deseas continuar?"))return;await shutdownCamera(false);await db.restoreData(backup);selectedAthlete=null;activeSession=null;$("#workspace").classList.add("hidden");await renderAthletes();toast("Copia restaurada correctamente");}catch(err){toast("No se pudo restaurar: "+err.message);}finally{e.target.value="";}});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&cameraCoach)shutdownCamera(true);});
 window.addEventListener("pagehide",()=>{if(cameraCoach)shutdownCamera(false);});
+
+renderSyncConflicts().catch(error=>console.warn("No se pudieron cargar conflictos de sincronización:",error));

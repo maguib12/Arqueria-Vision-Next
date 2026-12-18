@@ -166,3 +166,6 @@ footer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 
 .sync-delta-tools{display:grid;grid-template-columns:minmax(180px,260px) minmax(190px,max-content);gap:10px;align-items:end;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.sync-delta-tools label{display:grid;gap:6px;color:var(--muted);font-size:12px}.sync-delta-tools input{width:100%;min-height:44px}.sync-delta-tools #sync-delta-status{grid-column:1/-1;margin:0;overflow-wrap:anywhere;line-height:1.5}
 @media(max-width:650px){.sync-delta-tools{grid-template-columns:1fr}.sync-delta-tools button{width:100%}}
+
+.sync-conflicts{grid-column:1/-1;margin-top:12px;padding-top:14px;border-top:1px solid var(--line)}.sync-conflicts h3{margin:0 0 8px;font-size:15px}.sync-conflict-card{display:grid;gap:8px;margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:10px;background:#0c1928}.sync-conflict-card h4,.sync-conflict-card p{margin:0;overflow-wrap:anywhere}.sync-conflict-card h4{font-size:13px}.sync-conflict-card p{font-size:12px;line-height:1.45;color:var(--muted)}.sync-conflict-actions{display:flex;flex-wrap:wrap;gap:8px}.sync-conflict-actions .button{min-height:40px}
+@media(max-width:650px){.sync-conflict-actions{display:grid;grid-template-columns:1fr}.sync-conflict-actions .button{width:100%}}
