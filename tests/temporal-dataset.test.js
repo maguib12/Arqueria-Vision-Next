@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateAthleteSplitIsolation, validateCaptureFingerprintIsolation } from "../src/dataset-split.js";
+import { validateAthleteSplitIsolation, validateCaptureFingerprintIsolation, validateSessionEventIsolation } from "../src/dataset-split.js";
 import {
   buildTemporalWindows,
   comparePhaseAnnotations,
@@ -184,4 +184,25 @@ test("allows duplicate video files within the same partition",()=>{
  const athletes=[{id:"a1",datasetSplit:"train"},{id:"a2",datasetSplit:"train"}];
  const report=validateCaptureFingerprintIsolation([{id:"s1",athleteId:"a1",videoPresent:true,videoSha256:"same"},{id:"s2",athleteId:"a2",videoPresent:true,videoSha256:"same"}],athletes);
  assert.equal(report.issues.length,0);
+});
+
+
+test("blocks one manually grouped training event split across athletes partitions",()=>{
+ const athletes=[{id:"a1",datasetSplit:"train"},{id:"a2",datasetSplit:"test"}];
+ const sessions=[{id:"ss1",athleteId:"a1",eventGroupId:"event-1"},{id:"ss2",athleteId:"a2",eventGroupId:"event-1"}];
+ const sequences=[{id:"q1",athleteId:"a1",sessionId:"ss1"},{id:"q2",athleteId:"a2",sessionId:"ss2"}];
+ const report=validateSessionEventIsolation(sequences,sessions,athletes);
+ assert.equal(report.status,"blocked");
+ assert.ok(report.issues.includes("event-group-split-across-partitions:event-1:test,train"));
+});
+
+test("warns when a session has no manually assigned event group",()=>{
+ const report=validateSessionEventIsolation([{id:"q1",athleteId:"a1",sessionId:"ss1"}],[{id:"ss1",athleteId:"a1"}],[{id:"a1",datasetSplit:"train"}]);
+ assert.equal(report.status,"review");
+ assert.ok(report.warnings.includes("sessions-without-event-group:1"));
+});
+
+test("blocks a sequence linked to a session owned by another athlete",()=>{
+ const report=validateSessionEventIsolation([{id:"q1",athleteId:"a1",sessionId:"ss1"}],[{id:"ss1",athleteId:"a2",eventGroupId:"event-2"}],[{id:"a1",datasetSplit:"train"},{id:"a2",datasetSplit:"train"}]);
+ assert.ok(report.issues.includes("session-athlete-mismatch:q1"));
 });
