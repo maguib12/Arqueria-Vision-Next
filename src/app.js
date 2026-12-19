@@ -1370,7 +1370,7 @@ $("#video-import-save")?.addEventListener("click",async()=>{
 });
 
 
-let equipmentVideoUrl=null,equipmentFrameReady=false,equipmentDragStart=null,equipmentDragCurrent=null,equipmentStore=null,equipmentAnnotations=[],equipmentKeypoints=[],equipmentPointMode=false;
+let equipmentVideoUrl=null,equipmentFrameReady=false,equipmentDragStart=null,equipmentDragCurrent=null,equipmentStore=null,equipmentAnnotations=[],equipmentKeypoints=[],equipmentPointMode=false,equipmentEditingAnnotation=null,equipmentFrameImage=null;
 const equipmentVideo=$("#equipment-annotation-video-preview"),equipmentCanvas=$("#equipment-annotation-canvas"),equipmentContext=equipmentCanvas?.getContext("2d");
 function equipmentFramePoint(event){
  const rect=equipmentCanvas.getBoundingClientRect();
@@ -1378,8 +1378,8 @@ function equipmentFramePoint(event){
 }
 function redrawEquipmentFrame(){
  if(!equipmentFrameReady||!equipmentContext)return;
- equipmentContext.drawImage(equipmentVideo,0,0,equipmentCanvas.width,equipmentCanvas.height);
- const box=equipmentDragStart&&equipmentDragCurrent?{x1:Math.min(equipmentDragStart.x,equipmentDragCurrent.x),y1:Math.min(equipmentDragStart.y,equipmentDragCurrent.y),x2:Math.max(equipmentDragStart.x,equipmentDragCurrent.x),y2:Math.max(equipmentDragStart.y,equipmentDragCurrent.y)}:null;
+ equipmentContext.drawImage(equipmentFrameImage||equipmentVideo,0,0,equipmentCanvas.width,equipmentCanvas.height);
+ const savedBox=equipmentEditingAnnotation?.objects?.[0]?.box;const box=equipmentDragStart&&equipmentDragCurrent?{x1:Math.min(equipmentDragStart.x,equipmentDragCurrent.x),y1:Math.min(equipmentDragStart.y,equipmentDragCurrent.y),x2:Math.max(equipmentDragStart.x,equipmentDragCurrent.x),y2:Math.max(equipmentDragStart.y,equipmentDragCurrent.y)}:savedBox?{x1:savedBox.x1*equipmentCanvas.width,y1:savedBox.y1*equipmentCanvas.height,x2:savedBox.x2*equipmentCanvas.width,y2:savedBox.y2*equipmentCanvas.height}:null;
  if(box){equipmentContext.save();equipmentContext.strokeStyle="#36d6b0";equipmentContext.lineWidth=Math.max(2,equipmentCanvas.width/500);equipmentContext.strokeRect(box.x1,box.y1,box.x2-box.x1,box.y2-box.y1);equipmentContext.restore();}
  equipmentKeypoints.forEach(point=>{equipmentContext.save();equipmentContext.fillStyle="#ffcf5a";equipmentContext.strokeStyle="#172334";equipmentContext.lineWidth=Math.max(2,equipmentCanvas.width/700);equipmentContext.beginPath();equipmentContext.arc(point.x*equipmentCanvas.width,point.y*equipmentCanvas.height,Math.max(5,equipmentCanvas.width/180),0,Math.PI*2);equipmentContext.fill();equipmentContext.stroke();equipmentContext.font=Math.max(12,equipmentCanvas.width/80)+"px sans-serif";equipmentContext.fillText(point.name,point.x*equipmentCanvas.width+8,point.y*equipmentCanvas.height-8);equipmentContext.restore();});
 }
@@ -1388,6 +1388,27 @@ function equipmentBoxNormalized(){
  const x1=Math.min(equipmentDragStart.x,equipmentDragCurrent.x)/equipmentCanvas.width,y1=Math.min(equipmentDragStart.y,equipmentDragCurrent.y)/equipmentCanvas.height;
  const x2=Math.max(equipmentDragStart.x,equipmentDragCurrent.x)/equipmentCanvas.width,y2=Math.max(equipmentDragStart.y,equipmentDragCurrent.y)/equipmentCanvas.height;
  return{x1,y1,x2,y2};
+}
+function loadEquipmentAnnotationForEdit(annotation){
+ const asset=annotation.image?.assetDataUrl;
+ if(!asset){$("#equipment-annotation-status").textContent="Esta anotación no contiene la imagen original y no se puede abrir para edición.";return;}
+ const image=new Image();
+ image.onload=()=>{
+  equipmentEditingAnnotation=annotation;equipmentFrameImage=image;equipmentFrameReady=true;
+  equipmentCanvas.width=image.naturalWidth;equipmentCanvas.height=image.naturalHeight;
+  const object=annotation.objects?.[0];equipmentKeypoints=(object?.keypoints||[]).map(point=>({...point}));
+  equipmentDragStart=equipmentDragCurrent=null;equipmentVideo.pause();
+  $("#equipment-annotation-class").value=object?.class||"string";
+  $("#equipment-annotation-view").value=annotation.view;
+  $("#equipment-annotation-partition").value=annotation.datasetPartition||"train";
+  $("#equipment-annotation-keypoint").value=equipmentKeypoints[0]?.name||"upper-tip";
+  $("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";
+  $("#equipment-annotation-save").disabled=false;
+  $("#equipment-annotation-status").textContent="Editando anotación existente. Al guardar volverá a borrador y requerirá aprobación.";
+  redrawEquipmentFrame();
+ };
+ image.onerror=()=>{$("#equipment-annotation-status").textContent="No se pudo cargar la imagen guardada.";};
+ image.src=asset;
 }
 async function renderEquipmentAnnotations(){
  const root=$("#equipment-annotation-list");if(!root||!selectedAthlete)return;
@@ -1400,6 +1421,7 @@ async function renderEquipmentAnnotations(){
   const detail=document.createElement("p");detail.textContent=(EQUIPMENT_CLASS_LABELS[annotation.objects[0]?.class]||"Componente")+" · "+((annotation.timestampMs||0)/1000).toFixed(2)+" s";
   const status=document.createElement("span");status.className="count-pill";status.textContent=annotation.review.status==="approved"?"Aprobada":"Borrador";
   const actions=document.createElement("div");actions.className="form-row";
+  const edit=document.createElement("button");edit.type="button";edit.className="button button-secondary";edit.textContent="Editar";edit.addEventListener("click",()=>loadEquipmentAnnotationForEdit(annotation));actions.append(edit);
   if(annotation.review.status!=="approved"){
    const approve=document.createElement("button");approve.type="button";approve.className="button button-secondary";approve.textContent="Aprobar etiqueta";approve.addEventListener("click",async()=>{approve.disabled=true;try{const updated={...annotation,review:{...annotation.review,status:"approved",updatedAt:new Date().toISOString()}};await equipmentStore.put(updated);await renderEquipmentAnnotations();$("#equipment-annotation-status").textContent="Etiqueta aprobada por revisión humana."; }catch(error){approve.disabled=false;$("#equipment-annotation-status").textContent=error.message;}});actions.append(approve);
   }
@@ -1445,20 +1467,28 @@ $("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipment
 $("#equipment-annotation-point-mode")?.addEventListener("click",event=>{equipmentPointMode=!equipmentPointMode;event.currentTarget.textContent=equipmentPointMode?"Modo puntos activo · terminar":"Añadir puntos clave";$("#equipment-annotation-instructions").textContent=equipmentPointMode?"Toca la imagen para colocar el punto seleccionado. Cambia el nombre para añadir otro punto.":"Arrastra para dibujar la caja delimitadora del componente.";});
 $("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();});
 $("#equipment-annotation-save")?.addEventListener("click",async()=>{
- if(!selectedAthlete||!equipmentFrameReady||!equipmentVideo.paused||!equipmentStore)return;
- const box=equipmentBoxNormalized(),status=$("#equipment-annotation-status");
+ if(!selectedAthlete||!equipmentFrameReady||(!equipmentFrameImage&&!equipmentVideo.paused)||!equipmentStore)return;
+ const box=equipmentBoxNormalized()||(equipmentEditingAnnotation?.objects?.[0]?.box||null),status=$("#equipment-annotation-status");
  if(!box||box.x2-box.x1<.003||box.y2-box.y1<.003){status.textContent="Dibuja una caja válida alrededor del componente.";return;}
  const annotatorId=$("#equipment-annotation-name").value.trim();if(!annotatorId){status.textContent="Indica el ID del anotador antes de guardar.";return;}
  if(equipmentKeypoints.length<2){status.textContent="Coloca al menos dos puntos clave reales del componente antes de guardar.";return;}
- const imageCanvas=document.createElement("canvas");imageCanvas.width=equipmentCanvas.width;imageCanvas.height=equipmentCanvas.height;imageCanvas.getContext("2d").drawImage(equipmentVideo,0,0,imageCanvas.width,imageCanvas.height);
- const imageId=crypto.randomUUID(),objectId=crypto.randomUUID(),timestampMs=Math.round(equipmentVideo.currentTime*1000);
  try{
-  const annotation=createEquipmentAnnotation({bow:selectedAthlete.bow,athleteId:selectedAthlete.id,sequenceId:"manual-video-"+selectedAthlete.id,frameIndex:null,timestampMs,view:$("#equipment-annotation-view").value,
-   image:{id:imageId,width:imageCanvas.width,height:imageCanvas.height,assetDataUrl:imageCanvas.toDataURL("image/jpeg",.92)},annotatorId,status:"draft",
-   objects:[{id:objectId,class:$("#equipment-annotation-class").value,box,keypoints:equipmentKeypoints.map(point=>({...point}))}]});
-  annotation.datasetPartition=$("#equipment-annotation-partition").value;
-  await equipmentStore.put(annotation);equipmentDragStart=equipmentDragCurrent=null;equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();await renderEquipmentAnnotations();
-  status.textContent="Borrador guardado en la base de "+selectedAthlete.bow+". Apruébalo después de verificar la caja.";
+  let annotation;
+  if(equipmentEditingAnnotation){
+   const original=equipmentEditingAnnotation,object=original.objects[0];
+   annotation={...original,view:$("#equipment-annotation-view").value,datasetPartition:$("#equipment-annotation-partition").value,
+    objects:original.objects.map((item,index)=>index===0?{...item,class:$("#equipment-annotation-class").value,box,keypoints:equipmentKeypoints.map(point=>({...point}))}:item),
+    review:{...original.review,annotatorId,status:"draft",updatedAt:new Date().toISOString(),revision:(original.review.revision||0)+1}};
+  }else{
+   const imageCanvas=document.createElement("canvas");imageCanvas.width=equipmentCanvas.width;imageCanvas.height=equipmentCanvas.height;imageCanvas.getContext("2d").drawImage(equipmentVideo,0,0,imageCanvas.width,imageCanvas.height);
+   const timestampMs=Math.round(equipmentVideo.currentTime*1000);
+   annotation=createEquipmentAnnotation({bow:selectedAthlete.bow,athleteId:selectedAthlete.id,sequenceId:"manual-video-"+selectedAthlete.id,frameIndex:null,timestampMs,view:$("#equipment-annotation-view").value,
+    image:{id:crypto.randomUUID(),width:imageCanvas.width,height:imageCanvas.height,assetDataUrl:imageCanvas.toDataURL("image/jpeg",.92)},annotatorId,status:"draft",
+    objects:[{id:crypto.randomUUID(),class:$("#equipment-annotation-class").value,box,keypoints:equipmentKeypoints.map(point=>({...point}))}]});
+   annotation.datasetPartition=$("#equipment-annotation-partition").value;
+  }
+  await equipmentStore.put(annotation);equipmentEditingAnnotation=null;equipmentFrameImage=null;equipmentDragStart=equipmentDragCurrent=null;equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();await renderEquipmentAnnotations();
+  status.textContent="Anotación guardada como borrador. La versión editada debe aprobarse nuevamente.";
  }catch(error){status.textContent="No se pudo guardar: "+error.message;}
 });
 $("#equipment-annotation-export")?.addEventListener("click",async()=>{
