@@ -1396,7 +1396,7 @@ async function renderEquipmentAnnotations(){
  if(!equipmentAnnotations.length){const p=document.createElement("p");p.className="muted";p.textContent="No hay anotaciones para este arquero y modalidad.";root.append(p);return;}
  equipmentAnnotations.forEach(annotation=>{
   const item=document.createElement("article");item.className="equipment-annotation-item";
-  const detail=document.createElement("p");detail.textContent=EQUIPMENT_CLASS_LABELS[annotation.objects[0]?.class]||"Componente"+" · "+(annotation.timestampMs/1000).toFixed(2)+" s";
+  const detail=document.createElement("p");detail.textContent=(EQUIPMENT_CLASS_LABELS[annotation.objects[0]?.class]||"Componente")+" · "+((annotation.timestampMs||0)/1000).toFixed(2)+" s";
   const status=document.createElement("span");status.className="count-pill";status.textContent=annotation.review.status==="approved"?"Aprobada":"Borrador";
   const actions=document.createElement("div");actions.className="form-row";
   if(annotation.review.status!=="approved"){
@@ -1424,6 +1424,7 @@ equipmentVideo?.addEventListener("loadeddata",()=>{
  equipmentCanvas.width=equipmentVideo.videoWidth;equipmentCanvas.height=equipmentVideo.videoHeight;equipmentFrameReady=true;redrawEquipmentFrame();$("#equipment-annotation-save").disabled=false;
 });
 equipmentVideo?.addEventListener("timeupdate",()=>{if(equipmentVideo.paused)redrawEquipmentFrame();});
+equipmentVideo?.addEventListener("pause",()=>redrawEquipmentFrame());
 equipmentCanvas?.addEventListener("pointerdown",event=>{
  if(!equipmentFrameReady||!equipmentVideo.paused)return;
  equipmentCanvas.setPointerCapture(event.pointerId);equipmentDragStart=equipmentFramePoint(event);equipmentDragCurrent=equipmentDragStart;redrawEquipmentFrame();
