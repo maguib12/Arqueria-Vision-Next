@@ -8,7 +8,7 @@ export class EquipmentAnnotationStore{
  async list(athleteId){const db=await this.open(),tx=db.transaction("equipmentAnnotations","readonly");return requestResult(tx.objectStore("equipmentAnnotations").index("athleteId").getAll(athleteId));}
  async put(annotation){const validation=validateEquipmentAnnotation(annotation);if(validation.status==="blocked")throw new Error(validation.errors.join(", "));const db=await this.open(),tx=db.transaction("equipmentAnnotations","readwrite");tx.objectStore("equipmentAnnotations").put({...annotation,reviewStatus:annotation.review.status});return new Promise((resolve,reject)=>{tx.oncomplete=()=>resolve(annotation);tx.onerror=()=>reject(tx.error||new Error("No se pudo guardar la anotación."));tx.onabort=()=>reject(tx.error||new Error("Guardado cancelado."));});}
  async delete(id){const db=await this.open(),tx=db.transaction("equipmentAnnotations","readwrite");tx.objectStore("equipmentAnnotations").delete(id);return new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
- async export({athleteId,partition}){const rows=await this.list(athleteId);return buildEquipmentTrainingExport(rows,{bow:this.bow,partition});}
+ async export({athleteId,partition}){const rows=(await this.list(athleteId)).filter(row=>row.datasetPartition===partition);return buildEquipmentTrainingExport(rows,{bow:this.bow,partition});}
 }
 export const EQUIPMENT_CLASS_LABELS=Object.freeze({string:"Cuerda",upperLimb:"Pala superior",lowerLimb:"Pala inferior",grip:"Empuñadura",stabilizer:"Estabilizador",sight:"Mira"});
 export {EQUIPMENT_CLASSES};
