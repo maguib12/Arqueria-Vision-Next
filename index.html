@@ -115,7 +115,13 @@
   <label for="equipment-annotation-name">ID del anotador<input id="equipment-annotation-name" maxlength="80" placeholder="Entrenador / revisor"></label>
   <label for="equipment-annotation-partition">Partición<select id="equipment-annotation-partition"><option value="train">Entrenamiento</option><option value="validation">Validación</option><option value="test">Prueba</option></select></label>
  </div>
- <div class="equipment-annotation-stage"><canvas id="equipment-annotation-canvas" aria-label="Frame de video; arrastra para dibujar la caja del componente"></canvas></div>
+ <div class="equipment-keypoint-controls">
+  <label for="equipment-annotation-keypoint">Punto anatómico / referencia<select id="equipment-annotation-keypoint"><option value="upper-tip">Extremo superior</option><option value="lower-tip">Extremo inferior</option><option value="nock">Nock / punto de encaje</option><option value="grip-center">Centro de empuñadura</option><option value="sight-center">Centro de mira</option><option value="stabilizer-tip">Extremo estabilizador</option><option value="limb-root">Raíz de pala</option><option value="cam-center">Centro de leva</option><option value="cable-contact">Contacto de cable</option><option value="custom">Referencia personalizada</option></select></label>
+  <button id="equipment-annotation-point-mode" class="button button-secondary" type="button">Añadir puntos clave</button>
+  <button id="equipment-annotation-clear-points" class="button button-quiet" type="button">Borrar puntos</button>
+  <span id="equipment-annotation-point-count" class="muted">0 puntos clave</span>
+ </div>
+ <div class="equipment-annotation-stage"><canvas id="equipment-annotation-canvas" aria-label="Frame de video; dibuja caja y coloca puntos clave"></canvas></div>
  <p id="equipment-annotation-instructions" class="muted">Selecciona un video y pausa en el frame que deseas etiquetar. Arrastra sobre la imagen para dibujar una caja.</p>
  <div class="form-row"><button id="equipment-annotation-save" class="button button-primary" type="button" disabled>Guardar borrador</button><button id="equipment-annotation-clear" class="button button-quiet" type="button">Limpiar caja</button><button id="equipment-annotation-export" class="button button-secondary" type="button">Exportar aprobadas JSON</button></div>
  <div id="equipment-annotation-list" class="equipment-annotation-list" aria-live="polite"><p class="muted">No hay anotaciones cargadas.</p></div>
