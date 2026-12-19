@@ -965,6 +965,7 @@ async function renderAthleteData() {
   await renderLongitudinalTrend();
   await renderCoachNotes();
   await renderPhaseReview();
+  await renderEquipmentAnnotations();
   await renderDatasetCuration();
   await renderDatasetValidator();
   await renderSequenceQuality();
