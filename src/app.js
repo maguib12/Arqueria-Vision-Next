@@ -1370,7 +1370,7 @@ $("#video-import-save")?.addEventListener("click",async()=>{
 });
 
 
-let equipmentVideoUrl=null,equipmentFrameReady=false,equipmentDragStart=null,equipmentDragCurrent=null,equipmentStore=null,equipmentAnnotations=[],equipmentKeypoints=[],equipmentPointMode=false,equipmentEditingAnnotation=null,equipmentFrameImage=null;
+let equipmentVideoUrl=null,equipmentFrameReady=false,equipmentDragStart=null,equipmentDragCurrent=null,equipmentStore=null,equipmentAnnotations=[],equipmentKeypoints=[],equipmentPointMode=false,equipmentEditingAnnotation=null,equipmentFrameImage=null,equipmentEditGesture=null;
 const equipmentVideo=$("#equipment-annotation-video-preview"),equipmentCanvas=$("#equipment-annotation-canvas"),equipmentContext=equipmentCanvas?.getContext("2d");
 function equipmentFramePoint(event){
  const rect=equipmentCanvas.getBoundingClientRect();
@@ -1380,7 +1380,7 @@ function redrawEquipmentFrame(){
  if(!equipmentFrameReady||!equipmentContext)return;
  equipmentContext.drawImage(equipmentFrameImage||equipmentVideo,0,0,equipmentCanvas.width,equipmentCanvas.height);
  const savedBox=equipmentEditingAnnotation?.objects?.[0]?.box;const box=equipmentDragStart&&equipmentDragCurrent?{x1:Math.min(equipmentDragStart.x,equipmentDragCurrent.x),y1:Math.min(equipmentDragStart.y,equipmentDragCurrent.y),x2:Math.max(equipmentDragStart.x,equipmentDragCurrent.x),y2:Math.max(equipmentDragStart.y,equipmentDragCurrent.y)}:savedBox?{x1:savedBox.x1*equipmentCanvas.width,y1:savedBox.y1*equipmentCanvas.height,x2:savedBox.x2*equipmentCanvas.width,y2:savedBox.y2*equipmentCanvas.height}:null;
- if(box){equipmentContext.save();equipmentContext.strokeStyle="#36d6b0";equipmentContext.lineWidth=Math.max(2,equipmentCanvas.width/500);equipmentContext.strokeRect(box.x1,box.y1,box.x2-box.x1,box.y2-box.y1);equipmentContext.restore();}
+ if(box){equipmentContext.save();equipmentContext.strokeStyle="#36d6b0";equipmentContext.lineWidth=Math.max(2,equipmentCanvas.width/500);equipmentContext.strokeRect(box.x1,box.y1,box.x2-box.x1,box.y2-box.y1);if(equipmentEditingAnnotation){equipmentContext.fillStyle="#36d6b0";for(const [x,y] of [[box.x1,box.y1],[box.x2,box.y1],[box.x1,box.y2],[box.x2,box.y2]]){equipmentContext.fillRect(x-6,y-6,12,12);}}equipmentContext.restore();}
  equipmentKeypoints.forEach(point=>{equipmentContext.save();equipmentContext.fillStyle="#ffcf5a";equipmentContext.strokeStyle="#172334";equipmentContext.lineWidth=Math.max(2,equipmentCanvas.width/700);equipmentContext.beginPath();equipmentContext.arc(point.x*equipmentCanvas.width,point.y*equipmentCanvas.height,Math.max(5,equipmentCanvas.width/180),0,Math.PI*2);equipmentContext.fill();equipmentContext.stroke();equipmentContext.font=Math.max(12,equipmentCanvas.width/80)+"px sans-serif";equipmentContext.fillText(point.name,point.x*equipmentCanvas.width+8,point.y*equipmentCanvas.height-8);equipmentContext.restore();});
 }
 function equipmentBoxNormalized(){
@@ -1449,7 +1449,7 @@ equipmentVideo?.addEventListener("loadeddata",()=>{
 equipmentVideo?.addEventListener("timeupdate",()=>{if(equipmentVideo.paused)redrawEquipmentFrame();});
 equipmentVideo?.addEventListener("pause",()=>redrawEquipmentFrame());
 equipmentCanvas?.addEventListener("pointerdown",event=>{
- if(!equipmentFrameReady||!equipmentVideo.paused)return;
+ if(!equipmentFrameReady||(!equipmentFrameImage&&!equipmentVideo.paused))return;
  equipmentCanvas.setPointerCapture(event.pointerId);const point=equipmentFramePoint(event);
  if(equipmentPointMode){
   const name=$("#equipment-annotation-keypoint").value;
@@ -1457,11 +1457,31 @@ equipmentCanvas?.addEventListener("pointerdown",event=>{
   equipmentKeypoints.push({name,x:point.x/equipmentCanvas.width,y:point.y/equipmentCanvas.height,visibility:"visible"});
   $("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";redrawEquipmentFrame();return;
  }
+ if(equipmentEditingAnnotation){
+  const radius=Math.max(14,equipmentCanvas.width/45),nearPoint=equipmentKeypoints.map((item,index)=>({item,index,distance:Math.hypot(item.x*equipmentCanvas.width-point.x,item.y*equipmentCanvas.height-point.y)})).sort((a,b)=>a.distance-b.distance)[0];
+  if(nearPoint&&nearPoint.distance<=radius){equipmentEditGesture={type:"point",index:nearPoint.index};return;}
+  const b=equipmentEditingAnnotation.objects[0].box,px=point.x/equipmentCanvas.width,py=point.y/equipmentCanvas.height;
+  const corners=[["x1","y1"],["x2","y1"],["x1","y2"],["x2","y2"]].map(([x,y])=>({x,y,distance:Math.hypot((b[x]-px)*equipmentCanvas.width,(b[y]-py)*equipmentCanvas.height)})).sort((a,z)=>a.distance-z.distance);
+  if(corners[0].distance<=radius){equipmentEditGesture={type:"resize",corner:corners[0].x+":"+corners[0].y,origin:{...b}};return;}
+  if(px>=b.x1&&px<=b.x2&&py>=b.y1&&py<=b.y2){equipmentEditGesture={type:"box",origin:{...b},start:{x:px,y:py}};return;}
+ }
  equipmentDragStart=point;equipmentDragCurrent=equipmentDragStart;redrawEquipmentFrame();
 });
-equipmentCanvas?.addEventListener("pointermove",event=>{if(!equipmentDragStart)return;equipmentDragCurrent=equipmentFramePoint(event);redrawEquipmentFrame();});
-equipmentCanvas?.addEventListener("pointerup",event=>{if(!equipmentDragStart)return;equipmentDragCurrent=equipmentFramePoint(event);redrawEquipmentFrame();});
-$("#equipment-annotation-clear")?.addEventListener("click",()=>{equipmentDragStart=equipmentDragCurrent=null;redrawEquipmentFrame();});
+equipmentCanvas?.addEventListener("pointermove",event=>{
+ const point=equipmentFramePoint(event);
+ if(equipmentEditGesture){
+  const g=equipmentEditGesture,px=point.x/equipmentCanvas.width,py=point.y/equipmentCanvas.height;
+  if(g.type==="point"){equipmentKeypoints[g.index]={...equipmentKeypoints[g.index],x:px,y:py};}
+  else if(g.type==="box"){const dx=px-g.start.x,dy=py-g.start.y,b=g.origin;equipmentEditingAnnotation.objects[0].box={x1:Math.max(0,Math.min(1,b.x1+dx)),y1:Math.max(0,Math.min(1,b.y1+dy)),x2:Math.max(0,Math.min(1,b.x2+dx)),y2:Math.max(0,Math.min(1,b.y2+dy))};}
+  else if(g.type==="resize"){const [x,y]=g.corner.split(":"),b={...g.origin};b[x]=px;b[y]=py;equipmentEditingAnnotation.objects[0].box={x1:Math.max(0,Math.min(b.x1,b.x2)),y1:Math.max(0,Math.min(b.y1,b.y2)),x2:Math.min(1,Math.max(b.x1,b.x2)),y2:Math.min(1,Math.max(b.y1,b.y2))};}
+  redrawEquipmentFrame();return;
+ }
+ if(!equipmentDragStart)return;equipmentDragCurrent=point;redrawEquipmentFrame();
+});
+const finishGesture=()=>{if(equipmentEditGesture){equipmentEditGesture=null;$("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";return;}if(equipmentDragStart){redrawEquipmentFrame();}};
+equipmentCanvas?.addEventListener("pointerup",finishGesture);
+equipmentCanvas?.addEventListener("pointercancel",finishGesture);
+$("#equipment-annotation-clear")?.addEventListener("click",()=>{if(equipmentEditingAnnotation){equipmentEditingAnnotation.objects[0].box={x1:0,y1:0,x2:0,y2:0};equipmentEditingAnnotation.objects[0].box=null;}equipmentDragStart=equipmentDragCurrent=null;redrawEquipmentFrame();});
 $("#equipment-annotation-point-mode")?.addEventListener("click",event=>{equipmentPointMode=!equipmentPointMode;event.currentTarget.textContent=equipmentPointMode?"Modo puntos activo · terminar":"Añadir puntos clave";$("#equipment-annotation-instructions").textContent=equipmentPointMode?"Toca la imagen para colocar el punto seleccionado. Cambia el nombre para añadir otro punto.":"Arrastra para dibujar la caja delimitadora del componente.";});
 $("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();});
 $("#equipment-annotation-point-mode")?.addEventListener("click",event=>{equipmentPointMode=!equipmentPointMode;event.currentTarget.textContent=equipmentPointMode?"Modo puntos activo · terminar":"Añadir puntos clave";$("#equipment-annotation-instructions").textContent=equipmentPointMode?"Toca la imagen para colocar el punto seleccionado. Cambia el nombre para añadir otro punto.":"Arrastra para dibujar la caja delimitadora del componente.";});
