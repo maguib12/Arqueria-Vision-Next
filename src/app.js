@@ -1427,11 +1427,20 @@ equipmentVideo?.addEventListener("timeupdate",()=>{if(equipmentVideo.paused)redr
 equipmentVideo?.addEventListener("pause",()=>redrawEquipmentFrame());
 equipmentCanvas?.addEventListener("pointerdown",event=>{
  if(!equipmentFrameReady||!equipmentVideo.paused)return;
- equipmentCanvas.setPointerCapture(event.pointerId);equipmentDragStart=equipmentFramePoint(event);equipmentDragCurrent=equipmentDragStart;redrawEquipmentFrame();
+ equipmentCanvas.setPointerCapture(event.pointerId);const point=equipmentFramePoint(event);
+ if(equipmentPointMode){
+  const name=$("#equipment-annotation-keypoint").value;
+  equipmentKeypoints=equipmentKeypoints.filter(item=>item.name!==name);
+  equipmentKeypoints.push({name,x:point.x/equipmentCanvas.width,y:point.y/equipmentCanvas.height,visibility:"visible"});
+  $("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";redrawEquipmentFrame();return;
+ }
+ equipmentDragStart=point;equipmentDragCurrent=equipmentDragStart;redrawEquipmentFrame();
 });
 equipmentCanvas?.addEventListener("pointermove",event=>{if(!equipmentDragStart)return;equipmentDragCurrent=equipmentFramePoint(event);redrawEquipmentFrame();});
 equipmentCanvas?.addEventListener("pointerup",event=>{if(!equipmentDragStart)return;equipmentDragCurrent=equipmentFramePoint(event);redrawEquipmentFrame();});
-$("#equipment-annotation-clear")?.addEventListener("click",()=>{equipmentDragStart=equipmentDragCurrent=null;redrawEquipmentFrame();});\n$("#equipment-annotation-point-mode")?.addEventListener("click",event=>{equipmentPointMode=!equipmentPointMode;event.currentTarget.textContent=equipmentPointMode?"Modo puntos activo · terminar":"Añadir puntos clave";$("#equipment-annotation-instructions").textContent=equipmentPointMode?"Toca la imagen para colocar el punto seleccionado. Cambia el nombre para añadir otro punto.":"Arrastra para dibujar la caja delimitadora del componente.";});\n$("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();});
+$("#equipment-annotation-clear")?.addEventListener("click",()=>{equipmentDragStart=equipmentDragCurrent=null;redrawEquipmentFrame();});
+$("#equipment-annotation-point-mode")?.addEventListener("click",event=>{equipmentPointMode=!equipmentPointMode;event.currentTarget.textContent=equipmentPointMode?"Modo puntos activo · terminar":"Añadir puntos clave";$("#equipment-annotation-instructions").textContent=equipmentPointMode?"Toca la imagen para colocar el punto seleccionado. Cambia el nombre para añadir otro punto.":"Arrastra para dibujar la caja delimitadora del componente.";});
+$("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();});\n$("#equipment-annotation-point-mode")?.addEventListener("click",event=>{equipmentPointMode=!equipmentPointMode;event.currentTarget.textContent=equipmentPointMode?"Modo puntos activo · terminar":"Añadir puntos clave";$("#equipment-annotation-instructions").textContent=equipmentPointMode?"Toca la imagen para colocar el punto seleccionado. Cambia el nombre para añadir otro punto.":"Arrastra para dibujar la caja delimitadora del componente.";});\n$("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();});
 $("#equipment-annotation-save")?.addEventListener("click",async()=>{
  if(!selectedAthlete||!equipmentFrameReady||!equipmentVideo.paused||!equipmentStore)return;
  const box=equipmentBoxNormalized(),status=$("#equipment-annotation-status");
