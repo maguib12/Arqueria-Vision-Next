@@ -182,3 +182,16 @@ footer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 
 /* Revisión de video: el video y el canvas comparten exactamente la misma superficie. */
 .pose-review-video-heading{display:grid;gap:4px}.pose-review-video-heading p{margin:0}.pose-sequence-overlay-stage{position:relative!important;display:block!important;width:100%!important;overflow:hidden!important;isolation:isolate!important;background:#050b12!important}.pose-sequence-overlay-stage video.pose-sequence-video{position:absolute!important;inset:0!important;display:block!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain!important;z-index:1!important}.pose-sequence-overlay-stage canvas.pose-sequence-preview{position:absolute!important;inset:0!important;display:block!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain!important;background:transparent!important;z-index:2!important;pointer-events:none!important}.pose-sequence-overlay-stage video.pose-sequence-video:not([controls]){outline:0!important}.pose-player-controls .button{touch-action:manipulation}
+
+
+/* Human equipment annotation workspace */
+.equipment-annotation-panel{margin-top:22px;padding:16px;background:var(--panel, #142235);border:1px solid var(--line);border-radius:14px}
+.equipment-annotation-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:12px 0}
+.equipment-annotation-controls label{display:grid;gap:6px;font-size:13px;color:var(--muted)}
+.equipment-annotation-controls select,.equipment-annotation-controls input{width:100%;min-width:0}
+.equipment-annotation-stage{width:100%;max-height:70vh;overflow:auto;display:flex;justify-content:center;align-items:center;background:#07111d;border:1px solid var(--line);border-radius:12px;margin:12px 0}
+#equipment-annotation-canvas{display:block;max-width:100%;max-height:70vh;width:auto;height:auto;touch-action:none;cursor:crosshair}
+.equipment-annotation-list{display:grid;gap:8px;margin-top:14px}
+.equipment-annotation-item{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px;background:#0c1928;border:1px solid var(--line);border-radius:10px}
+.equipment-annotation-item p{margin:0}
+@media(max-width:600px){.equipment-annotation-panel{padding:12px}.equipment-annotation-item{align-items:flex-start;flex-direction:column}.equipment-annotation-stage{max-height:55vh}#equipment-annotation-canvas{max-height:55vh}}
