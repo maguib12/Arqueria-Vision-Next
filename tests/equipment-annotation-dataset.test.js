@@ -24,3 +24,16 @@ test("does not export draft labels as ground truth",()=>{
  const payload=buildEquipmentTrainingExport([draft],{bow:"compuesto",partition:"validation"});
  assert.equal(payload.annotations.length,0);assert.equal(payload.manifest.reviewRequiredCount,1);
 });
+
+test("rejects keypoints outside normalized frame and duplicate object ids",()=>{
+ const a=make();a.objects[0].keypoints[0].x=1.2;
+ assert.ok(validateEquipmentAnnotation(a).errors.some(x=>x.startsWith("invalid-keypoint")));
+ const b=make();b.objects.push({...b.objects[0]});
+ assert.ok(validateEquipmentAnnotation(b).errors.includes("missing-or-duplicate-object-id"));
+});
+test("approved annotations validate as ready only with valid keypoints",()=>{
+ const a=make("recurvo","approved");
+ assert.equal(validateEquipmentAnnotation(a).status,"ready");
+ a.objects[0].keypoints=[];
+ assert.ok(validateEquipmentAnnotation(a).errors.some(x=>x.startsWith("insufficient-keypoints")));
+});
