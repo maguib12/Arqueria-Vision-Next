@@ -195,3 +195,7 @@ footer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 .equipment-annotation-item{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px;background:#0c1928;border:1px solid var(--line);border-radius:10px}
 .equipment-annotation-item p{margin:0}
 @media(max-width:600px){.equipment-annotation-panel{padding:12px}.equipment-annotation-item{align-items:flex-start;flex-direction:column}.equipment-annotation-stage{max-height:55vh}#equipment-annotation-canvas{max-height:55vh}}
+
+.equipment-keypoint-controls{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:10px 0}
+.equipment-keypoint-controls label{display:grid;gap:6px;min-width:min(100%,240px);font-size:13px;color:var(--muted)}
+.equipment-keypoint-controls select{width:100%}
