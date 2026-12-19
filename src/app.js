@@ -1370,7 +1370,7 @@ $("#video-import-save")?.addEventListener("click",async()=>{
 });
 
 
-let equipmentVideoUrl=null,equipmentFrameReady=false,equipmentDragStart=null,equipmentDragCurrent=null,equipmentStore=null,equipmentAnnotations=[];
+let equipmentVideoUrl=null,equipmentFrameReady=false,equipmentDragStart=null,equipmentDragCurrent=null,equipmentStore=null,equipmentAnnotations=[],equipmentKeypoints=[],equipmentPointMode=false;
 const equipmentVideo=$("#equipment-annotation-video-preview"),equipmentCanvas=$("#equipment-annotation-canvas"),equipmentContext=equipmentCanvas?.getContext("2d");
 function equipmentFramePoint(event){
  const rect=equipmentCanvas.getBoundingClientRect();
@@ -1380,7 +1380,7 @@ function redrawEquipmentFrame(){
  if(!equipmentFrameReady||!equipmentContext)return;
  equipmentContext.drawImage(equipmentVideo,0,0,equipmentCanvas.width,equipmentCanvas.height);
  const box=equipmentDragStart&&equipmentDragCurrent?{x1:Math.min(equipmentDragStart.x,equipmentDragCurrent.x),y1:Math.min(equipmentDragStart.y,equipmentDragCurrent.y),x2:Math.max(equipmentDragStart.x,equipmentDragCurrent.x),y2:Math.max(equipmentDragStart.y,equipmentDragCurrent.y)}:null;
- if(box){equipmentContext.save();equipmentContext.strokeStyle="#36d6b0";equipmentContext.lineWidth=Math.max(2,equipmentCanvas.width/500);equipmentContext.strokeRect(box.x1,box.y1,box.x2-box.x1,box.y2-box.y1);equipmentContext.restore();}
+ if(box){equipmentContext.save();equipmentContext.strokeStyle="#36d6b0";equipmentContext.lineWidth=Math.max(2,equipmentCanvas.width/500);equipmentContext.strokeRect(box.x1,box.y1,box.x2-box.x1,box.y2-box.y1);equipmentContext.restore();}\n equipmentKeypoints.forEach(point=>{equipmentContext.save();equipmentContext.fillStyle="#ffcf5a";equipmentContext.strokeStyle="#172334";equipmentContext.lineWidth=Math.max(2,equipmentCanvas.width/700);equipmentContext.beginPath();equipmentContext.arc(point.x*equipmentCanvas.width,point.y*equipmentCanvas.height,Math.max(5,equipmentCanvas.width/180),0,Math.PI*2);equipmentContext.fill();equipmentContext.stroke();equipmentContext.font=Math.max(12,equipmentCanvas.width/80)+"px sans-serif";equipmentContext.fillText(point.name,point.x*equipmentCanvas.width+8,point.y*equipmentCanvas.height-8);equipmentContext.restore();});
 }
 function equipmentBoxNormalized(){
  if(!equipmentDragStart||!equipmentDragCurrent)return null;
@@ -1431,20 +1431,20 @@ equipmentCanvas?.addEventListener("pointerdown",event=>{
 });
 equipmentCanvas?.addEventListener("pointermove",event=>{if(!equipmentDragStart)return;equipmentDragCurrent=equipmentFramePoint(event);redrawEquipmentFrame();});
 equipmentCanvas?.addEventListener("pointerup",event=>{if(!equipmentDragStart)return;equipmentDragCurrent=equipmentFramePoint(event);redrawEquipmentFrame();});
-$("#equipment-annotation-clear")?.addEventListener("click",()=>{equipmentDragStart=equipmentDragCurrent=null;redrawEquipmentFrame();});
+$("#equipment-annotation-clear")?.addEventListener("click",()=>{equipmentDragStart=equipmentDragCurrent=null;redrawEquipmentFrame();});\n$("#equipment-annotation-point-mode")?.addEventListener("click",event=>{equipmentPointMode=!equipmentPointMode;event.currentTarget.textContent=equipmentPointMode?"Modo puntos activo · terminar":"Añadir puntos clave";$("#equipment-annotation-instructions").textContent=equipmentPointMode?"Toca la imagen para colocar el punto seleccionado. Cambia el nombre para añadir otro punto.":"Arrastra para dibujar la caja delimitadora del componente.";});\n$("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();});
 $("#equipment-annotation-save")?.addEventListener("click",async()=>{
  if(!selectedAthlete||!equipmentFrameReady||!equipmentVideo.paused||!equipmentStore)return;
  const box=equipmentBoxNormalized(),status=$("#equipment-annotation-status");
  if(!box||box.x2-box.x1<.003||box.y2-box.y1<.003){status.textContent="Dibuja una caja válida alrededor del componente.";return;}
  const annotatorId=$("#equipment-annotation-name").value.trim();if(!annotatorId){status.textContent="Indica el ID del anotador antes de guardar.";return;}
- const imageCanvas=document.createElement("canvas");imageCanvas.width=equipmentCanvas.width;imageCanvas.height=equipmentCanvas.height;imageCanvas.getContext("2d").drawImage(equipmentVideo,0,0,imageCanvas.width,imageCanvas.height);
+ if(equipmentKeypoints.length<2){status.textContent="Coloca al menos dos puntos clave reales del componente antes de guardar.";return;}\n const imageCanvas=document.createElement("canvas");imageCanvas.width=equipmentCanvas.width;imageCanvas.height=equipmentCanvas.height;imageCanvas.getContext("2d").drawImage(equipmentVideo,0,0,imageCanvas.width,imageCanvas.height);
  const imageId=crypto.randomUUID(),objectId=crypto.randomUUID(),timestampMs=Math.round(equipmentVideo.currentTime*1000);
  try{
   const annotation=createEquipmentAnnotation({bow:selectedAthlete.bow,athleteId:selectedAthlete.id,sequenceId:"manual-video-"+selectedAthlete.id,frameIndex:null,timestampMs,view:$("#equipment-annotation-view").value,
    image:{id:imageId,width:imageCanvas.width,height:imageCanvas.height,assetDataUrl:imageCanvas.toDataURL("image/jpeg",.92)},annotatorId,status:"draft",
-   objects:[{id:objectId,class:$("#equipment-annotation-class").value,box,keypoints:[{name:"box-top-left",x:box.x1,y:box.y1,visibility:"visible"},{name:"box-bottom-right",x:box.x2,y:box.y2,visibility:"visible"}]}]});
+   objects:[{id:objectId,class:$("#equipment-annotation-class").value,box,keypoints:equipmentKeypoints.map(point=>({...point}))}]});
   annotation.datasetPartition=$("#equipment-annotation-partition").value;
-  await equipmentStore.put(annotation);equipmentDragStart=equipmentDragCurrent=null;redrawEquipmentFrame();await renderEquipmentAnnotations();
+  await equipmentStore.put(annotation);equipmentDragStart=equipmentDragCurrent=null;equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();await renderEquipmentAnnotations();
   status.textContent="Borrador guardado en la base de "+selectedAthlete.bow+". Apruébalo después de verificar la caja.";
  }catch(error){status.textContent="No se pudo guardar: "+error.message;}
 });
