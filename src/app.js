@@ -15,7 +15,7 @@ import { compareShotConsistency } from "./shot-consistency.js";
 import { analyzeAthleteProgression } from "./athlete-progression.js";
 import { readDeviceProfile } from "./device-adaptation.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
-import { createEquipmentAnnotation } from "./equipment-annotation-dataset.js";
+import { createEquipmentAnnotation, findNearestSequenceFrameIndex } from "./equipment-annotation-dataset.js";
 import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS } from "./equipment-annotation-store.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -1533,7 +1533,7 @@ $("#equipment-annotation-save")?.addEventListener("click",async()=>{
    const imageCanvas=document.createElement("canvas");imageCanvas.width=equipmentCanvas.width;imageCanvas.height=equipmentCanvas.height;imageCanvas.getContext("2d").drawImage(equipmentVideo,0,0,imageCanvas.width,imageCanvas.height);
    const timestampMs=Math.round(equipmentVideo.currentTime*1000);
    const sequenceFrames=equipmentSourceSequence?.frames||[];
-   const frameIndex=equipmentSourceSequence?sequenceFrames.reduce((best,frame,index)=>Math.abs((frame.timestampMs??Infinity)-timestampMs)<Math.abs((sequenceFrames[best]?.timestampMs??Infinity)-timestampMs)?index:best,0):null;
+   const frameIndex=equipmentSourceSequence?findNearestSequenceFrameIndex(sequenceFrames,timestampMs):null;
    const linkedSequenceId=equipmentSourceSequence?.id||"manual-video-"+selectedAthlete.id;
    annotation=createEquipmentAnnotation({bow:selectedAthlete.bow,athleteId:selectedAthlete.id,sequenceId:linkedSequenceId,frameIndex,timestampMs,view:$("#equipment-annotation-view").value,
     image:{id:crypto.randomUUID(),width:imageCanvas.width,height:imageCanvas.height,assetDataUrl:imageCanvas.toDataURL("image/jpeg",.92)},annotatorId,status:"draft",
