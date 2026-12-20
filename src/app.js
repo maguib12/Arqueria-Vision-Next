@@ -16,7 +16,7 @@ import { analyzeAthleteProgression } from "./athlete-progression.js";
 import { readDeviceProfile } from "./device-adaptation.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
 import { createEquipmentAnnotation, findNearestSequenceFrameIndex } from "./equipment-annotation-dataset.js";
-import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS } from "./equipment-annotation-store.js";
+import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS, EQUIPMENT_CLASSES } from "./equipment-annotation-store.js";
 
 const $ = (selector) => document.querySelector(selector);
 let deferredInstallPrompt = null;
@@ -1441,6 +1441,8 @@ $("#equipment-annotation-use-sequence")?.addEventListener("click",async()=>{
 async function renderEquipmentAnnotations(){
  const root=$("#equipment-annotation-list");if(!root||!selectedAthlete)return;
  await renderEquipmentSequenceOptions();
+ const classSelect=$("#equipment-annotation-class"),allowedClasses=EQUIPMENT_CLASSES[selectedAthlete.bow]||[];
+ if(classSelect){const previous=classSelect.value;classSelect.replaceChildren(...allowedClasses.map(key=>{const option=document.createElement("option");option.value=key;option.textContent=EQUIPMENT_CLASS_LABELS[key]||key;return option;}));classSelect.value=allowedClasses.includes(previous)?previous:allowedClasses[0];}
  equipmentStore=new EquipmentAnnotationStore(selectedAthlete.bow);
  equipmentAnnotations=(await equipmentStore.list(selectedAthlete.id)).sort((a,b)=>(a.timestampMs||0)-(b.timestampMs||0));
  root.replaceChildren();
