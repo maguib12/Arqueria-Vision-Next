@@ -13,7 +13,9 @@ export const BOW_EQUIPMENT = Object.freeze({
       upperLimb: { label: "Pala superior", minAnchors: 2 },
       lowerLimb: { label: "Pala inferior", minAnchors: 2 },
       grip: { label: "Empuñadura", minAnchors: 2 },
-      stabilizer: { label: "Estabilizador", minAnchors: 2 },
+      stabilizer: { label: "Estabilizador (legado)", minAnchors: 2 },
+      longStabilizer: { label: "Estabilizador largo", minAnchors: 2 },
+      sideStabilizer: { label: "Estabilizadores laterales", minAnchors: 2 },
       sight: { label: "Mira", minAnchors: 2 }
     })
   }),
@@ -24,7 +26,13 @@ export const BOW_EQUIPMENT = Object.freeze({
       upperLimb: { label: "Pala superior", minAnchors: 2 },
       lowerLimb: { label: "Pala inferior", minAnchors: 2 },
       grip: { label: "Empuñadura", minAnchors: 2 },
-      stabilizer: { label: "Estabilizador", minAnchors: 2 },
+      stabilizer: { label: "Estabilizador (legado)", minAnchors: 2 },
+      longStabilizer: { label: "Estabilizador largo", minAnchors: 2 },
+      sideStabilizer: { label: "Estabilizadores laterales", minAnchors: 2 },
+      upperCable: { label: "Cable superior", minAnchors: 2 },
+      lowerCable: { label: "Cable inferior", minAnchors: 2 },
+      upperCam: { label: "Leva superior", minAnchors: 2 },
+      lowerCam: { label: "Leva inferior", minAnchors: 2 },
       sight: { label: "Mira", minAnchors: 2 }
     })
   })
