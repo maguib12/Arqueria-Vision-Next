@@ -1371,6 +1371,7 @@ $("#video-import-save")?.addEventListener("click",async()=>{
 
 
 let equipmentVideoUrl=null,equipmentFrameReady=false,equipmentDragStart=null,equipmentDragCurrent=null,equipmentStore=null,equipmentAnnotations=[],equipmentKeypoints=[],equipmentPointMode=false,equipmentEditingAnnotation=null,equipmentFrameImage=null,equipmentEditGesture=null;
+let equipmentSourceSequence=null,equipmentSourceVideoUrl=null;
 const equipmentVideo=$("#equipment-annotation-video-preview"),equipmentCanvas=$("#equipment-annotation-canvas"),equipmentContext=equipmentCanvas?.getContext("2d");
 function equipmentFramePoint(event){
  const rect=equipmentCanvas.getBoundingClientRect();
@@ -1410,8 +1411,36 @@ function loadEquipmentAnnotationForEdit(annotation){
  image.onerror=()=>{$("#equipment-annotation-status").textContent="No se pudo cargar la imagen guardada.";};
  image.src=asset;
 }
+async function renderEquipmentSequenceOptions(){
+ const select=$("#equipment-annotation-sequence");if(!select||!selectedAthlete)return;
+ const previous=select.value;
+ const [sequences,videos]=await Promise.all([db.byIndex("poseSequences","athleteId",selectedAthlete.id),db.byIndex("sequenceVideos","athleteId",selectedAthlete.id)]);
+ const videoById=new Map(videos.map(video=>[video.sequenceId,video]));
+ select.replaceChildren(new Option("Selecciona una secuencia con video",""));
+ sequences.filter(sequence=>sequence.bow===selectedAthlete.bow&&videoById.has(sequence.id)).sort((a,b)=>new Date(b.capturedAt)-new Date(a.capturedAt)).forEach(sequence=>{
+  const video=videoById.get(sequence.id);
+  select.add(new Option(dateLabel(sequence.capturedAt)+" · "+(CAMERA_VIEWS[sequence.cameraView]?.label||sequence.cameraView||"Vista") +" · "+(sequence.sampleCount||sequence.frames?.length||0)+" muestras · "+((video.size||0)/1048576).toFixed(1)+" MB",sequence.id));
+ });
+ if([...select.options].some(option=>option.value===previous))select.value=previous;
+}
+$("#equipment-annotation-use-sequence")?.addEventListener("click",async()=>{
+ const sequenceId=$("#equipment-annotation-sequence")?.value;
+ if(!sequenceId||!selectedAthlete)return;
+ try{
+  const [sequence,record]=await Promise.all([db.get("poseSequences",sequenceId),db.get("sequenceVideos",sequenceId)]);
+  if(!sequence||!record?.blob||sequence.athleteId!==selectedAthlete.id||sequence.bow!==selectedAthlete.bow){$("#equipment-annotation-status").textContent="No se encontró un video válido asociado a esa secuencia del perfil activo.";return;}
+  if(equipmentSourceVideoUrl)URL.revokeObjectURL(equipmentSourceVideoUrl);
+  equipmentSourceVideoUrl=URL.createObjectURL(record.blob);equipmentSourceSequence=sequence;
+  equipmentEditingAnnotation=null;equipmentFrameImage=null;equipmentKeypoints=[];equipmentDragStart=equipmentDragCurrent=null;
+  equipmentVideo.src=equipmentSourceVideoUrl;equipmentVideo.load();
+  $("#equipment-annotation-view").value=sequence.cameraView||"lateral-left";
+  $("#equipment-annotation-status").textContent="Secuencia vinculada. Pausa el video en el frame que deseas etiquetar.";
+  $("#equipment-annotation-point-count").textContent="0 puntos clave";
+ }catch(error){$("#equipment-annotation-status").textContent="No se pudo abrir la secuencia: "+error.message;}
+});
 async function renderEquipmentAnnotations(){
  const root=$("#equipment-annotation-list");if(!root||!selectedAthlete)return;
+ await renderEquipmentSequenceOptions();
  equipmentStore=new EquipmentAnnotationStore(selectedAthlete.bow);
  equipmentAnnotations=(await equipmentStore.list(selectedAthlete.id)).sort((a,b)=>(a.timestampMs||0)-(b.timestampMs||0));
  root.replaceChildren();
@@ -1502,7 +1531,10 @@ $("#equipment-annotation-save")?.addEventListener("click",async()=>{
   }else{
    const imageCanvas=document.createElement("canvas");imageCanvas.width=equipmentCanvas.width;imageCanvas.height=equipmentCanvas.height;imageCanvas.getContext("2d").drawImage(equipmentVideo,0,0,imageCanvas.width,imageCanvas.height);
    const timestampMs=Math.round(equipmentVideo.currentTime*1000);
-   annotation=createEquipmentAnnotation({bow:selectedAthlete.bow,athleteId:selectedAthlete.id,sequenceId:"manual-video-"+selectedAthlete.id,frameIndex:null,timestampMs,view:$("#equipment-annotation-view").value,
+   const sequenceFrames=equipmentSourceSequence?.frames||[];
+   const frameIndex=equipmentSourceSequence?sequenceFrames.reduce((best,frame,index)=>Math.abs((frame.timestampMs??Infinity)-timestampMs)<Math.abs((sequenceFrames[best]?.timestampMs??Infinity)-timestampMs)?index:best,0):null;
+   const linkedSequenceId=equipmentSourceSequence?.id||"manual-video-"+selectedAthlete.id;
+   annotation=createEquipmentAnnotation({bow:selectedAthlete.bow,athleteId:selectedAthlete.id,sequenceId:linkedSequenceId,frameIndex,timestampMs,view:$("#equipment-annotation-view").value,
     image:{id:crypto.randomUUID(),width:imageCanvas.width,height:imageCanvas.height,assetDataUrl:imageCanvas.toDataURL("image/jpeg",.92)},annotatorId,status:"draft",
     objects:[{id:crypto.randomUUID(),class:$("#equipment-annotation-class").value,box,keypoints:equipmentKeypoints.map(point=>({...point}))}]});
    annotation.datasetPartition=$("#equipment-annotation-partition").value;
