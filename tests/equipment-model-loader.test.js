@@ -11,7 +11,7 @@ test("bloquea la carga cuando no existe el manifiesto", async () => {
 });
 test("requiere un runtime real y manifiesto de la modalidad seleccionada", async () => {
   await assert.rejects(() => loadBowEquipmentDetector({ bow: "compuesto", fetchImpl: async () => response(manifest) }), /runtime de inferencia/);
-  await assert.rejects(() => loadBowEquipmentDetector({ bow: "recurvo", fetchImpl: async () => response(manifest), runtimeFactory: async () => ({ detect: async () => [] }) }), /modalidad-mismatch/);
+  await assert.rejects(() => loadBowEquipmentDetector({ bow: "recurvo", fetchImpl: async () => response(manifest), runtimeFactory: async () => ({ detect: async () => [] }) }), /model-modality-mismatch/);
 });
 test("entrega al runtime el archivo del modelo y devuelve detector validado", async () => {
   let runtimeArgs;
