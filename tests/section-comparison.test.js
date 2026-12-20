@@ -1,0 +1,8 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildSectionComparison } from "../src/section-comparison.js";
+const frame=(phase,value)=>({phase:{phase},metrics:{quality:"usable",metrics:{leftElbowAngle:{value,confidence:.9}}}});
+const seq=(id,view="lateral-left",values=[30,32])=>({id,athleteId:"a",bow:"recurvo",cameraView:view,captureSetup:{distanceCm:300,cameraHeightCm:120,downTiltDeg:0,framing:"full-body"},frames:[frame("before",values[0]),frame("during",values[1])]});
+test("compara medianas por video y separa perspectivas",()=>{const r=buildSectionComparison([seq("s1"),seq("s2","lateral-left",[40,42]),seq("s3","frontal")],{phase:"before"});assert.equal(r.status,"ready");assert.equal(r.groups.length,2);const g=r.groups.find(x=>x.cameraView==="lateral-left");assert.equal(g.videos.length,2);assert.equal(g.metrics[0].min,30);assert.equal(g.metrics[0].max,40);});
+test("descarta métricas de baja confianza sin inventar datos",()=>{const s=seq("s1");s.frames=[{phase:{phase:"before"},metrics:{quality:"usable",metrics:{leftElbowAngle:{value:55,confidence:.2}}}}];const r=buildSectionComparison([s],{phase:"before"});assert.equal(r.status,"insufficient-data");assert.equal(r.groups.length,0);});
+test("no mezcla configuraciones de captura distintas",()=>{const a=seq("a"),b=seq("b");b.captureSetup.distanceCm=450;const r=buildSectionComparison([a,b]);assert.equal(r.groups.length,0);});
