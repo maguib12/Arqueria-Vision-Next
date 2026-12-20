@@ -128,3 +128,27 @@ export function auditEquipmentDataset(annotations, { bow } = {}) {
   limitations: ["This report audits local human annotations only.", "Counts do not establish visual diversity, label correctness, or model performance.", "Training must remain separate by bow modality and athlete-level split."]
  };
 }
+
+/**
+ * Builds a self-contained JSON package for model-training handoff.
+ * Original frame data URLs are moved into an assets collection and referenced
+ * by stable image IDs. Missing frame bytes are reported, never fabricated.
+ */
+export function buildEquipmentTrainingPackage(annotations,{bow,partition,exportedAt=new Date().toISOString()}={}){
+ const base=buildEquipmentTrainingExport(annotations,{bow,partition,exportedAt});
+ const assets=[],assetIds=new Set(),missing=[];
+ const packaged=base.annotations.map(annotation=>{
+  const dataUrl=annotation.image?.assetDataUrl;
+  if(typeof dataUrl!=="string"||!/^data:image\\/(jpeg|png|webp);base64,/i.test(dataUrl)){
+   missing.push(annotation.image?.id||annotation.id);
+   return {...annotation,image:{...annotation.image,assetId:annotation.image?.id||annotation.id,assetIncluded:false,assetDataUrl:undefined}};
+  }
+  const assetId=annotation.image.id;
+  if(!assetIds.has(assetId)){assets.push({id:assetId,mimeType:dataUrl.slice(5,dataUrl.indexOf(";")),dataUrl});assetIds.add(assetId);}
+  const image={...annotation.image,assetId,assetIncluded:true};
+  delete image.assetDataUrl;
+  return {...annotation,image};
+ });
+ return {...base,annotations:packaged,assets,manifest:{...base.manifest,assetCount:assets.length,missingAssetCount:missing.length},missingAssets:missing,
+  limitations:[...base.limitations.filter(item=>!item.startsWith("This export does not include images")), "Image bytes are embedded as base64 data URLs in the assets array; convert them to files before training if required by the training pipeline.", "Annotations without stored image bytes remain listed in missingAssets and must be reacquired before training."]};
+}
