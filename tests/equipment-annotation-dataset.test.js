@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,findNearestSequenceFrameIndex,auditEquipmentDataset,EQUIPMENT_CLASSES} from "../src/equipment-annotation-dataset.js";
+import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,buildEquipmentTrainingPackage,findNearestSequenceFrameIndex,auditEquipmentDataset,EQUIPMENT_CLASSES} from "../src/equipment-annotation-dataset.js";
 const make=(bow="recurvo",status="approved")=>createEquipmentAnnotation({bow,athleteId:"ath-1",sequenceId:"seq-1",frameIndex:12,timestampMs:400,view:"lateral-left",
  image:{id:"frame-12",width:1920,height:1080},annotatorId:"coach-1",status,
  objects:[{id:"obj-1",class:"string",box:{x1:.2,y1:.1,x2:.8,y2:.9},keypoints:[{name:"nock",x:.3,y:.4,visibility:"visible"},{name:"tip",x:.7,y:.6,visibility:"visible"}]}]});
@@ -74,3 +74,19 @@ test("dataset audit reports empty modality without inventing coverage",()=>{
 });
 
 test("recurvo y compuesto tienen taxonomías distintas y conservan clases heredadas",()=>{\n const recurve=make("recurvo"),compound=make("compuesto");\n assert.ok(validateEquipmentAnnotation(recurve).status==="ready");\n assert.ok(EQUIPMENT_CLASSES.recurvo.includes("stabilizer"));\n assert.ok(EQUIPMENT_CLASSES.compuesto.includes("upperCam"));\n assert.ok(EQUIPMENT_CLASSES.compuesto.includes("lowerCable"));\n assert.ok(!EQUIPMENT_CLASSES.recurvo.includes("upperCam"));\n});\n
+test("training package embeds original frame assets and links them by stable image id",()=>{
+ const annotation=make("recurvo");
+ annotation.image.assetDataUrl="data:image/jpeg;base64,/9j/4AAQ";
+ const payload=buildEquipmentTrainingPackage([annotation],{bow:"recurvo",partition:"train"});
+ assert.equal(payload.manifest.assetCount,1);
+ assert.equal(payload.manifest.missingAssetCount,0);
+ assert.equal(payload.assets[0].id,"frame-12");
+ assert.equal(payload.annotations[0].image.assetId,"frame-12");
+ assert.equal(payload.annotations[0].image.assetDataUrl,undefined);
+});
+test("training package reports missing image bytes instead of fabricating assets",()=>{
+ const payload=buildEquipmentTrainingPackage([make("compuesto")],{bow:"compuesto",partition:"test"});
+ assert.equal(payload.manifest.assetCount,0);
+ assert.equal(payload.manifest.missingAssetCount,1);
+ assert.deepEqual(payload.missingAssets,["frame-12"]);
+});
