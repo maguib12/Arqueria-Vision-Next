@@ -139,7 +139,7 @@ export function buildEquipmentTrainingPackage(annotations,{bow,partition,exporte
  const assets=[],assetIds=new Set(),missing=[];
  const packaged=base.annotations.map(annotation=>{
   const dataUrl=annotation.image?.assetDataUrl;
-  if(typeof dataUrl!=="string"||!/^data:image\\/(jpeg|png|webp);base64,/i.test(dataUrl)){
+  if(typeof dataUrl!=="string"||!/^data:image\/(jpeg|png|webp);base64,/i.test(dataUrl)){
    missing.push(annotation.image?.id||annotation.id);
    return {...annotation,image:{...annotation.image,assetId:annotation.image?.id||annotation.id,assetIncluded:false,assetDataUrl:undefined}};
   }
