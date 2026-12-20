@@ -62,4 +62,11 @@ test("calcula eje geométrico en píxeles corrigiendo la relación de aspecto",(
  assert.equal(geometry.units,"pixels; not physical dimensions");
 });
 
-test("tracking compound accepts cables and cams but recurvo rejects them",()=>{\n const compound=new BowEquipmentTracker("compuesto");\n const result=compound.update({timestampMs:10,detections:[detection("upperCable"),detection("lowerCable"),detection("upperCam"),detection("lowerCam")]});\n assert.equal(result.components.upperCable.observed,true);assert.equal(result.components.lowerCam.observed,true);\n const recurvo=new BowEquipmentTracker("recurvo");\n const rejected=recurvo.update({timestampMs:10,detections:[detection("upperCable"),detection("upperCam")]});\n assert.equal(rejected.observedCount,0);assert.equal(rejected.quality,"insufficient");\n});\n
+test("tracking compound accepts cables and cams but recurvo rejects them",()=>{
+ const compound=new BowEquipmentTracker("compuesto");
+ const result=compound.update({timestampMs:10,detections:[detection("upperCable"),detection("lowerCable"),detection("upperCam"),detection("lowerCam")]});
+ assert.equal(result.components.upperCable.observed,true);assert.equal(result.components.lowerCam.observed,true);
+ const recurvo=new BowEquipmentTracker("recurvo");
+ const rejected=recurvo.update({timestampMs:10,detections:[detection("upperCable"),detection("upperCam")]});
+ assert.equal(rejected.observedCount,0);assert.equal(rejected.quality,"insufficient");
+});
