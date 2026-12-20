@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,findNearestSequenceFrameIndex} from "../src/equipment-annotation-dataset.js";
+import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,findNearestSequenceFrameIndex,auditEquipmentDataset} from "../src/equipment-annotation-dataset.js";
 const make=(bow="recurvo",status="approved")=>createEquipmentAnnotation({bow,athleteId:"ath-1",sequenceId:"seq-1",frameIndex:12,timestampMs:400,view:"lateral-left",
  image:{id:"frame-12",width:1920,height:1080},annotatorId:"coach-1",status,
  objects:[{id:"obj-1",class:"string",box:{x1:.2,y1:.1,x2:.8,y2:.9},keypoints:[{name:"nock",x:.3,y:.4,visibility:"visible"},{name:"tip",x:.7,y:.6,visibility:"visible"}]}]});
@@ -53,4 +53,22 @@ test("returns null when sequence timestamps cannot be mapped",()=>{
  assert.equal(findNearestSequenceFrameIndex([],100),null);
  assert.equal(findNearestSequenceFrameIndex([{timestampMs:NaN}],100),null);
  assert.equal(findNearestSequenceFrameIndex([{timestampMs:10}],-1),null);
+});
+
+test("audits approved component coverage and detects athlete split leakage",()=>{
+ const first=make("recurvo"); first.datasetPartition="train";
+ const second=make("recurvo"); second.id="ann-second"; second.datasetPartition="validation"; second.objects[0].id="obj-second"; second.sequenceId="seq-2";
+ const report=auditEquipmentDataset([first,second],{bow:"recurvo"});
+ assert.equal(report.annotationCount,2);
+ assert.equal(report.approvedAnnotationCount,2);
+ assert.equal(report.classes.string.approvedObjects,2);
+ assert.equal(report.classes.string.athleteCount,1);
+ assert.equal(report.partitionLeakage.length,1);
+ assert.equal(report.trainingReadiness,"blocked");
+});
+test("dataset audit reports empty modality without inventing coverage",()=>{
+ const report=auditEquipmentDataset([],{bow:"compuesto"});
+ assert.equal(report.annotationCount,0);
+ assert.equal(report.classes.cam,undefined);
+ assert.equal(report.trainingReadiness,"empty");
 });
