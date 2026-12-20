@@ -37,3 +37,8 @@ test("approved annotations validate as ready only with valid keypoints",()=>{
  a.objects[0].keypoints=[];
  assert.ok(validateEquipmentAnnotation(a).errors.some(x=>x.startsWith("insufficient-keypoints")));
 });
+
+test("rejects duplicate keypoint names within one object",()=>{
+ const a=make();a.objects[0].keypoints[1].name=a.objects[0].keypoints[0].name;
+ assert.ok(validateEquipmentAnnotation(a).errors.some(x=>x.startsWith("duplicate-keypoint-name")));
+});
