@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,findNearestSequenceFrameIndex,auditEquipmentDataset} from "../src/equipment-annotation-dataset.js";
+import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,findNearestSequenceFrameIndex,auditEquipmentDataset,EQUIPMENT_CLASSES} from "../src/equipment-annotation-dataset.js";
 const make=(bow="recurvo",status="approved")=>createEquipmentAnnotation({bow,athleteId:"ath-1",sequenceId:"seq-1",frameIndex:12,timestampMs:400,view:"lateral-left",
  image:{id:"frame-12",width:1920,height:1080},annotatorId:"coach-1",status,
  objects:[{id:"obj-1",class:"string",box:{x1:.2,y1:.1,x2:.8,y2:.9},keypoints:[{name:"nock",x:.3,y:.4,visibility:"visible"},{name:"tip",x:.7,y:.6,visibility:"visible"}]}]});
@@ -17,7 +17,7 @@ test("exports only approved annotations and separates bow modality",()=>{
  const recurve=make("recurvo"),compound=make("compuesto");
  const payload=buildEquipmentTrainingExport([recurve,compound],{bow:"recurvo",partition:"train"});
  assert.equal(payload.annotations.length,1);assert.equal(payload.annotations[0].bow,"recurvo");
- assert.deepEqual(payload.classes,["string","upperLimb","lowerLimb","grip","stabilizer","sight"]);
+ assert.deepEqual(payload.classes,["string","upperLimb","lowerLimb","grip","stabilizer","longStabilizer","sideStabilizer","sight"]);
 });
 test("does not export draft labels as ground truth",()=>{
  const draft=make("compuesto","draft");
@@ -72,3 +72,5 @@ test("dataset audit reports empty modality without inventing coverage",()=>{
  assert.equal(report.classes.cam,undefined);
  assert.equal(report.trainingReadiness,"empty");
 });
+
+test("recurvo y compuesto tienen taxonomías distintas y conservan clases heredadas",()=>{\n const recurve=make("recurvo"),compound=make("compuesto");\n assert.ok(validateEquipmentAnnotation(recurve).status==="ready");\n assert.ok(EQUIPMENT_CLASSES.recurvo.includes("stabilizer"));\n assert.ok(EQUIPMENT_CLASSES.compuesto.includes("upperCam"));\n assert.ok(EQUIPMENT_CLASSES.compuesto.includes("lowerCable"));\n assert.ok(!EQUIPMENT_CLASSES.recurvo.includes("upperCam"));\n});\n
