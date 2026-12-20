@@ -4,8 +4,8 @@
  * not generate detections and does not certify label accuracy.
  */
 export const EQUIPMENT_CLASSES=Object.freeze({
- recurvo:Object.freeze(["string","upperLimb","lowerLimb","grip","stabilizer","sight"]),
- compuesto:Object.freeze(["string","upperLimb","lowerLimb","grip","stabilizer","sight"])
+ recurvo:Object.freeze(["string","upperLimb","lowerLimb","grip","stabilizer","longStabilizer","sideStabilizer","sight"]),
+ compuesto:Object.freeze(["string","upperLimb","lowerLimb","grip","stabilizer","longStabilizer","sideStabilizer","upperCable","lowerCable","upperCam","lowerCam","sight"])
 });
 const point=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1;
 const box=b=>b&&[b.x1,b.y1,b.x2,b.y2].every(Number.isFinite)&&b.x1>=0&&b.y1>=0&&b.x2<=1&&b.y2<=1&&b.x2>b.x1&&b.y2>b.y1;
@@ -60,7 +60,7 @@ export function findNearestSequenceFrameIndex(frames, videoTimestampMs){
 }
 export function createEquipmentAnnotation({bow,athleteId,sequenceId,frameIndex,timestampMs,view,image,objects,annotatorId,protocolVersion="equipment-annotation-v1",status="draft"}){
  if(!EQUIPMENT_CLASSES[bow])throw new TypeError("Modalidad de arco no válida.");
- const annotation={id:globalThis.crypto?.randomUUID?.()||"ann-"+Date.now(),schemaVersion:1,bow,athleteId,sequenceId,
+ const annotation={id:globalThis.crypto?.randomUUID?.()||"ann-"+Date.now(),schemaVersion:2,bow,athleteId,sequenceId,
   frameIndex:Number.isInteger(frameIndex)&&frameIndex>=0?frameIndex:null,
   timestampMs:Number.isFinite(timestampMs)?timestampMs:null,view,image,objects,
   review:{annotatorId,status,protocolVersion,updatedAt:new Date().toISOString()}};
@@ -77,7 +77,7 @@ export function buildEquipmentTrainingExport(annotations,{bow,partition,exported
  const pending=reports.filter(r=>r.status!=="ready");
  if(blocked.length)throw new Error("Exportación bloqueada: hay "+blocked.length+" anotación(es) inválida(s).");
  const approved=selected.filter(a=>a.review?.status==="approved");
- return{format:"arqueria-vision-equipment-annotations",formatVersion:1,schemaVersion:1,exportedAt,bow,partition,
+ return{format:"arqueria-vision-equipment-annotations",formatVersion:2,schemaVersion:2,exportedAt,bow,partition,
   splitUnit:"athlete",classes:[...EQUIPMENT_CLASSES[bow]],annotations:approved,
   manifest:{annotationCount:approved.length,reviewRequiredCount:pending.length,sequenceCount:new Set(approved.map(a=>a.sequenceId)).size,athleteCount:new Set(approved.map(a=>a.athleteId)).size},
   limitations:["Only human-approved annotations are included as training labels.","Boxes and keypoints are normalized 2D image coordinates; they are not physical measurements.","Recurvo and compound datasets must be exported and trained separately.","This export does not include images; image assets must be packaged separately with stable IDs."]};
