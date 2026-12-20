@@ -11,7 +11,7 @@ export function buildSectionComparison(sequences, options={}) {
  const groupsMap=new Map(); let excluded=sequences.length-eligible.length;
  for(const sequence of eligible){
   const view=sequence.cameraView||"unknown",key=[sequence.bow,view,setupSignature(sequence.captureSetup)].join("|");
-  if(!groupsMap.has(key))groupsMap.set(key,{bow:sequence.bow,cameraView:view,setupKnown:!!sequence.captureSetup,setupSignature:setupSignature(sequence.captureSetup),videos:[]});
+  if(!groupsMap.has(key))groupsMap.set(key,{bow:sequence.bow,cameraView:view,setupKnown:Number.isFinite(sequence.captureSetup?.distanceCm)&&sequence.captureSetup.distanceCm>0&&Number.isFinite(sequence.captureSetup?.cameraHeightCm)&&sequence.captureSetup.cameraHeightCm>0&&Number.isFinite(sequence.captureSetup?.downTiltDeg)&&typeof sequence.captureSetup?.framing==="string"&&sequence.captureSetup.framing==="full-body",setupSignature:setupSignature(sequence.captureSetup),videos:[]});
   const values={}; let acceptedFrames=0;
   const interval=sequence.phaseIntervals?.phases?.[phase];
   for(let frameIndex=0;frameIndex<sequence.frames.length;frameIndex++){
@@ -37,7 +37,7 @@ export function buildSectionComparison(sequences, options={}) {
   const names=[...new Set(group.videos.flatMap(v=>Object.keys(v.metrics)))].filter(name=>group.videos.filter(v=>finite(v.metrics[name]?.median)).length>=2);
   const metrics=names.map(name=>{const values=group.videos.map(v=>v.metrics[name]?.median).filter(finite);return{name,videoCount:values.length,min:Math.min(...values),max:Math.max(...values),median:median(values),range:Math.max(...values)-Math.min(...values),videos:group.videos.filter(v=>finite(v.metrics[name]?.median)).map(v=>({sequenceId:v.sequenceId,value:v.metrics[name].median,sampleCount:v.metrics[name].sampleCount}))};});
   return {...group,metrics};
- });
+ }).filter(group=>group.metrics.length>0);
  return {status:groups.length?"ready":"insufficient-data",groups,excluded,phase,minConfidence};
 }
 export const SECTION_METRIC_LABELS={leftElbowAngle:"Ángulo codo izquierdo",rightElbowAngle:"Ángulo codo derecho",leftShoulderAngle:"Ángulo hombro izquierdo",rightShoulderAngle:"Ángulo hombro derecho",shoulderLineTilt:"Inclinación de hombros",eyeLineTilt:"Inclinación ocular",headTiltRelativeToShoulders:"Inclinación cabeza-hombros",headPitchAngle:"Inclinación adelante/atrás cabeza",headForwardOffset:"Adelantamiento de cabeza",leftWristToEyeDistance:"Distancia muñeca-ojo izquierda",rightWristToEyeDistance:"Distancia muñeca-ojo derecha",leftWristHeight:"Altura muñeca izquierda",rightWristHeight:"Altura muñeca derecha",shoulderHeightDifference:"Diferencia altura hombros",wristHeightDifference:"Diferencia altura muñecas"};
