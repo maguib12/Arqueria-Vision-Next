@@ -10,5 +10,5 @@ export class EquipmentAnnotationStore{
  async delete(id){const db=await this.open(),tx=db.transaction("equipmentAnnotations","readwrite");tx.objectStore("equipmentAnnotations").delete(id);return new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
  async export({athleteId,partition}){const rows=(await this.list(athleteId)).filter(row=>row.datasetPartition===partition);return buildEquipmentTrainingExport(rows,{bow:this.bow,partition});}
 }
-export const EQUIPMENT_CLASS_LABELS=Object.freeze({string:"Cuerda",upperLimb:"Pala superior",lowerLimb:"Pala inferior",grip:"Empuñadura",stabilizer:"Estabilizador",sight:"Mira"});
+export const EQUIPMENT_CLASS_LABELS=Object.freeze({string:"Cuerda",upperLimb:"Pala superior",lowerLimb:"Pala inferior",grip:"Empuñadura",stabilizer:"Estabilizador (legado)",longStabilizer:"Estabilizador largo",sideStabilizer:"Estabilizadores laterales",upperCable:"Cable superior",lowerCable:"Cable inferior",upperCam:"Leva superior",lowerCam:"Leva inferior",sight:"Mira"});
 export {EQUIPMENT_CLASSES};
