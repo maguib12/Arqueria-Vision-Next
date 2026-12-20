@@ -13,8 +13,13 @@ export function buildSectionComparison(sequences, options={}) {
   const view=sequence.cameraView||"unknown",key=[sequence.bow,view,setupSignature(sequence.captureSetup)].join("|");
   if(!groupsMap.has(key))groupsMap.set(key,{bow:sequence.bow,cameraView:view,setupKnown:!!sequence.captureSetup,setupSignature:setupSignature(sequence.captureSetup),videos:[]});
   const values={}; let acceptedFrames=0;
-  for(const frame of sequence.frames){
-   if(phase!=="all"&&frame.phase?.phase!==phase)continue;
+  const interval=sequence.phaseIntervals?.phases?.[phase];
+  for(let frameIndex=0;frameIndex<sequence.frames.length;frameIndex++){
+   const frame=sequence.frames[frameIndex];
+   if(phase!=="all"){
+    const intervalMatch=Number.isInteger(interval?.startFrame)&&Number.isInteger(interval?.endFrame)&&frameIndex>=interval.startFrame&&frameIndex<=interval.endFrame;
+    if(!intervalMatch&&frame.phase?.phase!==phase)continue;
+   }
    if(frame.metrics?.quality&&frame.metrics.quality!=="usable")continue;
    let frameUsed=false;
    for(const [metric,item] of Object.entries(frame.metrics?.metrics||{})){
@@ -28,6 +33,7 @@ export function buildSectionComparison(sequences, options={}) {
   groupsMap.get(key).videos.push({sequenceId:sequence.id,capturedAt:sequence.capturedAt||null,source:sequence.source||"recorded",sampleCount:acceptedFrames,metrics});
  }
  const groups=[...groupsMap.values()].filter(g=>g.videos.length).map(group=>{
+  group.videos.sort((a,b)=>Date.parse(a.capturedAt||0)-Date.parse(b.capturedAt||0));
   const names=[...new Set(group.videos.flatMap(v=>Object.keys(v.metrics)))].filter(name=>group.videos.filter(v=>finite(v.metrics[name]?.median)).length>=2);
   const metrics=names.map(name=>{const values=group.videos.map(v=>v.metrics[name]?.median).filter(finite);return{name,videoCount:values.length,min:Math.min(...values),max:Math.max(...values),median:median(values),range:Math.max(...values)-Math.min(...values),videos:group.videos.filter(v=>finite(v.metrics[name]?.median)).map(v=>({sequenceId:v.sequenceId,value:v.metrics[name].median,sampleCount:v.metrics[name].sampleCount}))};});
   return {...group,metrics};
