@@ -301,6 +301,7 @@ root.append(trace);
 
 async function renderSectionAnalysis(){
  const root=$("#section-analysis");if(!root||!selectedAthlete)return;
+ const createButton=$("#section-analysis-create");if(createButton&&!createButton.dataset.bound){createButton.dataset.bound="true";createButton.addEventListener("click",()=>{createButton.disabled=true;createButton.textContent="Actualizando…";renderSectionAnalysis().finally(()=>{createButton.disabled=false;createButton.textContent="Crear análisis de sección";});});}
  const [sequences,videos]=await Promise.all([db.byIndex("poseSequences","athleteId",selectedAthlete.id),db.byIndex("sequenceVideos","athleteId",selectedAthlete.id)]);
  const videoIds=new Set(videos.filter(v=>v.blob).map(v=>v.sequenceId));
  const available=sequences.filter(s=>s.bow===selectedAthlete.bow&&videoIds.has(s.id));
