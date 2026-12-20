@@ -1459,7 +1459,7 @@ async function renderEquipmentAnnotations(){
  });
 }
 $("#equipment-annotation-video")?.addEventListener("change",event=>{
- equipmentSourceSequence=null;equipmentSourceVideoUrl=null;
+ if(equipmentSourceVideoUrl)URL.revokeObjectURL(equipmentSourceVideoUrl);equipmentSourceSequence=null;equipmentSourceVideoUrl=null;
  const file=event.target.files?.[0];equipmentFrameReady=false;equipmentDragStart=equipmentDragCurrent=null;
  if(equipmentVideoUrl)URL.revokeObjectURL(equipmentVideoUrl);equipmentVideoUrl=null;
  if(!file){equipmentVideo.removeAttribute("src");return;}
