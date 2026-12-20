@@ -73,7 +73,16 @@ test("dataset audit reports empty modality without inventing coverage",()=>{
  assert.equal(report.trainingReadiness,"empty");
 });
 
-test("recurvo y compuesto tienen taxonomías distintas y conservan clases heredadas",()=>{\n const recurve=make("recurvo"),compound=make("compuesto");\n assert.ok(validateEquipmentAnnotation(recurve).status==="ready");\n assert.ok(EQUIPMENT_CLASSES.recurvo.includes("stabilizer"));\n assert.ok(EQUIPMENT_CLASSES.compuesto.includes("upperCam"));\n assert.ok(EQUIPMENT_CLASSES.compuesto.includes("lowerCable"));\n assert.ok(!EQUIPMENT_CLASSES.recurvo.includes("upperCam"));\n});\n
+test("recurvo y compuesto tienen taxonomías distintas y conservan clases heredadas",()=>{
+ const recurve=make("recurvo"),compound=make("compuesto");
+ assert.equal(validateEquipmentAnnotation(recurve).status,"ready");
+ assert.equal(validateEquipmentAnnotation(compound).status,"ready");
+ assert.ok(EQUIPMENT_CLASSES.recurvo.includes("stabilizer"));
+ assert.ok(EQUIPMENT_CLASSES.compuesto.includes("upperCam"));
+ assert.ok(EQUIPMENT_CLASSES.compuesto.includes("lowerCable"));
+ assert.ok(!EQUIPMENT_CLASSES.recurvo.includes("upperCam"));
+});
+
 test("training package embeds original frame assets and links them by stable image id",()=>{
  const annotation=make("recurvo");
  annotation.image.assetDataUrl="data:image/jpeg;base64,/9j/4AAQ";
