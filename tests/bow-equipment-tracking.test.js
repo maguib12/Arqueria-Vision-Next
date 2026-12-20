@@ -12,10 +12,10 @@ test("el rastreador identifica componentes y exige confianza y anclajes",()=>{
  const tracker=new BowEquipmentTracker("recurvo");
  const result=tracker.update({timestampMs:100,detections:[
   detection("string"),detection("upperLimb"),detection("lowerLimb"),
-  detection("grip"),detection("stabilizer"),detection("sight"),
+  detection("grip"),detection("stabilizer"),detection("longStabilizer"),detection("sideStabilizer"),detection("sight"),
   detection("grip",.5,.4)
  ]});
- assert.equal(result.quality,"complete");assert.equal(result.observedCount,6);
+ assert.equal(result.quality,"complete");assert.equal(result.observedCount,8);
  assert.equal(result.components.grip.confidence,.95);
 });
 test("no inventa coordenadas cuando el componente queda ocluido",()=>{
@@ -61,3 +61,5 @@ test("calcula eje geométrico en píxeles corrigiendo la relación de aspecto",(
  assert.ok(Number.isFinite(geometry.angleDeg));
  assert.equal(geometry.units,"pixels; not physical dimensions");
 });
+
+test("tracking compound accepts cables and cams but recurvo rejects them",()=>{\n const compound=new BowEquipmentTracker("compuesto");\n const result=compound.update({timestampMs:10,detections:[detection("upperCable"),detection("lowerCable"),detection("upperCam"),detection("lowerCam")]});\n assert.equal(result.components.upperCable.observed,true);assert.equal(result.components.lowerCam.observed,true);\n const recurvo=new BowEquipmentTracker("recurvo");\n const rejected=recurvo.update({timestampMs:10,detections:[detection("upperCable"),detection("upperCam")]});\n assert.equal(rejected.observedCount,0);assert.equal(rejected.quality,"insufficient");\n});\n
