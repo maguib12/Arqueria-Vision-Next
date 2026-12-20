@@ -25,7 +25,14 @@ export function validateEquipmentAnnotation(annotation){
   if(!EQUIPMENT_CLASSES[annotation.bow]?.includes(object?.class))errors.push("class-not-allowed-for-bow:"+String(object?.class));
   if(!box(object?.box))errors.push("invalid-normalized-box:"+String(object?.id));
   if(!Array.isArray(object?.keypoints)||object.keypoints.length<2)errors.push("insufficient-keypoints:"+String(object?.id));
-  else if(object.keypoints.some(k=>!k||typeof k.name!=="string"||!k.name.trim()||!point(k)||!["visible","occluded","not-visible"].includes(k.visibility)))errors.push("invalid-keypoint:"+String(object?.id));
+  else {
+   const keypointNames=new Set();
+   for(const keypoint of object.keypoints){
+    if(!keypoint||typeof keypoint.name!=="string"||!keypoint.name.trim()||!point(keypoint)||!["visible","occluded","not-visible"].includes(keypoint.visibility))errors.push("invalid-keypoint:"+String(object?.id));
+    if(keypoint?.name&&keypointNames.has(keypoint.name))errors.push("duplicate-keypoint-name:"+String(object?.id)+":"+keypoint.name);
+    keypointNames.add(keypoint?.name);
+   }
+  }
   if(object?.occluded===true&&object?.keypoints?.some(k=>k.visibility==="visible"))warnings.push("occlusion-with-visible-keypoints:"+String(object.id));
  }
  if(!(annotation?.objects||[]).length)warnings.push("image-with-no-equipment-objects");
