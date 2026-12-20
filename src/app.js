@@ -17,6 +17,7 @@ import { readDeviceProfile } from "./device-adaptation.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
 import { createEquipmentAnnotation, findNearestSequenceFrameIndex, buildEquipmentTrainingPackage } from "./equipment-annotation-dataset.js";
 import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS, EQUIPMENT_CLASSES } from "./equipment-annotation-store.js";
+import { buildSectionComparison, SECTION_METRIC_LABELS } from "./section-comparison.js";
 
 const $ = (selector) => document.querySelector(selector);
 let deferredInstallPrompt = null;
@@ -298,6 +299,36 @@ root.append(trace);
  select.addEventListener("change",render);render();
 }
 
+async function renderSectionAnalysis(){
+ const root=$("#section-analysis");if(!root||!selectedAthlete)return;
+ const [sequences,videos]=await Promise.all([db.byIndex("poseSequences","athleteId",selectedAthlete.id),db.byIndex("sequenceVideos","athleteId",selectedAthlete.id)]);
+ const videoIds=new Set(videos.filter(v=>v.blob).map(v=>v.sequenceId));
+ const available=sequences.filter(s=>s.bow===selectedAthlete.bow&&videoIds.has(s.id));
+ root.replaceChildren();const controls=document.createElement("div");controls.className="section-analysis-controls";
+ const phaseLabel=document.createElement("label");phaseLabel.textContent="Sección del disparo";const phase=document.createElement("select");
+ [["all","Todas las fases"],["before","Antes del disparo"],["during","Durante el disparo"],["after","Después del disparo"]].forEach(([v,l])=>phase.add(new Option(l,v)));phaseLabel.append(phase);
+ const viewLabel=document.createElement("label");viewLabel.textContent="Perspectiva";const view=document.createElement("select");viewLabel.append(view);controls.append(phaseLabel,viewLabel);root.append(controls);
+ const summary=document.createElement("p");summary.className="muted";summary.textContent=available.length+" videos guardados del perfil · "+bowLabel(selectedAthlete.bow)+". Solo se comparan secuencias con la misma perspectiva y configuración registrada.";root.append(summary);
+ const output=document.createElement("div");output.className="section-analysis-results";root.append(output);
+ const render=()=>{const result=buildSectionComparison(available,{phase:phase.value});view.replaceChildren();result.groups.forEach((g,i)=>view.add(new Option((CAMERA_VIEWS[g.cameraView]?.label||g.cameraView)+" · "+g.videos.length+" videos · grupo "+(i+1),String(i))));output.replaceChildren();
+ if(result.status!=="ready"){const p=document.createElement("p");p.className="muted";p.textContent=available.length?"No hay suficientes mediciones utilizables en esta sección para comparar videos. Se requieren al menos dos secuencias compatibles y métricas con confianza ≥65%.":"No hay videos originales guardados para este perfil y modalidad. Importa o graba videos para iniciar el análisis.";output.append(p);return;}
+ const draw=()=>{output.replaceChildren();const group=result.groups[Number(view.value)]||result.groups[0];if(!group)return;
+ const warning=document.createElement("p");warning.className="muted";warning.textContent=group.setupKnown?"Configuración de cámara registrada e idéntica dentro del grupo.":"Advertencia: configuración de cámara incompleta; la igualdad del encuadre no está confirmada.";output.append(warning);
+ const details=document.createElement("p");details.className="muted";details.textContent="Videos incluidos: "+group.videos.length+" · excluidos por falta de datos: "+result.excluded+". Cada punto representa la mediana de una secuencia; confianza ≥65%. Métricas 2D experimentales.";output.append(details);
+ const table=document.createElement("div");table.className="section-analysis-table";const header=document.createElement("div");header.className="section-analysis-row section-analysis-head";["Aspecto","Videos","Mediana","Variación mín.–máx."].forEach(t=>{const e=document.createElement("strong");e.textContent=t;header.append(e);});table.append(header);
+ group.metrics.forEach(m=>{const row=document.createElement("div");row.className="section-analysis-row";[SECTION_METRIC_LABELS[m.name]||m.name,String(m.videoCount),m.median.toFixed(3),m.min.toFixed(3)+" – "+m.max.toFixed(3)].forEach((v,i)=>{const e=document.createElement(i===0?"span":"strong");e.textContent=v;row.append(e);});table.append(row);});output.append(table);
+ const metricLabel=document.createElement("label");metricLabel.className="section-analysis-metric-picker";metricLabel.textContent="Gráfica de variación";const metricSelect=document.createElement("select");group.metrics.forEach(m=>metricSelect.add(new Option(SECTION_METRIC_LABELS[m.name]||m.name,m.name)));metricLabel.append(metricSelect);output.append(metricLabel);
+ const chart=document.createElement("div");chart.className="section-analysis-chart";chart.setAttribute("role","img");chart.setAttribute("aria-label","Gráfica de variación de la métrica entre videos");output.append(chart);
+ const paint=()=>{chart.replaceChildren();const m=group.metrics.find(x=>x.name===metricSelect.value);if(!m)return;const max=Math.max(...m.videos.map(v=>v.value)),min=Math.min(...m.videos.map(v=>v.value)),span=max-min||1;const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 640 230");
+ const axis=document.createElementNS(svg.namespaceURI,"path");axis.setAttribute("d","M48 18 V190 H620");axis.setAttribute("fill","none");axis.setAttribute("stroke","currentColor");axis.setAttribute("opacity",".45");svg.append(axis);
+ const label=(x,y,value,anchor="middle")=>{const t=document.createElementNS(svg.namespaceURI,"text");t.setAttribute("x",x);t.setAttribute("y",y);t.setAttribute("text-anchor",anchor);t.setAttribute("fill","currentColor");t.setAttribute("font-size","11");t.textContent=value;svg.append(t);};label(42,24,max.toFixed(2),"end");label(42,188,min.toFixed(2),"end");
+ const coords=m.videos.map((v,i)=>({x:76+i*(530/Math.max(1,m.videos.length-1)),y:174-((v.value-min)/span)*135}));
+ if(coords.length>1){const line=document.createElementNS(svg.namespaceURI,"polyline");line.setAttribute("points",coords.map(p=>p.x+","+p.y).join(" "));line.setAttribute("fill","none");line.setAttribute("stroke","#62c7d8");line.setAttribute("stroke-width","2");svg.append(line);}
+ coords.forEach((p,i)=>{const c=document.createElementNS(svg.namespaceURI,"circle");c.setAttribute("cx",p.x);c.setAttribute("cy",p.y);c.setAttribute("r","6");c.setAttribute("fill","#62c7d8");const title=document.createElementNS(svg.namespaceURI,"title");title.textContent="Video "+(i+1)+": "+m.videos[i].value.toFixed(3);c.append(title);svg.append(c);label(p.x,207,"V"+(i+1));});chart.append(svg);
+ const note=document.createElement("p");note.className="muted";note.textContent="Rango entre videos: "+m.range.toFixed(3)+" · mínimo "+min.toFixed(3)+" · máximo "+max.toFixed(3)+". V1, V2… siguen el orden de captura.";chart.append(note);};
+ metricSelect.addEventListener("change",paint);paint();};
+ view.value="0";view.onchange=draw;draw();};phase.addEventListener("change",render);render();
+}
 async function renderCoachNotes(){
  const root=$("#coach-notes");if(!root||!selectedAthlete)return;
  const sessions=(await db.byIndex("sessions","athleteId",selectedAthlete.id)).sort((a,b)=>new Date(b.startedAt)-new Date(a.startedAt));
@@ -961,6 +992,7 @@ async function renderAthleteData() {
   ]);
   const total = shots.reduce((sum, shot) => sum + shot.score, 0);
   await renderTechnicalComparison();
+  await renderSectionAnalysis();
   await renderAthleteBaseline();
   await renderLongitudinalTrend();
   await renderCoachNotes();
