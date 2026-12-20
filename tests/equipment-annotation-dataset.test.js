@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport} from "../src/equipment-annotation-dataset.js";
+import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,findNearestSequenceFrameIndex} from "../src/equipment-annotation-dataset.js";
 const make=(bow="recurvo",status="approved")=>createEquipmentAnnotation({bow,athleteId:"ath-1",sequenceId:"seq-1",frameIndex:12,timestampMs:400,view:"lateral-left",
  image:{id:"frame-12",width:1920,height:1080},annotatorId:"coach-1",status,
  objects:[{id:"obj-1",class:"string",box:{x1:.2,y1:.1,x2:.8,y2:.9},keypoints:[{name:"nock",x:.3,y:.4,visibility:"visible"},{name:"tip",x:.7,y:.6,visibility:"visible"}]}]});
@@ -41,4 +41,16 @@ test("approved annotations validate as ready only with valid keypoints",()=>{
 test("rejects duplicate keypoint names within one object",()=>{
  const a=make();a.objects[0].keypoints[1].name=a.objects[0].keypoints[0].name;
  assert.ok(validateEquipmentAnnotation(a).errors.some(x=>x.startsWith("duplicate-keypoint-name")));
+});
+
+test("maps video-relative time to pose frames using the first pose timestamp as origin",()=>{
+ const frames=[{timestampMs:82000},{timestampMs:82100},{timestampMs:82200},{timestampMs:82300}];
+ assert.equal(findNearestSequenceFrameIndex(frames,0),0);
+ assert.equal(findNearestSequenceFrameIndex(frames,145),1);
+ assert.equal(findNearestSequenceFrameIndex(frames,260),3);
+});
+test("returns null when sequence timestamps cannot be mapped",()=>{
+ assert.equal(findNearestSequenceFrameIndex([],100),null);
+ assert.equal(findNearestSequenceFrameIndex([{timestampMs:NaN}],100),null);
+ assert.equal(findNearestSequenceFrameIndex([{timestampMs:10}],-1),null);
 });
