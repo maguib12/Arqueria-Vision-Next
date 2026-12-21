@@ -247,3 +247,13 @@ footer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 .pose-sequence-overlay-stage.is-fullscreen .pose-sequence-video{z-index:1!important;}
 .pose-sequence-overlay-stage.is-fullscreen .pose-sequence-preview{z-index:2!important;pointer-events:none!important;background:transparent!important;}
 .pose-sequence-overlay-stage.is-fullscreen video.hidden{display:none!important;}
+
+/* Panel de avance real del detector de implementos */
+.equipment-model-progress{display:grid;gap:.65rem;margin:1rem 0;padding:1rem;border:1px solid var(--border,#31445a);border-radius:14px;background:rgba(12,25,42,.62)}
+.equipment-model-progress h4{margin:0}
+.equipment-model-state{padding:.75rem;border-radius:10px;background:rgba(190,125,35,.12);border:1px solid rgba(210,155,70,.35)}
+.equipment-model-state strong{display:block;font-size:1.05rem}
+.equipment-model-progress progress{width:100%;height:12px;accent-color:#d8a44e}
+.equipment-model-class-details summary{cursor:pointer;font-weight:650}
+.equipment-model-class-details ul{padding-left:1.2rem;margin:.65rem 0}
+.equipment-model-class-details li{margin:.35rem 0;font-size:.92rem}
