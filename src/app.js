@@ -1704,7 +1704,10 @@ equipmentCanvas?.addEventListener("pointerdown",event=>{
   const b=equipmentEditingAnnotation.objects[0].box,px=point.x/equipmentCanvas.width,py=point.y/equipmentCanvas.height;
   const corners=[["x1","y1"],["x2","y1"],["x1","y2"],["x2","y2"]].map(([x,y])=>({x,y,distance:Math.hypot((b[x]-px)*equipmentCanvas.width,(b[y]-py)*equipmentCanvas.height)})).sort((a,z)=>a.distance-z.distance);
   if(corners[0].distance<=radius){equipmentEditGesture={type:"resize",corner:corners[0].x+":"+corners[0].y,origin:{...b}};return;}
-  
+  // En modo edición, el interior y el exterior de la caja están bloqueados.
+  // Evita que un toque o arrastre accidental (incluido S Pen) cree otra caja.
+  equipmentEditGesture=null;
+  return;
  }
  equipmentDragStart=point;equipmentDragCurrent=equipmentDragStart;redrawEquipmentFrame();
 });
@@ -1713,7 +1716,7 @@ equipmentCanvas?.addEventListener("pointermove",event=>{
  if(equipmentEditGesture){
   const g=equipmentEditGesture,px=point.x/equipmentCanvas.width,py=point.y/equipmentCanvas.height;
   if(g.type==="point"){equipmentKeypoints[g.index]={...equipmentKeypoints[g.index],x:px,y:py};}
-  else if(g.type==="box"){const dx=px-g.start.x,dy=py-g.start.y,b=g.origin;equipmentEditingAnnotation.objects[0].box={x1:Math.max(0,Math.min(1,b.x1+dx)),y1:Math.max(0,Math.min(1,b.y1+dy)),x2:Math.max(0,Math.min(1,b.x2+dx)),y2:Math.max(0,Math.min(1,b.y2+dy))};}
+  
   else if(g.type==="resize"){const [x,y]=g.corner.split(":"),b={...g.origin};b[x]=px;b[y]=py;equipmentEditingAnnotation.objects[0].box={x1:Math.max(0,Math.min(b.x1,b.x2)),y1:Math.max(0,Math.min(b.y1,b.y2)),x2:Math.min(1,Math.max(b.x1,b.x2)),y2:Math.min(1,Math.max(b.y1,b.y2))};}
   redrawEquipmentFrame();return;
  }
@@ -1775,7 +1778,7 @@ $("#equipment-annotation-save")?.addEventListener("click",async()=>{
  if(!selectedAthlete||!equipmentFrameReady||(!equipmentFrameImage&&!equipmentVideo.paused)||!equipmentStore)return;
  const box=equipmentBoxNormalized()||(equipmentEditingAnnotation?equipmentEditingAnnotation.objects[0].box:null),status=$("#equipment-annotation-status");
   if(equipmentKeypoints.length<2){status.textContent="Faltan puntos de referencia: selecciona al menos dos puntos del componente en la imagen antes de guardar.";return;}
- if(!box||box.x2-box.x1<.003||box.y2-box.y1<.003){status.textContent="Dibuja una caja alrededor del componente. Los puntos de referencia son opcionales.";return;}
+ if(!box||box.x2-box.x1<.003||box.y2-box.y1<.003){status.textContent="Dibuja una caja alrededor del componente antes de guardar.";return;}
  const annotatorId=$("#equipment-annotation-name").value.trim();if(!annotatorId){status.textContent="Indica el ID del anotador antes de guardar.";return;}
  
  try{
