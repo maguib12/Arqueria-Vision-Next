@@ -6,3 +6,12 @@ const seq=(id,view="lateral-left",values=[30,32])=>({id,athleteId:"a",bow:"recur
 test("compara medianas por video y separa perspectivas",()=>{const r=buildSectionComparison([seq("s1"),seq("s2","lateral-left",[40,42]),seq("s3","frontal")],{phase:"before"});assert.equal(r.status,"ready");assert.equal(r.groups.length,2);const g=r.groups.find(x=>x.cameraView==="lateral-left");assert.equal(g.videos.length,2);assert.equal(g.metrics[0].min,30);assert.equal(g.metrics[0].max,40);});
 test("descarta métricas de baja confianza sin inventar datos",()=>{const s=seq("s1");s.frames=[{phase:{phase:"before"},metrics:{quality:"usable",metrics:{leftElbowAngle:{value:55,confidence:.2}}}}];const r=buildSectionComparison([s],{phase:"before"});assert.equal(r.status,"insufficient-data");assert.equal(r.groups.length,0);});
 test("no mezcla configuraciones de captura distintas",()=>{const a=seq("a"),b=seq("b");b.captureSetup.distanceCm=450;const r=buildSectionComparison([a,b]);assert.equal(r.groups.length,0);});
+test("alinea temporalmente una fase y produce curvas comparables",()=>{
+ const make=(id,values)=>({id,athleteId:"a",bow:"recurvo",cameraView:"lateral-left",captureSetup:{distanceCm:300,cameraHeightCm:120,downTiltDeg:0,framing:"full-body"},phaseIntervals:{phases:{during:{frameStart:0,frameEnd:values.length-1}}},frames:values.map(value=>({metrics:{quality:"usable",metrics:{leftElbowAngle:{value,confidence:.9}}}}))});
+ const r=buildPhaseTrajectories([make("a",[10,20,30,40]),make("b",[20,30,40,50])],{phase:"during",points:5});
+ assert.equal(r.status,"ready");assert.equal(r.groups[0].metrics[0].videoCount,2);assert.equal(r.groups[0].metrics[0].mean[0],15);assert.equal(r.groups[0].metrics[0].mean[4],45);
+});
+test("no genera trayectoria con menos de tres muestras válidas",()=>{
+ const s={id:"a",athleteId:"a",bow:"recurvo",frames:[{metrics:{metrics:{leftElbowAngle:{value:1,confidence:.9}}}},{metrics:{metrics:{leftElbowAngle:{value:2,confidence:.9}}}}]};
+ assert.equal(buildPhaseTrajectories([s]).status,"insufficient-data");
+});
