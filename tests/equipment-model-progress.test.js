@@ -40,3 +40,10 @@ test("no confunde preparación de datos con precisión ni habilita modelo por co
 test("rechaza modalidad desconocida", () => {
   assert.throws(() => summarizeEquipmentModelProgress([], "tradicional"), /Modalidad/);
 });
+
+test("recomienda componentes sin muestras y diversidad de atletas y perspectivas", () => {
+  const result = summarizeEquipmentModelProgress([annotation("string")], "recurvo");
+  assert.ok(result.recommendations.some(item => item.key === "upperLimb" && item.priority === "alta"));
+  assert.ok(result.recommendations.some(item => item.key === "string" && item.message.includes("diversidad")));
+  assert.ok(result.recommendations.some(item => item.key === "string" && item.message.includes("perspectivas")));
+});
