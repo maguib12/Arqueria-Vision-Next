@@ -1,6 +1,6 @@
 import { planBackupMerge } from "./backup-merge.js";
 import { createSyncChange, coalesceSyncChanges, getOrCreateDeviceId, planSyncDeltaApply, summarizeSyncStatus } from "./sync-journal.js";
-const DB_NAME="arqueria-vision-next", DB_VERSION=6;
+const DB_NAME="arqueria-vision-next", DB_VERSION=7;
 const STORES=["athletes","sessions","shots","poseSequences","sequenceVideos"];
 function requestResult(r){return new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||new Error("Error de IndexedDB"));});}
 function currentDeviceId(){let storage;try{storage=globalThis.localStorage;}catch{}return getOrCreateDeviceId(storage,globalThis.crypto);}
