@@ -431,3 +431,10 @@ La exportación sigue siendo manual mediante archivos JSON. Esta mejora garantiz
 La recepción incremental prepara y decodifica los videos antes de abrir la transacción. Después lee el cursor del dispositivo de origen y los cinco almacenes de entidades dentro de una única transacción IndexedDB de lectura/escritura. La validación, la planificación y las escrituras se ejecutan dentro de esa misma transacción, sin ceder el control entre la lectura del estado y su aplicación.
 
 Esto serializa las importaciones concurrentes que comparten los almacenes, evita planificar dos veces desde un cursor obsoleto y evita que una importación atrasada haga retroceder el cursor confirmado. Los datos, conflictos, cambios locales y cursor se confirman juntos. La transferencia sigue siendo manual y requiere pruebas reales entre dispositivos.
+
+
+## Pantalla completa y superposición persistente de pose (v68)
+
+El reproductor sincronizado conserva el video original y el canvas de landmarks como una sola superficie al entrar en pantalla completa. Se refuerzan las reglas de tamaño y capas para navegadores compatibles, y se vuelve a dibujar el frame seleccionado al cambiar el estado de pantalla completa. El control cambia su etiqueta para permitir salir de esa vista. La exportación compuesta continúa generando un archivo WebM con el video y la pose dibujada sobre el mismo fotograma; el audio se incorpora cuando el navegador expone una pista capturable.
+
+**Validación pendiente:** se requieren pruebas reales en Chrome Android, Safari iOS y navegadores de escritorio. La disponibilidad de pantalla completa, captura de audio y exportación WebM depende del navegador; no se declara compatibilidad universal ni se considera validada la precisión biomecánica por esta mejora visual.
