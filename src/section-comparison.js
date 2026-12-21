@@ -69,15 +69,16 @@ export function buildPhaseTrajectories(sequences, options={}) {
 
 /** Compare each temporal curve with an explicitly selected sequence; this measures similarity, not technique quality. */
 export function buildPhaseReferenceDeviation(trajectoryGroup, metricName, referenceSequenceId) {
- if(!trajectoryGroup||!Array.isArray(trajectoryGroup.videos)||typeof metricName!=="string"||!referenceSequenceId)
+ const metric=trajectoryGroup?.metrics?.find(item=>item.name===metricName);
+ if(!metric||!Array.isArray(metric.tracks)||typeof metricName!=="string"||!referenceSequenceId)
   return {status:"invalid",referenceSequenceId:referenceSequenceId||null,comparisons:[]};
- const reference=trajectoryGroup.videos.find(video=>video.sequenceId===referenceSequenceId&&Array.isArray(video.curves?.[metricName]));
+ const reference=metric.tracks.find(track=>track.sequenceId===referenceSequenceId&&Array.isArray(track.values));
  if(!reference)return {status:"reference-unavailable",referenceSequenceId,comparisons:[]};
- const baseline=reference.curves[metricName];
- const comparisons=trajectoryGroup.videos.filter(video=>video.sequenceId!==referenceSequenceId&&Array.isArray(video.curves?.[metricName])&&video.curves[metricName].length===baseline.length).map(video=>{
-  const deviations=video.curves[metricName].map((value,index)=>value-baseline[index]);
+ const baseline=reference.values;
+ const comparisons=metric.tracks.filter(track=>track.sequenceId!==referenceSequenceId&&Array.isArray(track.values)&&track.values.length===baseline.length&&track.values.length>0).map(track=>{
+  const deviations=track.values.map((value,index)=>value-baseline[index]);
   const absolute=deviations.map(Math.abs);
-  return {sequenceId:video.sequenceId,meanSignedDeviation:deviations.reduce((sum,value)=>sum+value,0)/deviations.length,meanAbsoluteDeviation:absolute.reduce((sum,value)=>sum+value,0)/absolute.length,maxAbsoluteDeviation:Math.max(...absolute),deviations};
+  return {sequenceId:track.sequenceId,meanSignedDeviation:deviations.reduce((sum,value)=>sum+value,0)/deviations.length,meanAbsoluteDeviation:absolute.reduce((sum,value)=>sum+value,0)/absolute.length,maxAbsoluteDeviation:Math.max(...absolute),deviations};
  });
  return {status:comparisons.length?"ready":"insufficient-data",referenceSequenceId,metricName,comparisons};
 }
