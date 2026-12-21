@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildSectionComparison, buildPhaseTrajectories } from "../src/section-comparison.js";
+import { buildSectionComparison, buildPhaseTrajectories, buildPhaseReferenceDeviation } from "../src/section-comparison.js";
 const frame=(phase,value)=>({phase:{phase},metrics:{quality:"usable",metrics:{leftElbowAngle:{value,confidence:.9}}}});
 const seq=(id,view="lateral-left",values=[30,32])=>({id,athleteId:"a",bow:"recurvo",cameraView:view,captureSetup:{distanceCm:300,cameraHeightCm:120,downTiltDeg:0,framing:"full-body"},frames:[frame("before",values[0]),frame("during",values[1])]});
 test("compara medianas por video y separa perspectivas",()=>{const r=buildSectionComparison([seq("s1"),seq("s2","lateral-left",[40,42]),seq("s3","frontal")],{phase:"before"});assert.equal(r.status,"ready");assert.equal(r.groups.length,2);const g=r.groups.find(x=>x.cameraView==="lateral-left");assert.equal(g.videos.length,2);assert.equal(g.metrics[0].min,30);assert.equal(g.metrics[0].max,40);});
@@ -15,3 +15,11 @@ test("no genera trayectoria con menos de tres muestras válidas",()=>{
  const s={id:"a",athleteId:"a",bow:"recurvo",frames:[{metrics:{metrics:{leftElbowAngle:{value:1,confidence:.9}}}},{metrics:{metrics:{leftElbowAngle:{value:2,confidence:.9}}}}]};
  assert.equal(buildPhaseTrajectories([s]).status,"insufficient-data");
 });
+test("compara curvas contra una referencia elegida y resume desviación absoluta",()=>{
+ const group={videos:[{sequenceId:"ref",curves:{leftElbowAngle:[10,20,30]}},{sequenceId:"near",curves:{leftElbowAngle:[12,18,31]}},{sequenceId:"far",curves:{leftElbowAngle:[20,30,40]}}]};
+ const r=buildPhaseReferenceDeviation(group,"leftElbowAngle","ref");
+ assert.equal(r.status,"ready");assert.equal(r.comparisons[0].sequenceId,"near");
+ assert.ok(Math.abs(r.comparisons[0].meanAbsoluteDeviation-5/3)<1e-9);
+ assert.equal(r.comparisons[0].maxAbsoluteDeviation,2);assert.equal(r.comparisons[1].meanAbsoluteDeviation,10);
+});
+test("no selecciona una referencia inexistente",()=>{assert.equal(buildPhaseReferenceDeviation({videos:[]},"leftElbowAngle","missing").status,"reference-unavailable");});
