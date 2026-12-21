@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildVideoFrameSamplingPlan, computeAverageHash, hammingDistance, selectVisuallyDiverseFrames } from "../src/equipment-video-ingest.js";
+import { buildVideoFrameSamplingPlan, computeAverageHash, computePixelDifference, hammingDistance, selectVisuallyDiverseFrames } from "../src/equipment-video-ingest.js";
 
 test("creates a time-based sampling plan and includes the last frame", () => {
   assert.deepEqual(buildVideoFrameSamplingPlan(5, { intervalSeconds: 2 }), [0, 2, 4, 4.96]);
@@ -48,4 +48,32 @@ test("visual diversity validates threshold and hash input", () => {
   assert.throws(() => selectVisuallyDiverseFrames([], { threshold: 65 }), /umbral/);
   assert.throws(() => selectVisuallyDiverseFrames([{ visualHash: "bad" }]), /visualHash/);
   assert.throws(() => computeAverageHash({ data: [], width: 8, height: 8 }), /ImageData/);
+});
+
+test("pixel difference is normalized and detects luminance changes", () => {
+  assert.equal(computePixelDifference(new Uint8Array([0, 0]), new Uint8Array([255, 255])), 1);
+  assert.equal(computePixelDifference(new Uint8Array([10, 20]), new Uint8Array([10, 20])), 0);
+  assert.throws(() => computePixelDifference([1], [1, 2]), /mismo tamaño/);
+});
+
+test("periodic sampling preserves frames even when the visual hash is unchanged", () => {
+  const frames = [0, 1, 2, 3, 4, 5].map(index => ({
+    index, timeSeconds: index * 0.5, visualHash: 123n, pixelSignature: new Uint8Array(256)
+  }));
+  const selected = selectVisuallyDiverseFrames(frames, { threshold: 5, maxSkipSeconds: 2 });
+  assert.deepEqual(selected.map(frame => frame.index), [0, 4]);
+  assert.equal(selected[1].selectionReason, "periodic-sample");
+});
+
+test("pixel-level visual changes can retain a frame even with a similar average hash", () => {
+  const base = new Uint8Array(256);
+  const changed = new Uint8Array(256);
+  changed.fill(255);
+  const selected = selectVisuallyDiverseFrames([
+    { index: 0, timeSeconds: 0, visualHash: 9n, pixelSignature: base },
+    { index: 1, timeSeconds: 0.5, visualHash: 9n, pixelSignature: changed }
+  ], { threshold: 5, pixelDifferenceThreshold: 0.04 });
+  assert.equal(selected.length, 2);
+  assert.equal(selected[1].selectionReason, "visual-change");
+  assert.equal(selected[1].pixelDifferenceScore, 1);
 });
