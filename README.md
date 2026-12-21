@@ -449,8 +449,8 @@ La exportación de video con pose superpuesta ahora prioriza MP4/H.264 cuando el
 
 Se amplió el catálogo de componentes por modalidad y el flujo de etiquetado humano de frames para construir datasets independientes:
 
-- **Recurvo:** cuerda, palas superior e inferior, cuerpo/riser, empuñadura, flecha, reposaflechas, punto de encoque, mira, clicker, plunger y estabilizadores (largo y laterales).
-- **Compuesto:** cuerda, palas superior e inferior, cuerpo/riser, empuñadura, flecha, reposaflechas, punto de encoque/D-loop, cables superior e inferior, levas superior e inferior, mira/scope, peep sight, disparador mecánico, guía de cables y estabilizadores.
+- **Recurvo:** cuerda, palas superior e inferior, cuerpo/riser, empuñadura, flecha, reposaflechas, punto de encoque, mira, clicker, plunger, protector de dedos/tab, forro de cuerda y estabilizadores (largo y laterales).
+- **Compuesto:** cuerda, palas superior e inferior, cuerpo/riser, empuñadura, flecha, reposaflechas, punto de encoque/D-loop, cables superior e inferior, levas superior e inferior, mira/scope, peep sight, disparador mecánico, guía y deslizador de cables, rueda guía superior, perno de pala, forro de cuerda y estabilizadores.
 
 El panel de equipamiento muestra explícitamente el estado del detector: **no hay pesos ONNX/TFLite ni runtime de inferencia instalados en el repositorio**. Por tanto, no se habilita detección automática ni se dibujan cajas ficticias. Las cajas y puntos clave actuales son anotaciones manuales, revisables y aprobables para generar el dataset de entrenamiento. La presencia de un esquema de tracking no equivale a un detector entrenado.
 
