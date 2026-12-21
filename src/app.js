@@ -412,8 +412,58 @@ async function renderPhaseReview(){
   const videoStage=document.createElement("div");videoStage.className="pose-sequence-overlay-stage";videoStage.tabIndex=0;videoStage.setAttribute("aria-label","Reproductor de video con superposición de postura");
   const recordedVideo=document.createElement("video");recordedVideo.className="pose-sequence-video hidden";recordedVideo.controls=true;recordedVideo.playsInline=true;recordedVideo.preload="metadata";recordedVideo.setAttribute("aria-label","Video original editable: reproducción y desplazamiento");
   const preview=document.createElement("canvas");preview.className="pose-sequence-preview";preview.width=Number(seq.videoWidth)||640;preview.height=Number(seq.videoHeight)||360;preview.setAttribute("aria-label","Esqueleto y manos superpuestos sobre el video original");
+  const videoLoadStatus=document.createElement("p");videoLoadStatus.className="muted phase-video-load-status";videoLoadStatus.setAttribute("role","status");videoLoadStatus.textContent="Buscando el archivo de video guardado…";
   const playerToken=++poseReviewRenderToken;
-  db.get("sequenceVideos",seq.id).then(record=>{if(playerToken!==poseReviewRenderToken)return;if(record?.blob){const url=URL.createObjectURL(record.blob);if(playerToken!==poseReviewRenderToken){URL.revokeObjectURL(url);return;}recordedVideo.src=url;recordedVideo.dataset.objectUrl=url;activeReviewObjectUrl=url;recordedVideo.classList.remove("hidden");recordedVideo.addEventListener("loadedmetadata",()=>{if(playerToken!==poseReviewRenderToken)return;const w=recordedVideo.videoWidth||preview.width,h=recordedVideo.videoHeight||preview.height;if(w&&h){preview.width=w;preview.height=h;videoStage.style.aspectRatio=w+" / "+h;drawFrame(currentFrame);}}, {once:true});recordedVideo.addEventListener("error",()=>{if(playerToken===poseReviewRenderToken){recordedVideo.classList.add("hidden");toast("No se pudo reproducir el video guardado. Revisa el formato del archivo.");}}, {once:true});}else recordedVideo.classList.add("hidden");}).catch(()=>{if(playerToken===poseReviewRenderToken)recordedVideo.classList.add("hidden");});
+  (async()=>{
+   let objectUrl=null;
+   try{
+    const record=await db.get("sequenceVideos",seq.id);
+    if(playerToken!==poseReviewRenderToken)return;
+    let blob=record?.blob instanceof Blob?record.blob:null;
+    if(!blob&&record?.blob&&typeof record.blob.arrayBuffer==="function"){
+     const bytes=await record.blob.arrayBuffer();
+     blob=new Blob([bytes],{type:record.mimeType||record.blob.type||"video/mp4"});
+    }
+    if(!blob&&typeof record?.blobDataUrl==="string"&&record.blobDataUrl.startsWith("data:")){
+     const response=await fetch(record.blobDataUrl);
+     if(!response.ok)throw new Error("No se pudo convertir el video recuperado del respaldo.");
+     blob=await response.blob();
+    }
+    if(!blob){
+     videoLoadStatus.textContent="No se encontró el archivo de video para esta secuencia en el almacenamiento del dispositivo. Los datos biomecánicos guardados no se han eliminado.";
+     recordedVideo.classList.add("hidden");
+     drawFrame(currentFrame);
+     return;
+    }
+    if(!blob.size)throw new Error("El registro del video existe, pero el archivo está vacío.");
+    objectUrl=URL.createObjectURL(blob);
+    if(playerToken!==poseReviewRenderToken){URL.revokeObjectURL(objectUrl);return;}
+    recordedVideo.addEventListener("loadedmetadata",()=>{
+     if(playerToken!==poseReviewRenderToken)return;
+     const w=recordedVideo.videoWidth||preview.width,h=recordedVideo.videoHeight||preview.height;
+     if(w&&h){preview.width=w;preview.height=h;videoStage.style.aspectRatio=w+" / "+h;}
+     videoLoadStatus.textContent="Video original cargado correctamente · "+(Number.isFinite(recordedVideo.duration)?recordedVideo.duration.toFixed(2)+" s":"duración disponible")+".";
+     drawFrame(currentFrame);
+    },{once:true});
+    recordedVideo.addEventListener("error",()=>{
+     if(playerToken!==poseReviewRenderToken)return;
+     const code=recordedVideo.error?.code;
+     recordedVideo.pause();recordedVideo.classList.add("hidden");recordedVideo.removeAttribute("src");recordedVideo.load();
+     videoLoadStatus.textContent="El archivo está guardado ("+(blob.type||record.mimeType||"formato no identificado")+", "+Math.round(blob.size/1024)+" KB), pero el navegador no pudo reproducirlo"+(code?" (código "+code+")":"")+".";
+     drawFrame(currentFrame);
+    },{once:true});
+    recordedVideo.src=objectUrl;
+    recordedVideo.dataset.objectUrl=objectUrl;
+    activeReviewObjectUrl=objectUrl;
+    recordedVideo.classList.remove("hidden");
+    recordedVideo.load();
+   }catch(error){
+    if(playerToken!==poseReviewRenderToken)return;
+    recordedVideo.classList.add("hidden");
+    videoLoadStatus.textContent="Error al recuperar el video: "+(error?.message||"fallo de lectura")+". La secuencia y sus fotogramas biomecánicos siguen intactos.";
+    drawFrame(currentFrame);
+   }
+  })();
   const controls=document.createElement("div");controls.className="pose-player-controls";
    const fullscreenButton=document.createElement("button");fullscreenButton.type="button";fullscreenButton.className="button button-secondary";fullscreenButton.textContent="Pantalla completa";fullscreenButton.setAttribute("aria-label","Abrir reproductor de video y pose en pantalla completa");fullscreenButton.addEventListener("click",async()=>{try{const active=document.fullscreenElement||document.webkitFullscreenElement;if(active){if(document.exitFullscreen)await document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen();}else if(videoStage.requestFullscreen){await videoStage.requestFullscreen({navigationUI:"hide"});}else if(videoStage.webkitRequestFullscreen){videoStage.webkitRequestFullscreen();}else toast("Pantalla completa no disponible en este navegador.");}catch(error){toast("No fue posible ampliar el reproductor.");}});
    const exportPoseButton=document.createElement("button");exportPoseButton.type="button";exportPoseButton.className="button button-primary";exportPoseButton.textContent="Descargar video completo + pose";
