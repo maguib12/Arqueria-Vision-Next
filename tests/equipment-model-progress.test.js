@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { summarizeEquipmentModelProgress } from "../src/equipment-model-progress.js";
+import { createEquipmentAnnotation } from "../src/equipment-annotation-dataset.js";
+
+const annotation = (component, status = "approved", athleteId = "archer-1") => createEquipmentAnnotation({
+  bow: "recurvo", athleteId, sequenceId: "sequence-" + athleteId, frameIndex: 1, timestampMs: 10,
+  view: "lateral-left", image: { id: "image-" + component + "-" + athleteId, width: 1280, height: 720 },
+  annotatorId: "coach", status,
+  objects: [{ id: "object-" + component + "-" + athleteId, class: component,
+    box: { x1: .1, y1: .1, x2: .8, y2: .8 },
+    keypoints: [{ name: "inicio", x: .2, y: .2, visibility: "visible" }, { name: "fin", x: .7, y: .7, visibility: "visible" }] }]
+});
+
+test("inicia en cero sin etiquetas aprobadas y nunca afirma entrenamiento sin pesos y runtime", () => {
+  const result = summarizeEquipmentModelProgress([], "recurvo");
+  assert.equal(result.dataPreparationPercent, 0);
+  assert.equal(result.trainingProgressPercent, 0);
+  assert.equal(result.modelReady, false);
+  assert.equal(result.weightsInstalled, false);
+});
+
+test("cuenta solo objetos aprobados y aplica metas mayores a componentes finos", () => {
+  const result = summarizeEquipmentModelProgress([
+    annotation("string"), annotation("string", "draft", "archer-2"), annotation("upperLimb")
+  ], "recurvo");
+  assert.equal(result.approvedSamples, 2);
+  assert.equal(result.classes.find(item => item.key === "string").target, 500);
+  assert.equal(result.classes.find(item => item.key === "upperLimb").target, 200);
+  assert.equal(result.trainingProgressPercent, 0);
+});
+
+test("no confunde preparación de datos con precisión ni habilita modelo por completar etiquetas", () => {
+  const result = summarizeEquipmentModelProgress([], "recurvo", { weightsInstalled: false, runtimeInstalled: true });
+  assert.equal(result.modelReady, false);
+  assert.equal(result.trainingProgressPercent, 0);
+  assert.match(result.note, /No mide precisión/);
+});
+
+test("rechaza modalidad desconocida", () => {
+  assert.throws(() => summarizeEquipmentModelProgress([], "tradicional"), /Modalidad/);
+});
