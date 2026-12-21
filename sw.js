@@ -19,7 +19,7 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   const isAppCode = request.mode === "navigate" ||
-    /\\.(?:html|js|css|webmanifest)$/.test(url.pathname);
+    /\.(?:html|js|css|webmanifest)$/.test(url.pathname);
 
   if (isAppCode) {
     // App shell and modules: network-first so a deployed fix is not hidden by
