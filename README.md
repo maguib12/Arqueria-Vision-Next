@@ -444,3 +444,16 @@ El reproductor sincronizado conserva el video original y el canvas de landmarks 
 La exportación de video con pose superpuesta ahora prioriza MP4/H.264 cuando el navegador declara compatibilidad con MediaRecorder y, si no está disponible, conserva la ruta alternativa WebM/VP9, VP8 o WebM genérico. La extensión del archivo descargado y el mensaje de confirmación se derivan del tipo MIME realmente producido, evitando etiquetar un WebM como MP4 o viceversa. El audio original se incorpora cuando el navegador permite capturar su pista desde el reproductor.
 
 **Validación pendiente:** la compatibilidad de MediaRecorder con MP4/H.264, la captura de audio y la reproducción del archivo exportado deben verificarse en Chrome Android, Safari iOS y navegadores de escritorio. La selección de MIME es una negociación con el navegador, no una garantía de que todos los reproductores externos acepten el archivo. No se declara prueba real de exportación en dispositivos en esta actualización.
+
+## Visión artificial de implementos de arquería (v70 · preparación del detector)
+
+Se amplió el catálogo de componentes por modalidad y el flujo de etiquetado humano de frames para construir datasets independientes:
+
+- **Recurvo:** cuerda, palas superior e inferior, cuerpo/riser, empuñadura, flecha, reposaflechas, punto de encoque, mira, clicker, plunger y estabilizadores (largo y laterales).
+- **Compuesto:** cuerda, palas superior e inferior, cuerpo/riser, empuñadura, flecha, reposaflechas, punto de encoque/D-loop, cables superior e inferior, levas superior e inferior, mira/scope, peep sight, disparador mecánico, guía de cables y estabilizadores.
+
+El panel de equipamiento muestra explícitamente el estado del detector: **no hay pesos ONNX/TFLite ni runtime de inferencia instalados en el repositorio**. Por tanto, no se habilita detección automática ni se dibujan cajas ficticias. Las cajas y puntos clave actuales son anotaciones manuales, revisables y aprobables para generar el dataset de entrenamiento. La presencia de un esquema de tracking no equivale a un detector entrenado.
+
+Para activar la detección real faltan: capturas etiquetadas y aprobadas con diversidad de arqueros, fondos, luces, distancias y perspectivas; entrenamiento y evaluación separados para recurvo y compuesto; exportación de pesos ONNX/TFLite y manifiestos de clases; e integración del runtime de inferencia en navegador. Hasta superar esa validación, el sistema debe informar componente ocluido/no detectado y nunca inventar su posición.
+
+El service worker ahora incluye los módulos de anotación, tracking, validación de detector, carga de modelo y calibración para que la estructura de equipamiento esté disponible en la caché de la PWA.
