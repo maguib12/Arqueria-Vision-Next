@@ -2,6 +2,25 @@ const PHASES = new Set(["before","during","after"]);
 const finite = value => Number.isFinite(value);
 const median = values => { const sorted=values.filter(finite).sort((a,b)=>a-b); if(!sorted.length)return null; const m=Math.floor(sorted.length/2); return sorted.length%2?sorted[m]:(sorted[m-1]+sorted[m])/2; };
 const setupSignature = setup => JSON.stringify({distanceCm:setup?.distanceCm??null,cameraHeightCm:setup?.cameraHeightCm??null,downTiltDeg:setup?.downTiltDeg??null,framing:setup?.framing??null});
+const HAND_UNITS={thumbFlexionAngle:"deg",indexFlexionAngle:"deg",middleFlexionAngle:"deg",ringFlexionAngle:"deg",pinkyFlexionAngle:"deg",thumbIndexTipDistance:"normalized-3d-distance",indexMiddleTipDistance:"normalized-3d-distance",wristToMiddleMcpDistance:"normalized-3d-distance"};
+function handFrameMetrics(frame,minConfidence){
+ const result={};
+ for(const hand of Array.isArray(frame?.hands)?frame.hands:[]){
+  if(!finite(hand?.confidence)||hand.confidence<minConfidence)continue;
+  const side=hand.handedness==="Left"?"left":hand.handedness==="Right"?"right":"unknown";
+  const angles=hand.metrics?.fingerJointAngles||{};
+  for(const [finger,angle] of Object.entries(angles)){
+   const name=side+"Hand."+finger+"FlexionAngle";
+   if(finite(angle))(result[name]??={value:angle,confidence:hand.confidence,unit:"deg"});
+  }
+  for(const key of ["thumbIndexTipDistance","indexMiddleTipDistance","wristToMiddleMcpDistance"]){
+   const value=hand.metrics?.[key],name=side+"Hand."+key;
+   if(finite(value))(result[name]??={value,confidence:hand.confidence,unit:HAND_UNITS[key]});
+  }
+ }
+ return result;
+}
+
 /** Descriptive phase comparison; never pools athletes, modalities or camera views. */
 export function buildSectionComparison(sequences, options={}) {
  if(!Array.isArray(sequences)) return {status:"invalid",groups:[],excluded:0};
@@ -23,7 +42,7 @@ export function buildSectionComparison(sequences, options={}) {
    }
    if(frame.metrics?.quality&&frame.metrics.quality!=="usable")continue;
    let frameUsed=false;
-   for(const [metric,item] of Object.entries(frame.metrics?.metrics||{})){
+   for(const [metric,item] of Object.entries({...frame.metrics?.metrics,...handFrameMetrics(frame,minConfidence)})){
     if(!finite(item?.value)||!finite(item?.confidence)||item.confidence<minConfidence)continue;
     (values[metric]??={samples:[],units:new Set()}).samples.push(item.value);
     if(typeof item.unit==="string"&&item.unit.trim())values[metric].units.add(item.unit);
@@ -43,7 +62,7 @@ export function buildSectionComparison(sequences, options={}) {
  }).filter(group=>group.metrics.length>0);
  return {status:groups.length?"ready":"insufficient-data",groups,excluded,phase,minConfidence};
 }
-export const SECTION_METRIC_LABELS={leftElbowAngle:"Ángulo codo izquierdo",rightElbowAngle:"Ángulo codo derecho",leftShoulderAngle:"Ángulo hombro izquierdo",rightShoulderAngle:"Ángulo hombro derecho",shoulderLineTilt:"Inclinación de hombros",eyeLineTilt:"Inclinación ocular",headTiltRelativeToShoulders:"Inclinación cabeza-hombros",headPitchAngle:"Inclinación adelante/atrás cabeza",headForwardOffset:"Adelantamiento de cabeza",leftWristToEyeDistance:"Distancia muñeca-ojo izquierda",rightWristToEyeDistance:"Distancia muñeca-ojo derecha",leftWristHeight:"Altura muñeca izquierda",rightWristHeight:"Altura muñeca derecha",shoulderHeightDifference:"Diferencia altura hombros",wristHeightDifference:"Diferencia altura muñecas"};
+export const SECTION_METRIC_LABELS={...Object.fromEntries(["Left","Right"].flatMap(side=>{const prefix=side.toLowerCase()+"Hand.";return [["thumbFlexionAngle","Flexión pulgar"],["indexFlexionAngle","Flexión índice"],["middleFlexionAngle","Flexión medio"],["ringFlexionAngle","Flexión anular"],["pinkyFlexionAngle","Flexión meñique"],["thumbIndexTipDistance","Separación pulgar–índice"],["indexMiddleTipDistance","Separación índice–medio"],["wristToMiddleMcpDistance","Distancia muñeca–MCP medio"]].map(([key,label])=>[prefix+key,side+" · "+label]);})),leftElbowAngle:"Ángulo codo izquierdo",rightElbowAngle:"Ángulo codo derecho",leftShoulderAngle:"Ángulo hombro izquierdo",rightShoulderAngle:"Ángulo hombro derecho",shoulderLineTilt:"Inclinación de hombros",eyeLineTilt:"Inclinación ocular",headTiltRelativeToShoulders:"Inclinación cabeza-hombros",headPitchAngle:"Inclinación adelante/atrás cabeza",headForwardOffset:"Adelantamiento de cabeza",leftWristToEyeDistance:"Distancia muñeca-ojo izquierda",rightWristToEyeDistance:"Distancia muñeca-ojo derecha",leftWristHeight:"Altura muñeca izquierda",rightWristHeight:"Altura muñeca derecha",shoulderHeightDifference:"Diferencia altura hombros",wristHeightDifference:"Diferencia altura muñecas"};
 /** Resample each sequence to a common 0–100% phase axis; only confidence-qualified values are used. */
 export function buildPhaseTrajectories(sequences, options={}) {
  const phase=options.phase??"all",minConfidence=finite(options.minConfidence)?options.minConfidence:.65,points=Number.isInteger(options.points)?Math.max(5,Math.min(101,options.points)):21;
@@ -59,7 +78,7 @@ export function buildPhaseTrajectories(sequences, options={}) {
   const curves={};
   const curveUnits={};
   for(const name of names){
-   const samples=selected.map((frame,index)=>{const item=frame.metrics?.metrics?.[name];return finite(item?.value)&&finite(item?.confidence)&&item.confidence>=minConfidence?{x:selected.length===1?0:index/(selected.length-1),y:item.value,unit:typeof item.unit==="string"&&item.unit.trim()?item.unit:"unidad no declarada"}:null;}).filter(Boolean);
+   const samples=selected.map((frame,index)=>{const item=frame.metrics?.metrics?.[name]||handFrameMetrics(frame,minConfidence)[name];return finite(item?.value)&&finite(item?.confidence)&&item.confidence>=minConfidence?{x:selected.length===1?0:index/(selected.length-1),y:item.value,unit:typeof item.unit==="string"&&item.unit.trim()?item.unit:"unidad no declarada"}:null;}).filter(Boolean);
    if(samples.length<3)continue;
    const units=[...new Set(samples.map(sample=>sample.unit))];if(units.length!==1)continue;
    const curve=Array.from({length:points},(_,i)=>{const x=i/(points-1);let right=samples.findIndex(s=>s.x>=x);if(right<0)right=samples.length-1;const left=Math.max(0,right-1),a=samples[left],b=samples[right];if(a===b||b.x===a.x)return a.y;const ratio=(x-a.x)/(b.x-a.x);return a.y+(b.y-a.y)*ratio;});
