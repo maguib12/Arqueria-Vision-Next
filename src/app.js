@@ -1547,8 +1547,28 @@ function updateEquipmentKeypointOptions(className,preserve=true){
 }
 
 const equipmentClassDrafts=new Map();let equipmentWorkingBox=null;
-let equipmentSourceSequence=null,equipmentSourceVideoUrl=null,equipmentSampleFrameUrls=[],equipmentActiveClass=null;
+let equipmentSourceSequence=null,equipmentSourceVideoUrl=null,equipmentSampleFrameUrls=[],equipmentActiveClass=null,equipmentDraftSourceId=null;
 const equipmentVideo=$("#equipment-annotation-video-preview"),equipmentCanvas=$("#equipment-annotation-canvas"),equipmentContext=equipmentCanvas?.getContext("2d");
+function equipmentDraftSequenceId(){return equipmentSourceSequence?.id||equipmentDraftSourceId||("manual-video-"+selectedAthlete?.id);}
+async function persistEquipmentClassDraft(className=equipmentActiveClass){
+ if(!equipmentStore||!selectedAthlete||!className)return;
+ const box=equipmentBoxNormalized()||equipmentWorkingBox||(equipmentEditingAnnotation?.objects?.[0]?.box?{...equipmentEditingAnnotation.objects[0].box}:null);
+ const draft={box,keypoints:equipmentKeypoints.map(point=>({...point})),annotation:equipmentEditingAnnotation,
+  timestampMs:equipmentVideo&&Number.isFinite(equipmentVideo.currentTime)?Math.round(equipmentVideo.currentTime*1000):null};
+ equipmentClassDrafts.set(className,draft);
+ await equipmentStore.putDraft({athleteId:selectedAthlete.id,sequenceId:equipmentDraftSequenceId(),className,...draft});
+}
+async function restoreEquipmentClassDraft(className){
+ if(!equipmentStore||!selectedAthlete||!className)return null;
+ const draft=equipmentClassDrafts.get(className)||await equipmentStore.getDraft({athleteId:selectedAthlete.id,sequenceId:equipmentDraftSequenceId(),className});
+ if(!draft)return null;
+ equipmentClassDrafts.set(className,draft);
+ equipmentEditingAnnotation=draft.annotation||null;
+ equipmentWorkingBox=draft.box?{...draft.box}:null;
+ equipmentKeypoints=(draft.keypoints||[]).map(point=>({...point}));
+ equipmentDragStart=equipmentDragCurrent=null;equipmentEditGesture=null;equipmentEditUnlocked=false;
+ return draft;
+}
 function equipmentFramePoint(event){
  const rect=equipmentCanvas.getBoundingClientRect();
  return{x:Math.max(0,Math.min(equipmentCanvas.width,(event.clientX-rect.left)*equipmentCanvas.width/rect.width)),y:Math.max(0,Math.min(equipmentCanvas.height,(event.clientY-rect.top)*equipmentCanvas.height/rect.height))};
@@ -1599,24 +1619,19 @@ async function renderEquipmentSequenceOptions(){
  });
  if([...select.options].some(option=>option.value===previous))select.value=previous;
 }
-$("#equipment-annotation-class")?.addEventListener("change",event=>{
+$("#equipment-annotation-class")?.addEventListener("change",async event=>{
  const nextClass=event.target.value;
  if(!nextClass||nextClass===equipmentActiveClass)return;
  const previousClass=equipmentActiveClass;
- const currentBox=equipmentBoxNormalized()||equipmentWorkingBox||(equipmentEditingAnnotation?.objects?.[0]?.box?{...equipmentEditingAnnotation.objects[0].box}:null);
- equipmentClassDrafts.set(previousClass,{box:currentBox?{...currentBox}:null,keypoints:equipmentKeypoints.map(point=>({...point})),annotation:equipmentEditingAnnotation});
+ try{await persistEquipmentClassDraft(previousClass);}catch(error){event.target.value=previousClass;$("#equipment-annotation-status").textContent="No se pudo persistir el borrador anterior: "+error.message;return;}
  equipmentActiveClass=nextClass;
  updateEquipmentKeypointOptions(nextClass,false);
- const draft=equipmentClassDrafts.get(nextClass);
- equipmentEditingAnnotation=draft?.annotation||null;
- equipmentWorkingBox=draft?.box?{...draft.box}:null;
- equipmentDragStart=equipmentDragCurrent=null;equipmentEditGesture=null;equipmentEditUnlocked=false;
- equipmentKeypoints=draft?.keypoints?.map(point=>({...point}))||[];
+ const draft=await restoreEquipmentClassDraft(nextClass);
  $("#equipment-annotation-unlock-edit").textContent="Habilitar ajuste de caja / puntos";
  $("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos de referencia";
  $("#equipment-annotation-save").disabled=!equipmentFrameReady;
  redrawEquipmentFrame();
- $("#equipment-annotation-status").textContent="Componente: "+(EQUIPMENT_CLASS_LABELS[nextClass]||nextClass)+". Sus puntos y caja se mantienen separados; al volver a un componente se recupera su borrador.";
+ $("#equipment-annotation-status").textContent="Componente: "+(EQUIPMENT_CLASS_LABELS[nextClass]||nextClass)+". "+(draft?"Borrador recuperado del almacenamiento local; sus puntos y caja son independientes.":"No existe borrador guardado para este componente. Sus referencias se crearán de forma independiente.");
 });
 $("#equipment-annotation-use-sequence")?.addEventListener("click",async()=>{
  const sequenceId=$("#equipment-annotation-sequence")?.value;
@@ -1625,7 +1640,7 @@ $("#equipment-annotation-use-sequence")?.addEventListener("click",async()=>{
   const [sequence,record]=await Promise.all([db.get("poseSequences",sequenceId),db.get("sequenceVideos",sequenceId)]);
   if(!sequence||!record?.blob||sequence.athleteId!==selectedAthlete.id||sequence.bow!==selectedAthlete.bow){$("#equipment-annotation-status").textContent="No se encontró un video válido asociado a esa secuencia del perfil activo.";return;}
   if(equipmentSourceVideoUrl)URL.revokeObjectURL(equipmentSourceVideoUrl);
-  equipmentSourceVideoUrl=URL.createObjectURL(record.blob);equipmentSourceSequence=sequence;
+  equipmentSourceVideoUrl=URL.createObjectURL(record.blob);equipmentSourceSequence=sequence;equipmentDraftSourceId=null;
   equipmentEditingAnnotation=null;equipmentEditUnlocked=false;equipmentWorkingBox=null;equipmentClassDrafts.clear();equipmentFrameImage=null;equipmentKeypoints=[];equipmentDragStart=equipmentDragCurrent=null;
   equipmentVideo.src=equipmentSourceVideoUrl;equipmentVideo.load();
   $("#equipment-annotation-view").value=sequence.cameraView||"lateral-left";
@@ -1753,12 +1768,12 @@ async function renderEquipmentAnnotations(){
  });
 }
 $("#equipment-annotation-video")?.addEventListener("change",event=>{
- if(equipmentSourceVideoUrl)URL.revokeObjectURL(equipmentSourceVideoUrl);equipmentSourceSequence=null;equipmentSourceVideoUrl=null;
+ if(equipmentSourceVideoUrl)URL.revokeObjectURL(equipmentSourceVideoUrl);equipmentSourceSequence=null;equipmentSourceVideoUrl=null;equipmentDraftSourceId=null;
  const file=event.target.files?.[0];equipmentFrameReady=false;equipmentDragStart=equipmentDragCurrent=null;
  if(equipmentVideoUrl)URL.revokeObjectURL(equipmentVideoUrl);equipmentVideoUrl=null;
  if(!file){equipmentVideo.removeAttribute("src");return;}
  if(file.size>250*1024*1024){event.target.value="";$("#equipment-annotation-status").textContent="El video supera el límite de 250 MB.";return;}
- equipmentVideoUrl=URL.createObjectURL(file);equipmentVideo.src=equipmentVideoUrl;equipmentVideo.load();
+ equipmentDraftSourceId="manual-video-"+selectedAthlete.id+"-"+file.name+"-"+file.size+"-"+file.lastModified;equipmentVideoUrl=URL.createObjectURL(file);equipmentVideo.src=equipmentVideoUrl;equipmentVideo.load();
  $("#equipment-annotation-status").textContent="Video cargado. Pausa en el frame que deseas etiquetar.";
 });
 equipmentVideo?.addEventListener("seeked",()=>{
@@ -1903,7 +1918,7 @@ $("#equipment-annotation-save")?.addEventListener("click",async()=>{
     objects:[{id:crypto.randomUUID(),class:$("#equipment-annotation-class").value,box,keypoints:equipmentKeypoints.map(point=>({...point}))}]});
    annotation.datasetPartition=$("#equipment-annotation-partition").value;
   }
-  await equipmentStore.put(annotation);equipmentClassDrafts.delete($("#equipment-annotation-class").value);equipmentEditingAnnotation=null;equipmentWorkingBox=null;equipmentEditUnlocked=false;equipmentFrameImage=null;equipmentDragStart=equipmentDragCurrent=null;equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();await renderEquipmentAnnotations();
+  await equipmentStore.put(annotation);await equipmentStore.deleteDraft({athleteId:selectedAthlete.id,sequenceId:equipmentDraftSequenceId(),className:$("#equipment-annotation-class").value});equipmentClassDrafts.delete($("#equipment-annotation-class").value);equipmentEditingAnnotation=null;equipmentWorkingBox=null;equipmentEditUnlocked=false;equipmentFrameImage=null;equipmentDragStart=equipmentDragCurrent=null;equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();await renderEquipmentAnnotations();
   status.textContent="Anotación guardada como borrador. La versión editada debe aprobarse nuevamente.";
  }catch(error){status.textContent="No se pudo guardar: "+error.message;}
 });
