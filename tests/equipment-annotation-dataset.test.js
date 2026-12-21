@@ -17,7 +17,7 @@ test("exports only approved annotations and separates bow modality",()=>{
  const recurve=make("recurvo"),compound=make("compuesto");
  const payload=buildEquipmentTrainingExport([recurve,compound],{bow:"recurvo",partition:"train"});
  assert.equal(payload.annotations.length,1);assert.equal(payload.annotations[0].bow,"recurvo");
- assert.deepEqual(payload.classes,["string","upperLimb","lowerLimb","grip","stabilizer","longStabilizer","sideStabilizer","sight"]);
+ assert.deepEqual(payload.classes,EQUIPMENT_CLASSES.recurvo);
 });
 test("does not export draft labels as ground truth",()=>{
  const draft=make("compuesto","draft");
@@ -98,4 +98,19 @@ test("training package reports missing image bytes instead of fabricating assets
  assert.equal(payload.manifest.assetCount,0);
  assert.equal(payload.manifest.missingAssetCount,1);
  assert.deepEqual(payload.missingAssets,["frame-12"]);
+});
+
+test("incluye implementos específicos de recurvo y compuesto",()=>{
+ assert.ok(EQUIPMENT_CLASSES.recurvo.includes("riser"));
+ assert.ok(EQUIPMENT_CLASSES.recurvo.includes("arrow"));
+ assert.ok(EQUIPMENT_CLASSES.recurvo.includes("clicker"));
+ assert.ok(EQUIPMENT_CLASSES.recurvo.includes("plunger"));
+ assert.ok(EQUIPMENT_CLASSES.compuesto.includes("upperCam"));
+ assert.ok(EQUIPMENT_CLASSES.compuesto.includes("lowerCam"));
+ assert.ok(EQUIPMENT_CLASSES.compuesto.includes("upperCable"));
+ assert.ok(EQUIPMENT_CLASSES.compuesto.includes("lowerCable"));
+ assert.ok(EQUIPMENT_CLASSES.compuesto.includes("peepSight"));
+ assert.ok(EQUIPMENT_CLASSES.compuesto.includes("dLoop"));
+ assert.ok(EQUIPMENT_CLASSES.compuesto.includes("releaseAid"));
+ assert.ok(!EQUIPMENT_CLASSES.recurvo.includes("upperCam"));
 });
