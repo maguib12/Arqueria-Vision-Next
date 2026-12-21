@@ -1876,6 +1876,21 @@ $("#import-sync-delta-file").addEventListener("change",async e=>{const file=e.ta
 $("#export-backup").addEventListener("click",async()=>{try{const data=await db.exportData();const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`arqueria-vision-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);toast("Copia de seguridad exportada");}catch(e){toast("No se pudo exportar: "+e.message);}});
 $("#import-backup-button").addEventListener("click",()=>$("#import-backup-file").click());
 $("#import-merge-backup-button").addEventListener("click",()=>$("#import-merge-backup-file").click());
+$("#import-recovered-videos-button").addEventListener("click",()=>$("#import-recovered-videos-file").click());
+$("#import-recovered-videos-file").addEventListener("change",async e=>{
+ const files=[...(e.target.files||[])];if(!files.length)return;
+ const status=$("#backup-merge-status");const button=$("#import-recovered-videos-button");button.disabled=true;
+ try{
+  const result=await db.importRecoveredVideoFiles(files,progress=>{
+   if(status)status.textContent="Verificando videos por SHA-256: "+progress.imported+" guardados · "+progress.skipped+" ya existentes · "+progress.total+" seleccionados. Último: "+progress.file;
+  });
+  if(status)status.textContent="Recuperación de videos terminada: "+result.imported+" importados · "+result.skipped+" ya existentes · "+result.total+" archivos verificados.";
+  toast("Videos recuperados y verificados: "+result.imported+".");
+  if(selectedAthlete)await renderAthleteData();
+ }catch(err){if(status)status.textContent="Recuperación detenida: "+err.message+" Los videos anteriores ya verificados permanecen guardados.";toast("No se pudo completar la recuperación: "+err.message);}
+ finally{button.disabled=false;e.target.value="";}
+});
+
 $("#import-merge-backup-file").addEventListener("change",async e=>{const file=e.target.files?.[0];if(!file)return;const status=$("#backup-merge-status");try{const backup=JSON.parse(await file.text());db.validateBackup(backup);await shutdownCamera(true);const result=await db.mergeData(backup);await renderAthletes();if(selectedAthlete)await renderAthleteData();const summary="Registros agregados: "+result.addedCount+" · ya existentes: "+result.unchangedCount+" · conflictos sin sobrescribir: "+result.conflictCount+".";if(status)status.textContent=summary+(result.conflicts.length?" Conflictos: "+result.conflicts.slice(0,8).map(x=>x.store+"/"+x.id).join(", ")+(result.conflicts.length>8?" …":""):"");toast(result.conflictCount?"Datos combinados con conflictos para revisar.":"Datos combinados sin conflictos.");}catch(err){if(status)status.textContent="No se pudo combinar la copia: "+err.message;toast("No se pudo combinar: "+err.message);}finally{e.target.value="";}});
 $("#import-backup-file").addEventListener("change",async e=>{const file=e.target.files?.[0];if(!file)return;try{const backup=JSON.parse(await file.text());db.validateBackup(backup);if(!confirm("Se reemplazarán todos los datos actuales de este dispositivo. ¿Deseas continuar?"))return;await shutdownCamera(false);await db.restoreData(backup);selectedAthlete=null;activeSession=null;$("#workspace").classList.add("hidden");await renderAthletes();toast("Copia restaurada correctamente");}catch(err){toast("No se pudo restaurar: "+err.message);}finally{e.target.value="";}});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&cameraCoach)shutdownCamera(true);});
