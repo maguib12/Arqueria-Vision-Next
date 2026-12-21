@@ -90,45 +90,47 @@ export function buildEquipmentTrainingExport(annotations,{bow,partition,exported
 export function auditEquipmentDataset(annotations, { bow } = {}) {
  if (!EQUIPMENT_CLASSES[bow]) throw new TypeError("Modalidad de arco no válida.");
  const selected = (annotations || []).filter(item => item?.bow === bow);
- const classStats = Object.fromEntries(EQUIPMENT_CLASSES[bow].map(component => [component, {
-  totalObjects: 0, approvedObjects: 0, approvedAnnotations: 0, athletes: [], sequences: []
- }]));
- const athletePartitions = new Map();
- const invalid = [];
+ const classStats = Object.fromEntries(EQUIPMENT_CLASSES[bow].map(component => [component, { totalObjects:0, approvedObjects:0, approvedAnnotations:0, athletes:[], sequences:[], views:[] }]));
+ const athletePartitions = new Map(), invalid = [], unassignedApproved = [];
+ const partitionCounts = { train:0, validation:0, test:0, unassigned:0 };
  let approvedAnnotationCount = 0;
  for (const annotation of selected) {
   const validation = validateEquipmentAnnotation(annotation);
-  if (validation.status === "blocked") { invalid.push({ id: annotation?.id || null, errors: validation.errors }); continue; }
+  if (validation.status === "blocked") { invalid.push({id:annotation?.id||null,errors:validation.errors}); continue; }
   const approved = annotation.review?.status === "approved" && validation.status === "ready";
-  if (approved) approvedAnnotationCount++;
-  const partition = annotation.datasetPartition;
-  if (approved && ["train", "validation", "test"].includes(partition)) {
-   const key = annotation.athleteId;
-   if (!athletePartitions.has(key)) athletePartitions.set(key, new Set());
-   athletePartitions.get(key).add(partition);
+  if (approved) {
+   approvedAnnotationCount++;
+   const partition = annotation.datasetPartition;
+   if (["train","validation","test"].includes(partition)) {
+    partitionCounts[partition]++;
+    if (!athletePartitions.has(annotation.athleteId)) athletePartitions.set(annotation.athleteId,new Set());
+    athletePartitions.get(annotation.athleteId).add(partition);
+   } else { partitionCounts.unassigned++; unassignedApproved.push(annotation.id||null); }
   }
-  for (const object of annotation.objects || []) {
-   const stat = classStats[object.class]; if (!stat) continue;
+  for (const object of annotation.objects||[]) {
+   const stat=classStats[object.class]; if(!stat) continue;
    stat.totalObjects++;
-   if (approved) {
+   if(approved) {
     stat.approvedObjects++;
-    stat.approvedAnnotations++;
-    if (!stat.athletes.includes(annotation.athleteId)) stat.athletes.push(annotation.athleteId);
-    if (!stat.sequences.includes(annotation.sequenceId)) stat.sequences.push(annotation.sequenceId);
+    if(!stat.athletes.includes(annotation.athleteId)) stat.athletes.push(annotation.athleteId);
+    if(!stat.sequences.includes(annotation.sequenceId)) stat.sequences.push(annotation.sequenceId);
+    if(!stat.views.includes(annotation.view)) stat.views.push(annotation.view);
    }
   }
  }
- const leakage = [...athletePartitions].filter(([, parts]) => parts.size > 1)
-  .map(([athleteId, parts]) => ({ athleteId, partitions: [...parts].sort() }));
- for (const stat of Object.values(classStats)) { stat.athleteCount = stat.athletes.length; stat.sequenceCount = stat.sequences.length; delete stat.athletes; delete stat.sequences; }
- return { format: "arqueria-vision-dataset-audit", version: 1, bow,
-  annotationCount: selected.length, approvedAnnotationCount, invalidAnnotationCount: invalid.length,
-  classes: classStats, partitionLeakage: leakage, invalidAnnotations: invalid,
-  trainingReadiness: leakage.length || invalid.length ? "blocked" : approvedAnnotationCount ? "needs-data-volume-review" : "empty",
-  limitations: ["This report audits local human annotations only.", "Counts do not establish visual diversity, label correctness, or model performance.", "Training must remain separate by bow modality and athlete-level split."]
- };
+ const leakage=[...athletePartitions].filter(([,parts])=>parts.size>1).map(([athleteId,parts])=>({athleteId,partitions:[...parts].sort()}));
+ for(const annotation of selected) {
+  if(annotation?.review?.status!=="approved"||invalid.some(item=>item.id===annotation.id)) continue;
+  for(const component of new Set((annotation.objects||[]).map(object=>object.class))) if(classStats[component]) classStats[component].approvedAnnotations++;
+ }
+ for(const stat of Object.values(classStats)) {
+  stat.athleteCount=stat.athletes.length; stat.sequenceCount=stat.sequences.length; stat.viewCoverage=[...stat.views].sort();
+  delete stat.athletes; delete stat.sequences; delete stat.views;
+ }
+ const missingTrainingClasses=Object.entries(classStats).filter(([,stat])=>stat.approvedObjects===0).map(([name])=>name);
+ const trainingReadiness=leakage.length||invalid.length?"blocked":!approvedAnnotationCount?"empty":unassignedApproved.length||missingTrainingClasses.length?"needs-curation":"needs-data-volume-review";
+ return {format:"arqueria-vision-dataset-audit",version:2,bow,annotationCount:selected.length,approvedAnnotationCount,invalidAnnotationCount:invalid.length,partitionCounts,unassignedApprovedAnnotations:unassignedApproved,classes:classStats,missingTrainingClasses,partitionLeakage:leakage,invalidAnnotations:invalid,trainingReadiness,limitations:["This report audits local human annotations only.","Counts do not establish visual diversity, label correctness, or model performance.","Related frames must remain grouped by athlete and recording session; test data must remain untouched until final evaluation."]};
 }
-
 /**
  * Builds a self-contained JSON package for model-training handoff.
  * Original frame data URLs are moved into an assets collection and referenced
