@@ -526,9 +526,9 @@ async function renderPhaseReview(){
      exportPoseButton.disabled=false;exportPoseButton.textContent="Descargar video completo + pose";
     }
    });
-   const previous=document.createElement("button");previous.type="button";previous.className="button button-quiet";previous.textContent="◀ Frame";
+   const previous=document.createElement("button");previous.type="button";previous.className="button button-quiet";previous.textContent="◀ Fotograma";
   const toggle=document.createElement("button");toggle.type="button";toggle.className="button button-secondary";toggle.textContent="Reproducir";
-  const next=document.createElement("button");next.type="button";next.className="button button-quiet";next.textContent="Frame ▶";
+  const next=document.createElement("button");next.type="button";next.className="button button-quiet";next.textContent="Fotograma ▶";
   const frameSlider=document.createElement("input");frameSlider.type="range";frameSlider.min="0";frameSlider.max=String(Math.max(0,frames.length-1));frameSlider.step="1";frameSlider.value="0";frameSlider.setAttribute("aria-label","Línea de tiempo de la secuencia");
   const frameLabel=document.createElement("strong");frameLabel.className="pose-player-time";
   const headTimeline=analyzeHeadPhaseTimeline(frames,seq.phaseIntervals||{});
