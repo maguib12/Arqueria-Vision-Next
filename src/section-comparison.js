@@ -66,3 +66,18 @@ export function buildPhaseTrajectories(sequences, options={}) {
  const result=[...groups.values()].map(group=>{group.videos.sort((a,b)=>Date.parse(a.capturedAt||0)-Date.parse(b.capturedAt||0));const names=[...new Set(group.videos.flatMap(v=>Object.keys(v.curves)))];const metrics=names.map(name=>{const tracks=group.videos.filter(v=>v.curves[name]);if(tracks.length<2)return null;const mean=Array.from({length:points},(_,i)=>tracks.reduce((sum,v)=>sum+v.curves[name][i],0)/tracks.length);return{name,videoCount:tracks.length,mean,tracks:tracks.map(v=>({sequenceId:v.sequenceId,values:v.curves[name]}))};}).filter(Boolean);return {...group,metrics};}).filter(g=>g.metrics.length);
  return {status:result.length?"ready":"insufficient-data",phase,points,groups:result};
 }
+
+/** Compare each temporal curve with an explicitly selected sequence; this measures similarity, not technique quality. */
+export function buildPhaseReferenceDeviation(trajectoryGroup, metricName, referenceSequenceId) {
+ if(!trajectoryGroup||!Array.isArray(trajectoryGroup.videos)||typeof metricName!=="string"||!referenceSequenceId)
+  return {status:"invalid",referenceSequenceId:referenceSequenceId||null,comparisons:[]};
+ const reference=trajectoryGroup.videos.find(video=>video.sequenceId===referenceSequenceId&&Array.isArray(video.curves?.[metricName]));
+ if(!reference)return {status:"reference-unavailable",referenceSequenceId,comparisons:[]};
+ const baseline=reference.curves[metricName];
+ const comparisons=trajectoryGroup.videos.filter(video=>video.sequenceId!==referenceSequenceId&&Array.isArray(video.curves?.[metricName])&&video.curves[metricName].length===baseline.length).map(video=>{
+  const deviations=video.curves[metricName].map((value,index)=>value-baseline[index]);
+  const absolute=deviations.map(Math.abs);
+  return {sequenceId:video.sequenceId,meanSignedDeviation:deviations.reduce((sum,value)=>sum+value,0)/deviations.length,meanAbsoluteDeviation:absolute.reduce((sum,value)=>sum+value,0)/absolute.length,maxAbsoluteDeviation:Math.max(...absolute),deviations};
+ });
+ return {status:comparisons.length?"ready":"insufficient-data",referenceSequenceId,metricName,comparisons};
+}
