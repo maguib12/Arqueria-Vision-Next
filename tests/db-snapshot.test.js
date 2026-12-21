@@ -69,3 +69,11 @@ test("incremental package uses journal and records from the same snapshot",async
  assert.equal(database.calls[0].mode,"readonly");
 });
 
+
+test("validates full backup v3 with video store and auxiliary databases",()=>{
+ const db=new ArcheryDB();
+ const backup={format:"arqueria-vision-backup",version:3,data:{athletes:[],sessions:[],shots:[],poseSequences:[],sequenceVideos:[]},auxiliaryDatabases:[{name:"arqueria-equipment-recurvo",version:3,stores:[{name:"equipmentAnnotations",keyPath:"id",autoIncrement:false,indexes:[],records:[]}]}]};
+ assert.equal(db.validateBackup(backup),undefined);
+ const incomplete={...backup};delete incomplete.auxiliaryDatabases;
+ assert.throws(()=>db.validateBackup(incomplete),/bases auxiliares/);
+});
