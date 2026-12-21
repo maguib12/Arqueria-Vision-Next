@@ -17,6 +17,7 @@ import { readDeviceProfile } from "./device-adaptation.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
 import { createEquipmentAnnotation, findNearestSequenceFrameIndex, buildEquipmentTrainingPackage, auditEquipmentDataset } from "./equipment-annotation-dataset.js";
 import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS, EQUIPMENT_CLASSES } from "./equipment-annotation-store.js";
+import { sampleLocalVideoFrames } from "./equipment-video-ingest.js";
 import { buildSectionComparison, buildPhaseTrajectories, buildPhaseReferenceDeviation, SECTION_METRIC_LABELS } from "./section-comparison.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -1548,6 +1549,24 @@ equipmentVideo?.addEventListener("seeked",()=>{
  if(!equipmentVideo.videoWidth||!equipmentVideo.videoHeight)return;
  equipmentCanvas.width=equipmentVideo.videoWidth;equipmentCanvas.height=equipmentVideo.videoHeight;equipmentFrameReady=true;redrawEquipmentFrame();
  $("#equipment-annotation-save").disabled=false;
+});
+$("#equipment-video-sample")?.addEventListener("click",async()=>{
+ const status=$("#equipment-video-sample-status"),button=$("#equipment-video-sample"),gallery=$("#equipment-video-sample-gallery");
+ if(!equipmentVideo||!equipmentVideo.src||!Number.isFinite(equipmentVideo.duration)||equipmentVideo.duration<=0){status.textContent="Primero carga un video y espera a que aparezca su duración.";return;}
+ button.disabled=true;gallery.replaceChildren();status.textContent="Extrayendo fotogramas localmente…";
+ try{
+  const interval=Number($("#equipment-video-sample-interval").value);
+  const result=await sampleLocalVideoFrames(equipmentVideo,{intervalSeconds:interval,maxFrames:120,maxDimension:1280,quality:.84,onProgress:progress=>{status.textContent="Extrayendo "+progress.completed+" de "+progress.total+" fotogramas…";}});
+  for(const frame of result.frames){
+   const url=URL.createObjectURL(frame.blob),item=document.createElement("button");item.type="button";item.className="equipment-sampled-frame";item.title="Usar fotograma en "+frame.timeSeconds.toFixed(2)+" s";
+   const image=document.createElement("img");image.src=url;image.alt="Fotograma "+(frame.index+1)+" a "+frame.timeSeconds.toFixed(2)+" segundos";
+   const label=document.createElement("span");label.textContent=frame.timeSeconds.toFixed(2)+" s";item.append(image,label);
+   item.addEventListener("click",()=>{const selected=new Image();selected.onload=()=>{equipmentFrameImage=selected;equipmentCanvas.width=frame.width;equipmentCanvas.height=frame.height;equipmentFrameReady=true;equipmentDragStart=equipmentDragCurrent=null;redrawEquipmentFrame();$("#equipment-annotation-save").disabled=false;status.textContent="Fotograma "+frame.timeSeconds.toFixed(2)+" s seleccionado. Ya puedes etiquetar el componente.";};selected.src=url;});
+   gallery.append(item);
+  }
+  status.textContent=result.frames.length+" fotogramas extraídos en este dispositivo. Selecciona uno para etiquetar; todavía no se han guardado anotaciones.";
+ }catch(error){status.textContent="No se pudieron extraer los fotogramas: "+error.message;}
+ finally{button.disabled=false;}
 });
 equipmentVideo?.addEventListener("loadeddata",()=>{
  if(!equipmentVideo.videoWidth)return;
