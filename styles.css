@@ -238,3 +238,12 @@ footer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 
 /* Equipment canvas: preserve exact intrinsic aspect ratio and stable pointer mapping. */
 .equipment-annotation-stage{position:relative;overscroll-behavior:contain;touch-action:pan-y}#equipment-annotation-canvas{max-width:100%;height:auto;object-fit:contain;user-select:none;-webkit-user-select:none;-webkit-user-drag:none;touch-action:none}
+
+
+/* Fullscreen robusto: conserva video y pose también en navegadores móviles que no
+   implementan fullscreen para elementos arbitrarios o no aplican :fullscreen. */
+.pose-sequence-overlay-stage.is-fullscreen{position:fixed!important;inset:0!important;z-index:2147483000!important;display:block!important;width:100vw!important;width:100dvw!important;height:100vh!important;height:100dvh!important;max-width:none!important;max-height:none!important;min-width:0!important;min-height:0!important;aspect-ratio:auto!important;overflow:hidden!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:#000!important;isolation:isolate!important;}
+.pose-sequence-overlay-stage.is-fullscreen .pose-sequence-video,.pose-sequence-overlay-stage.is-fullscreen .pose-sequence-preview{position:absolute!important;inset:0!important;display:block!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain!important;border:0!important;border-radius:0!important;}
+.pose-sequence-overlay-stage.is-fullscreen .pose-sequence-video{z-index:1!important;}
+.pose-sequence-overlay-stage.is-fullscreen .pose-sequence-preview{z-index:2!important;pointer-events:none!important;background:transparent!important;}
+.pose-sequence-overlay-stage.is-fullscreen video.hidden{display:none!important;}
