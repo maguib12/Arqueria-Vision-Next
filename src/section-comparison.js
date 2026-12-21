@@ -25,11 +25,13 @@ export function buildSectionComparison(sequences, options={}) {
    let frameUsed=false;
    for(const [metric,item] of Object.entries(frame.metrics?.metrics||{})){
     if(!finite(item?.value)||!finite(item?.confidence)||item.confidence<minConfidence)continue;
-    (values[metric]??=[]).push(item.value);frameUsed=true;
+    (values[metric]??={samples:[],units:new Set()}).samples.push(item.value);
+    if(typeof item.unit==="string"&&item.unit.trim())values[metric].units.add(item.unit);
+    frameUsed=true;
    }
    if(frameUsed)acceptedFrames++;
   }
-  const metrics=Object.fromEntries(Object.entries(values).map(([name,samples])=>[name,{median:median(samples),sampleCount:samples.length}]));
+  const metrics=Object.fromEntries(Object.entries(values).filter(([,entry])=>entry.units.size<=1).map(([name,entry])=>[name,{median:median(entry.samples),sampleCount:entry.samples.length,unit:[...entry.units][0]||"unidad no declarada"}]));
   if(!Object.keys(metrics).length){excluded++;continue;}
   groupsMap.get(key).videos.push({sequenceId:sequence.id,capturedAt:sequence.capturedAt||null,source:sequence.source||"recorded",sampleCount:acceptedFrames,metrics});
  }
@@ -55,15 +57,17 @@ export function buildPhaseTrajectories(sequences, options={}) {
   if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<start||end>=seq.frames.length)continue;
   const selected=seq.frames.slice(start,end+1),names=[...new Set(selected.flatMap(f=>Object.keys(f.metrics?.metrics||{})))];
   const curves={};
+  const curveUnits={};
   for(const name of names){
-   const samples=selected.map((frame,index)=>{const item=frame.metrics?.metrics?.[name];return finite(item?.value)&&finite(item?.confidence)&&item.confidence>=minConfidence?{x:selected.length===1?0:index/(selected.length-1),y:item.value}:null;}).filter(Boolean);
+   const samples=selected.map((frame,index)=>{const item=frame.metrics?.metrics?.[name];return finite(item?.value)&&finite(item?.confidence)&&item.confidence>=minConfidence?{x:selected.length===1?0:index/(selected.length-1),y:item.value,unit:typeof item.unit==="string"&&item.unit.trim()?item.unit:"unidad no declarada"}:null;}).filter(Boolean);
    if(samples.length<3)continue;
+   const units=[...new Set(samples.map(sample=>sample.unit))];if(units.length!==1)continue;
    const curve=Array.from({length:points},(_,i)=>{const x=i/(points-1);let right=samples.findIndex(s=>s.x>=x);if(right<0)right=samples.length-1;const left=Math.max(0,right-1),a=samples[left],b=samples[right];if(a===b||b.x===a.x)return a.y;const ratio=(x-a.x)/(b.x-a.x);return a.y+(b.y-a.y)*ratio;});
-   curves[name]=curve;
+   curves[name]=curve;curveUnits[name]=units[0];
   }
-  if(Object.keys(curves).length)groups.get(key).videos.push({sequenceId:seq.id,capturedAt:seq.capturedAt||null,curves});
+  if(Object.keys(curves).length)groups.get(key).videos.push({sequenceId:seq.id,capturedAt:seq.capturedAt||null,curves,curveUnits});
  }
- const result=[...groups.values()].map(group=>{group.videos.sort((a,b)=>Date.parse(a.capturedAt||0)-Date.parse(b.capturedAt||0));const names=[...new Set(group.videos.flatMap(v=>Object.keys(v.curves)))];const metrics=names.map(name=>{const tracks=group.videos.filter(v=>v.curves[name]);if(tracks.length<2)return null;const mean=Array.from({length:points},(_,i)=>tracks.reduce((sum,v)=>sum+v.curves[name][i],0)/tracks.length);return{name,videoCount:tracks.length,mean,tracks:tracks.map(v=>({sequenceId:v.sequenceId,values:v.curves[name]}))};}).filter(Boolean);return {...group,metrics};}).filter(g=>g.metrics.length);
+ const result=[...groups.values()].map(group=>{group.videos.sort((a,b)=>Date.parse(a.capturedAt||0)-Date.parse(b.capturedAt||0));const names=[...new Set(group.videos.flatMap(v=>Object.keys(v.curves)))];const metrics=names.map(name=>{const unitCounts=new Map();group.videos.filter(v=>v.curves[name]).forEach(v=>unitCounts.set(v.curveUnits?.[name]||"unidad no declarada",(unitCounts.get(v.curveUnits?.[name]||"unidad no declarada")||0)+1));const commonUnit=[...unitCounts].sort((a,b)=>b[1]-a[1])[0];if(!commonUnit||commonUnit[1]<2)return null;const tracks=group.videos.filter(v=>v.curves[name]&&(v.curveUnits?.[name]||"unidad no declarada")===commonUnit[0]);if(tracks.length<2)return null;const mean=Array.from({length:points},(_,i)=>tracks.reduce((sum,v)=>sum+v.curves[name][i],0)/tracks.length);return{name,unit:commonUnit[0],videoCount:tracks.length,mean,tracks:tracks.map(v=>({sequenceId:v.sequenceId,values:v.curves[name]}))};}).filter(Boolean);return {...group,metrics};}).filter(g=>g.metrics.length);
  return {status:result.length?"ready":"insufficient-data",phase,points,groups:result};
 }
 
