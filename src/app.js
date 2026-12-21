@@ -1555,7 +1555,7 @@ function loadEquipmentAnnotationForEdit(annotation){
   $("#equipment-annotation-view").value=annotation.view;
   $("#equipment-annotation-partition").value=annotation.datasetPartition||"train";
   $("#equipment-annotation-keypoint").value=equipmentKeypoints[0]?.name||"upper-tip";
-  $("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";
+  $("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos de referencia";
   $("#equipment-annotation-save").disabled=false;
   $("#equipment-annotation-status").textContent="Editando anotación existente. Al guardar volverá a borrador y requerirá aprobación.";
   redrawEquipmentFrame();
@@ -1687,7 +1687,7 @@ equipmentCanvas?.addEventListener("pointerdown",event=>{
   const b=equipmentEditingAnnotation.objects[0].box,px=point.x/equipmentCanvas.width,py=point.y/equipmentCanvas.height;
   const corners=[["x1","y1"],["x2","y1"],["x1","y2"],["x2","y2"]].map(([x,y])=>({x,y,distance:Math.hypot((b[x]-px)*equipmentCanvas.width,(b[y]-py)*equipmentCanvas.height)})).sort((a,z)=>a.distance-z.distance);
   if(corners[0].distance<=radius){equipmentEditGesture={type:"resize",corner:corners[0].x+":"+corners[0].y,origin:{...b}};return;}
-  if(px>=b.x1&&px<=b.x2&&py>=b.y1&&py<=b.y2){equipmentEditGesture={type:"box",origin:{...b},start:{x:px,y:py}};return;}
+  
  }
  equipmentDragStart=point;equipmentDragCurrent=equipmentDragStart;redrawEquipmentFrame();
 });
@@ -1702,7 +1702,7 @@ equipmentCanvas?.addEventListener("pointermove",event=>{
  }
  if(!equipmentDragStart)return;equipmentDragCurrent=point;redrawEquipmentFrame();
 });
-const finishGesture=()=>{if(equipmentEditGesture){equipmentEditGesture=null;$("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";return;}if(equipmentDragStart){redrawEquipmentFrame();}};
+const finishGesture=()=>{if(equipmentEditGesture){equipmentEditGesture=null;$("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos de referencia";return;}if(equipmentDragStart){redrawEquipmentFrame();const box=equipmentBoxNormalized();if(box&&box.x2-box.x1>.008&&box.y2-box.y1>.008){equipmentPointMode=true;$("#equipment-annotation-point-mode").textContent="Modo puntos activo · terminar";$("#equipment-annotation-instructions").textContent="Ahora marca al menos dos puntos de referencia del componente. Selecciona cada punto en la lista y toca su ubicación en la imagen. Después guarda.";$("#equipment-annotation-status").textContent="Caja creada. Añade al menos dos puntos de referencia para completar la etiqueta.";}}};
 equipmentCanvas?.addEventListener("pointerup",finishGesture);
 equipmentCanvas?.addEventListener("pointercancel",finishGesture);
 $("#equipment-annotation-clear")?.addEventListener("click",()=>{if(equipmentEditingAnnotation){equipmentEditingAnnotation.objects[0].box={x1:0,y1:0,x2:0,y2:0};equipmentEditingAnnotation.objects[0].box=null;}equipmentDragStart=equipmentDragCurrent=null;redrawEquipmentFrame();});
@@ -1757,6 +1757,7 @@ $("#equipment-auto-track")?.addEventListener("click",async()=>{
 $("#equipment-annotation-save")?.addEventListener("click",async()=>{
  if(!selectedAthlete||!equipmentFrameReady||(!equipmentFrameImage&&!equipmentVideo.paused)||!equipmentStore)return;
  const box=equipmentBoxNormalized()||(equipmentEditingAnnotation?equipmentEditingAnnotation.objects[0].box:null),status=$("#equipment-annotation-status");
+  if(equipmentKeypoints.length<2){status.textContent="Faltan puntos de referencia: selecciona al menos dos puntos del componente en la imagen antes de guardar.";return;}
  if(!box||box.x2-box.x1<.003||box.y2-box.y1<.003){status.textContent="Dibuja una caja alrededor del componente. Los puntos de referencia son opcionales.";return;}
  const annotatorId=$("#equipment-annotation-name").value.trim();if(!annotatorId){status.textContent="Indica el ID del anotador antes de guardar.";return;}
  
