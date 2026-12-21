@@ -137,3 +137,22 @@ test("auditor no cuenta dos objetos de la misma clase como dos anotaciones",()=>
  assert.equal(report.classes.string.approvedObjects,2);
  assert.equal(report.classes.string.approvedAnnotations,1);
 });
+
+import {summarizeEquipmentLearningProgress} from "../src/equipment-annotation-dataset.js";
+test("learning progress counts only approved valid labels and reports diversity per component",()=>{
+ const first=make("recurvo","approved");first.datasetPartition="train";
+ const second=make("recurvo","draft");second.id="draft";second.sequenceId="seq-2";second.objects[0].id="obj-draft";
+ const third=make("compuesto","approved");third.id="other-bow";third.objects[0].class="upperCam";
+ const summary=summarizeEquipmentLearningProgress([first,second,third],{bow:"recurvo",targetPerClass:2});
+ assert.equal(summary.approvedAnnotationCount,1);
+ assert.equal(summary.draftAnnotationCount,1);
+ assert.equal(summary.classes.string.approvedObjects,1);
+ assert.equal(summary.classes.string.athleteCount,1);
+ assert.equal(summary.classes.string.sequenceCount,1);
+ assert.equal(summary.classes.string.progressPercent,50);
+ assert.equal(summary.totalApprovedObjects,1);
+});
+test("learning progress rejects invalid modality and invalid target",()=>{
+ assert.throws(()=>summarizeEquipmentLearningProgress([],{bow:"longbow"}),/Modalidad/);
+ assert.throws(()=>summarizeEquipmentLearningProgress([],{bow:"recurvo",targetPerClass:0}),/meta/);
+});
