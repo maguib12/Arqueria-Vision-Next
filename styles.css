@@ -209,3 +209,10 @@ footer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 .pose-sequence-overlay-stage .pose-sequence-preview{pointer-events:none}
 .pose-sequence-overlay-stage:fullscreen,.pose-sequence-overlay-stage:-webkit-full-screen{width:100vw;height:100vh;height:100dvh;max-height:none;aspect-ratio:auto;border:0;border-radius:0;background:#000}
 .pose-sequence-overlay-stage:fullscreen .pose-sequence-video,.pose-sequence-overlay-stage:fullscreen .pose-sequence-preview,.pose-sequence-overlay-stage:-webkit-full-screen .pose-sequence-video,.pose-sequence-overlay-stage:-webkit-full-screen .pose-sequence-preview{object-fit:contain}
+
+
+/* v68: mantener el video y la capa de pose juntos al entrar/salir de pantalla completa. */
+.pose-sequence-overlay-stage:fullscreen,.pose-sequence-overlay-stage:-webkit-full-screen{display:block!important;position:relative!important;width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;overflow:hidden!important;background:#000!important;border:0!important;border-radius:0!important;}
+.pose-sequence-overlay-stage:fullscreen .pose-sequence-video,.pose-sequence-overlay-stage:-webkit-full-screen .pose-sequence-video,.pose-sequence-overlay-stage:fullscreen .pose-sequence-preview,.pose-sequence-overlay-stage:-webkit-full-screen .pose-sequence-preview{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain!important;}
+.pose-sequence-overlay-stage:fullscreen .pose-sequence-preview,.pose-sequence-overlay-stage:-webkit-full-screen .pose-sequence-preview{z-index:2!important;pointer-events:none!important;background:transparent!important;}
+.pose-sequence-overlay-stage:fullscreen .pose-sequence-video,.pose-sequence-overlay-stage:-webkit-full-screen .pose-sequence-video{z-index:1!important;}
