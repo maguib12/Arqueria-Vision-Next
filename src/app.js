@@ -1524,6 +1524,7 @@ $("#video-import-save")?.addEventListener("click",async()=>{
 
 
 let equipmentVideoUrl=null,equipmentFrameReady=false,equipmentDragStart=null,equipmentDragCurrent=null,equipmentStore=null,equipmentAnnotations=[],equipmentKeypoints=[],equipmentPointMode=false,equipmentEditingAnnotation=null,equipmentFrameImage=null,equipmentEditGesture=null,equipmentEditUnlocked=false;
+const equipmentClassDrafts=new Map();let equipmentWorkingBox=null;
 let equipmentSourceSequence=null,equipmentSourceVideoUrl=null,equipmentSampleFrameUrls=[],equipmentActiveClass=null;
 const equipmentVideo=$("#equipment-annotation-video-preview"),equipmentCanvas=$("#equipment-annotation-canvas"),equipmentContext=equipmentCanvas?.getContext("2d");
 function equipmentFramePoint(event){
@@ -1533,7 +1534,7 @@ function equipmentFramePoint(event){
 function redrawEquipmentFrame(){
  if(!equipmentFrameReady||!equipmentContext)return;
  equipmentContext.drawImage(equipmentFrameImage||equipmentVideo,0,0,equipmentCanvas.width,equipmentCanvas.height);
- const savedBox=equipmentEditingAnnotation?.objects?.[0]?.box;const box=equipmentDragStart&&equipmentDragCurrent?{x1:Math.min(equipmentDragStart.x,equipmentDragCurrent.x),y1:Math.min(equipmentDragStart.y,equipmentDragCurrent.y),x2:Math.max(equipmentDragStart.x,equipmentDragCurrent.x),y2:Math.max(equipmentDragStart.y,equipmentDragCurrent.y)}:savedBox?{x1:savedBox.x1*equipmentCanvas.width,y1:savedBox.y1*equipmentCanvas.height,x2:savedBox.x2*equipmentCanvas.width,y2:savedBox.y2*equipmentCanvas.height}:null;
+ const savedBox=equipmentWorkingBox||equipmentEditingAnnotation?.objects?.[0]?.box;const box=equipmentDragStart&&equipmentDragCurrent?{x1:Math.min(equipmentDragStart.x,equipmentDragCurrent.x),y1:Math.min(equipmentDragStart.y,equipmentDragCurrent.y),x2:Math.max(equipmentDragStart.x,equipmentDragCurrent.x),y2:Math.max(equipmentDragStart.y,equipmentDragCurrent.y)}:savedBox?{x1:savedBox.x1*equipmentCanvas.width,y1:savedBox.y1*equipmentCanvas.height,x2:savedBox.x2*equipmentCanvas.width,y2:savedBox.y2*equipmentCanvas.height}:null;
  if(box){equipmentContext.save();equipmentContext.strokeStyle="#36d6b0";equipmentContext.lineWidth=Math.max(2,equipmentCanvas.width/500);equipmentContext.strokeRect(box.x1,box.y1,box.x2-box.x1,box.y2-box.y1);if(equipmentEditingAnnotation){equipmentContext.fillStyle="#36d6b0";for(const [x,y] of [[box.x1,box.y1],[box.x2,box.y1],[box.x1,box.y2],[box.x2,box.y2]]){equipmentContext.fillRect(x-6,y-6,12,12);}}equipmentContext.restore();}
  equipmentKeypoints.forEach(point=>{equipmentContext.save();equipmentContext.fillStyle="#ffcf5a";equipmentContext.strokeStyle="#172334";equipmentContext.lineWidth=Math.max(2,equipmentCanvas.width/700);equipmentContext.beginPath();equipmentContext.arc(point.x*equipmentCanvas.width,point.y*equipmentCanvas.height,Math.max(5,equipmentCanvas.width/180),0,Math.PI*2);equipmentContext.fill();equipmentContext.stroke();equipmentContext.font=Math.max(12,equipmentCanvas.width/80)+"px sans-serif";equipmentContext.fillText(point.name,point.x*equipmentCanvas.width+8,point.y*equipmentCanvas.height-8);equipmentContext.restore();});
 }
@@ -1548,7 +1549,7 @@ function loadEquipmentAnnotationForEdit(annotation){
  if(!asset){$("#equipment-annotation-status").textContent="Esta anotación no contiene la imagen original y no se puede abrir para edición.";return;}
  const image=new Image();
  image.onload=()=>{
-  equipmentEditingAnnotation=annotation;equipmentEditUnlocked=false;equipmentFrameImage=image;equipmentFrameReady=true;
+  equipmentEditingAnnotation=annotation;equipmentEditUnlocked=false;equipmentWorkingBox={...annotation.objects[0].box};equipmentFrameImage=image;equipmentFrameReady=true;
   equipmentCanvas.width=image.naturalWidth;equipmentCanvas.height=image.naturalHeight;
   const object=annotation.objects?.[0];equipmentKeypoints=(object?.keypoints||[]).map(point=>({...point}));
   equipmentDragStart=equipmentDragCurrent=null;equipmentVideo.pause();
@@ -1588,7 +1589,7 @@ $("#equipment-annotation-class")?.addEventListener("change",event=>{
  $("#equipment-annotation-point-count").textContent="0 puntos clave";
  $("#equipment-annotation-save").disabled=!equipmentFrameReady;
  redrawEquipmentFrame();
- $("#equipment-annotation-status").textContent="Componente cambiado de "+(EQUIPMENT_CLASS_LABELS[previousClass]||previousClass||"ninguno")+" a "+(EQUIPMENT_CLASS_LABELS[nextClass]||nextClass)+". Se inició una anotación independiente; la etiqueta anterior no se modificará. Dibuja una caja nueva y coloca sus puntos clave.";
+ $("#equipment-annotation-status").textContent="Componente cambiado de "+(EQUIPMENT_CLASS_LABELS[previousClass]||previousClass||"ninguno")+" a "+(EQUIPMENT_CLASS_LABELS[nextClass]||nextClass)+". Se inició una anotación independiente; la etiqueta anterior no se modificará. Se recuperó el borrador independiente de este componente. Si no existe, dibuja su caja y coloca sus propios puntos.";
 });
 $("#equipment-annotation-use-sequence")?.addEventListener("click",async()=>{
  const sequenceId=$("#equipment-annotation-sequence")?.value;
@@ -1598,7 +1599,7 @@ $("#equipment-annotation-use-sequence")?.addEventListener("click",async()=>{
   if(!sequence||!record?.blob||sequence.athleteId!==selectedAthlete.id||sequence.bow!==selectedAthlete.bow){$("#equipment-annotation-status").textContent="No se encontró un video válido asociado a esa secuencia del perfil activo.";return;}
   if(equipmentSourceVideoUrl)URL.revokeObjectURL(equipmentSourceVideoUrl);
   equipmentSourceVideoUrl=URL.createObjectURL(record.blob);equipmentSourceSequence=sequence;
-  equipmentEditingAnnotation=null;equipmentEditUnlocked=false;equipmentFrameImage=null;equipmentKeypoints=[];equipmentDragStart=equipmentDragCurrent=null;
+  equipmentEditingAnnotation=null;equipmentEditUnlocked=false;equipmentWorkingBox=null;equipmentClassDrafts.clear();equipmentFrameImage=null;equipmentKeypoints=[];equipmentDragStart=equipmentDragCurrent=null;
   equipmentVideo.src=equipmentSourceVideoUrl;equipmentVideo.load();
   $("#equipment-annotation-view").value=sequence.cameraView||"lateral-left";
   $("#equipment-annotation-status").textContent="Secuencia vinculada. Pausa el video en el frame que deseas etiquetar.";
@@ -1784,7 +1785,7 @@ equipmentCanvas?.addEventListener("pointerdown",event=>{
   equipmentEditGesture=null;
   return;
  }
- equipmentDragStart=point;equipmentDragCurrent=equipmentDragStart;redrawEquipmentFrame();
+ equipmentWorkingBox=null;equipmentDragStart=point;equipmentDragCurrent=equipmentDragStart;redrawEquipmentFrame();
 });
 equipmentCanvas?.addEventListener("pointermove",event=>{
  const point=equipmentFramePoint(event);
@@ -1797,7 +1798,7 @@ equipmentCanvas?.addEventListener("pointermove",event=>{
  }
  if(!equipmentDragStart)return;equipmentDragCurrent=point;redrawEquipmentFrame();
 });
-const finishGesture=()=>{if(equipmentEditGesture){equipmentEditGesture=null;equipmentEditUnlocked=false;const unlock=$("#equipment-annotation-unlock-edit");if(unlock)unlock.textContent="Habilitar ajuste de caja / puntos";$("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos de referencia";return;}if(equipmentDragStart){redrawEquipmentFrame();const box=equipmentBoxNormalized();if(box&&box.x2-box.x1>.008&&box.y2-box.y1>.008){equipmentPointMode=true;$("#equipment-annotation-point-mode").textContent="Modo puntos activo · terminar";$("#equipment-annotation-instructions").textContent="Ahora marca al menos dos puntos de referencia del componente. Selecciona cada punto en la lista y toca su ubicación en la imagen. Después guarda.";$("#equipment-annotation-status").textContent="Caja creada. Añade al menos dos puntos de referencia para completar la etiqueta.";}}};
+const finishGesture=()=>{if(equipmentEditGesture){equipmentEditGesture=null;equipmentEditUnlocked=false;const unlock=$("#equipment-annotation-unlock-edit");if(unlock)unlock.textContent="Habilitar ajuste de caja / puntos";$("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos de referencia";return;}if(equipmentDragStart){redrawEquipmentFrame();const box=equipmentBoxNormalized();if(box&&box.x2-box.x1>.008&&box.y2-box.y1>.008){equipmentWorkingBox=box;equipmentPointMode=true;$("#equipment-annotation-point-mode").textContent="Modo puntos activo · terminar";$("#equipment-annotation-instructions").textContent="Ahora marca al menos dos puntos de referencia del componente. Selecciona cada punto en la lista y toca su ubicación en la imagen. Después guarda.";$("#equipment-annotation-status").textContent="Caja creada. Añade al menos dos puntos de referencia para completar la etiqueta.";}}};
 equipmentCanvas?.addEventListener("pointerup",finishGesture);
 equipmentCanvas?.addEventListener("pointercancel",finishGesture);
 $("#equipment-annotation-unlock-edit")?.addEventListener("click",event=>{equipmentEditUnlocked=!equipmentEditUnlocked;event.currentTarget.textContent=equipmentEditUnlocked?"Bloquear edición de caja / puntos":"Habilitar ajuste de caja / puntos";$("#equipment-annotation-status").textContent=equipmentEditUnlocked?"Ajuste habilitado: solo arrastra una esquina o un punto. Se bloqueará al terminar el gesto.":"Caja y puntos bloqueados.";});
@@ -1852,7 +1853,7 @@ $("#equipment-auto-track")?.addEventListener("click",async()=>{
 });
 $("#equipment-annotation-save")?.addEventListener("click",async()=>{
  if(!selectedAthlete||!equipmentFrameReady||(!equipmentFrameImage&&!equipmentVideo.paused)||!equipmentStore)return;
- const box=equipmentBoxNormalized()||(equipmentEditingAnnotation?equipmentEditingAnnotation.objects[0].box:null),status=$("#equipment-annotation-status");
+ const box=equipmentBoxNormalized()||equipmentWorkingBox||(equipmentEditingAnnotation?equipmentEditingAnnotation.objects[0].box:null),status=$("#equipment-annotation-status");
   if(equipmentKeypoints.length<2){status.textContent="Faltan puntos de referencia: selecciona al menos dos puntos del componente en la imagen antes de guardar.";return;}
  if(!box||box.x2-box.x1<.003||box.y2-box.y1<.003){status.textContent="Dibuja una caja alrededor del componente antes de guardar.";return;}
  const annotatorId=$("#equipment-annotation-name").value.trim();if(!annotatorId){status.textContent="Indica el ID del anotador antes de guardar.";return;}
@@ -1875,7 +1876,7 @@ $("#equipment-annotation-save")?.addEventListener("click",async()=>{
     objects:[{id:crypto.randomUUID(),class:$("#equipment-annotation-class").value,box,keypoints:equipmentKeypoints.map(point=>({...point}))}]});
    annotation.datasetPartition=$("#equipment-annotation-partition").value;
   }
-  await equipmentStore.put(annotation);equipmentEditingAnnotation=null;equipmentEditUnlocked=false;equipmentFrameImage=null;equipmentDragStart=equipmentDragCurrent=null;equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();await renderEquipmentAnnotations();
+  await equipmentStore.put(annotation);equipmentClassDrafts.delete($("#equipment-annotation-class").value);equipmentEditingAnnotation=null;equipmentWorkingBox=null;equipmentEditUnlocked=false;equipmentFrameImage=null;equipmentDragStart=equipmentDragCurrent=null;equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();await renderEquipmentAnnotations();
   status.textContent="Anotación guardada como borrador. La versión editada debe aprobarse nuevamente.";
  }catch(error){status.textContent="No se pudo guardar: "+error.message;}
 });
