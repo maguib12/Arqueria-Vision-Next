@@ -105,6 +105,7 @@ test("incluye implementos específicos de recurvo y compuesto",()=>{
  assert.ok(EQUIPMENT_CLASSES.recurvo.includes("arrow"));
  assert.ok(EQUIPMENT_CLASSES.recurvo.includes("clicker"));
  assert.ok(EQUIPMENT_CLASSES.recurvo.includes("plunger"));
+ assert.ok(EQUIPMENT_CLASSES.recurvo.includes("fingerTab"));
  assert.ok(EQUIPMENT_CLASSES.compuesto.includes("upperCam"));
  assert.ok(EQUIPMENT_CLASSES.compuesto.includes("lowerCam"));
  assert.ok(EQUIPMENT_CLASSES.compuesto.includes("upperCable"));
@@ -112,5 +113,8 @@ test("incluye implementos específicos de recurvo y compuesto",()=>{
  assert.ok(EQUIPMENT_CLASSES.compuesto.includes("peepSight"));
  assert.ok(EQUIPMENT_CLASSES.compuesto.includes("dLoop"));
  assert.ok(EQUIPMENT_CLASSES.compuesto.includes("releaseAid"));
+ assert.ok(EQUIPMENT_CLASSES.compuesto.includes("cableSlide"));
+ assert.ok(EQUIPMENT_CLASSES.compuesto.includes("idlerWheel"));
+ assert.ok(EQUIPMENT_CLASSES.compuesto.includes("limbBolt"));
  assert.ok(!EQUIPMENT_CLASSES.recurvo.includes("upperCam"));
 });
