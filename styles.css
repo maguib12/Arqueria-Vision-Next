@@ -250,3 +250,12 @@ footer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 
 /* S Pen / stylus: el canvas captura el gesto sin selección ni desplazamiento del navegador. */
 #equipment-annotation-canvas{touch-action:none!important;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:contain;}
+
+
+/* v89: el visor de revisión por fases debe conservar una superficie visible en escritorio. */
+#phase-review-fields .pose-sequence-player{display:grid!important;visibility:visible!important;width:100%;min-width:0;gap:10px;margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:12px;background:#0b1726}
+#phase-review-fields .pose-sequence-overlay-stage{display:block!important;position:relative!important;width:100%!important;min-height:260px!important;height:auto;aspect-ratio:16/9!important;max-height:72vh!important;overflow:hidden!important;background:#050b12!important;border:1px solid #30445b;border-radius:9px}
+#phase-review-fields .pose-sequence-overlay-stage canvas.pose-sequence-preview{display:block!important;position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;z-index:2!important;object-fit:contain!important;background:transparent!important}
+#phase-review-fields .pose-sequence-overlay-stage video.pose-sequence-video{display:block!important;position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;z-index:1!important;object-fit:contain!important}
+#phase-review-fields .pose-sequence-overlay-stage video.pose-sequence-video.hidden{display:none!important}
+#phase-review-fields .phase-video-load-status{display:block!important;min-height:20px;margin:0;padding:7px 10px;border-left:3px solid var(--accent);background:#132338}
