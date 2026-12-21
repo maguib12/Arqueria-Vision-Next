@@ -1524,6 +1524,28 @@ $("#video-import-save")?.addEventListener("click",async()=>{
 
 
 let equipmentVideoUrl=null,equipmentFrameReady=false,equipmentDragStart=null,equipmentDragCurrent=null,equipmentStore=null,equipmentAnnotations=[],equipmentKeypoints=[],equipmentPointMode=false,equipmentEditingAnnotation=null,equipmentFrameImage=null,equipmentEditGesture=null,equipmentEditUnlocked=false;
+const EQUIPMENT_KEYPOINT_PRESETS={
+ string:[["upper-tip","Extremo superior de cuerda"],["lower-tip","Extremo inferior de cuerda"],["nock","Punto de encaje / nocking point"]],
+ upperLimb:[["limb-root","Raíz de pala superior"],["upper-tip","Extremo de pala superior"]],
+ lowerLimb:[["limb-root","Raíz de pala inferior"],["lower-tip","Extremo de pala inferior"]],
+ grip:[["grip-center","Centro de empuñadura"],["grip-upper","Borde superior de empuñadura"],["grip-lower","Borde inferior de empuñadura"]],
+ stabilizer:[["grip-center","Punto de montaje"],["stabilizer-tip","Extremo de estabilizador"]],
+ longStabilizer:[["grip-center","Punto de montaje"],["stabilizer-tip","Extremo de estabilizador largo"]],
+ sideStabilizer:[["grip-center","Punto de montaje lateral"],["stabilizer-tip","Extremo de estabilizador lateral"]],
+ upperCable:[["upper-cable-start","Anclaje superior del cable"],["upper-cable-end","Anclaje inferior del cable"]],
+ lowerCable:[["lower-cable-start","Anclaje superior del cable"],["lower-cable-end","Anclaje inferior del cable"]],
+ upperCam:[["upper-cam-axle","Eje de leva superior"],["cam-center","Centro de leva superior"]],
+ lowerCam:[["lower-cam-axle","Eje de leva inferior"],["cam-center","Centro de leva inferior"]],
+ sight:[["sight-center","Centro de mira"],["sight-pin","Pin de mira"]]
+};
+function updateEquipmentKeypointOptions(className,preserve=true){
+ const select=$("#equipment-annotation-keypoint");if(!select)return;
+ const options=EQUIPMENT_KEYPOINT_PRESETS[className]||[["component-start","Extremo inicial del componente"],["component-end","Extremo final del componente"]];
+ const previous=preserve?select.value:null,used=new Set(equipmentKeypoints.map(point=>point.name));
+ select.replaceChildren(...options.map(([value,label])=>{const option=new Option(label,value);option.disabled=used.has(value)&&value!==previous;return option;}));
+ select.value=options.some(([value])=>value===previous)?previous:(options.find(([value])=>!used.has(value))||options[0])[0];
+}
+
 const equipmentClassDrafts=new Map();let equipmentWorkingBox=null;
 let equipmentSourceSequence=null,equipmentSourceVideoUrl=null,equipmentSampleFrameUrls=[],equipmentActiveClass=null;
 const equipmentVideo=$("#equipment-annotation-video-preview"),equipmentCanvas=$("#equipment-annotation-canvas"),equipmentContext=equipmentCanvas?.getContext("2d");
@@ -1536,7 +1558,7 @@ function redrawEquipmentFrame(){
  equipmentContext.drawImage(equipmentFrameImage||equipmentVideo,0,0,equipmentCanvas.width,equipmentCanvas.height);
  const savedBox=equipmentWorkingBox||equipmentEditingAnnotation?.objects?.[0]?.box;const box=equipmentDragStart&&equipmentDragCurrent?{x1:Math.min(equipmentDragStart.x,equipmentDragCurrent.x),y1:Math.min(equipmentDragStart.y,equipmentDragCurrent.y),x2:Math.max(equipmentDragStart.x,equipmentDragCurrent.x),y2:Math.max(equipmentDragStart.y,equipmentDragCurrent.y)}:savedBox?{x1:savedBox.x1*equipmentCanvas.width,y1:savedBox.y1*equipmentCanvas.height,x2:savedBox.x2*equipmentCanvas.width,y2:savedBox.y2*equipmentCanvas.height}:null;
  if(box){equipmentContext.save();equipmentContext.strokeStyle="#36d6b0";equipmentContext.lineWidth=Math.max(2,equipmentCanvas.width/500);equipmentContext.strokeRect(box.x1,box.y1,box.x2-box.x1,box.y2-box.y1);if(equipmentEditingAnnotation){equipmentContext.fillStyle="#36d6b0";for(const [x,y] of [[box.x1,box.y1],[box.x2,box.y1],[box.x1,box.y2],[box.x2,box.y2]]){equipmentContext.fillRect(x-6,y-6,12,12);}}equipmentContext.restore();}
- equipmentKeypoints.forEach(point=>{equipmentContext.save();equipmentContext.fillStyle="#ffcf5a";equipmentContext.strokeStyle="#172334";equipmentContext.lineWidth=Math.max(2,equipmentCanvas.width/700);equipmentContext.beginPath();equipmentContext.arc(point.x*equipmentCanvas.width,point.y*equipmentCanvas.height,Math.max(5,equipmentCanvas.width/180),0,Math.PI*2);equipmentContext.fill();equipmentContext.stroke();equipmentContext.font=Math.max(12,equipmentCanvas.width/80)+"px sans-serif";equipmentContext.fillText(point.name,point.x*equipmentCanvas.width+8,point.y*equipmentCanvas.height-8);equipmentContext.restore();});
+ equipmentKeypoints.forEach(point=>{equipmentContext.save();equipmentContext.fillStyle="#ffcf5a";equipmentContext.strokeStyle="#172334";equipmentContext.lineWidth=Math.max(2,equipmentCanvas.width/700);equipmentContext.beginPath();equipmentContext.arc(point.x*equipmentCanvas.width,point.y*equipmentCanvas.height,Math.max(5,equipmentCanvas.width/180),0,Math.PI*2);equipmentContext.fill();equipmentContext.stroke();equipmentContext.font=Math.max(12,equipmentCanvas.width/80)+"px sans-serif";const pointLabel=(EQUIPMENT_KEYPOINT_PRESETS[equipmentActiveClass]||[]).find(item=>item[0]===point.name)?.[1]||point.name;equipmentContext.fillText(pointLabel,point.x*equipmentCanvas.width+8,point.y*equipmentCanvas.height-8);equipmentContext.restore();});
 }
 function equipmentBoxNormalized(){
  if(!equipmentDragStart||!equipmentDragCurrent)return null;
@@ -1553,7 +1575,7 @@ function loadEquipmentAnnotationForEdit(annotation){
   equipmentCanvas.width=image.naturalWidth;equipmentCanvas.height=image.naturalHeight;
   const object=annotation.objects?.[0];equipmentKeypoints=(object?.keypoints||[]).map(point=>({...point}));
   equipmentDragStart=equipmentDragCurrent=null;equipmentVideo.pause();
-  $("#equipment-annotation-class").value=object?.class||"string";equipmentActiveClass=$("#equipment-annotation-class").value;
+  $("#equipment-annotation-class").value=object?.class||"string";equipmentActiveClass=$("#equipment-annotation-class").value;updateEquipmentKeypointOptions(equipmentActiveClass,false);
   $("#equipment-annotation-view").value=annotation.view;
   $("#equipment-annotation-partition").value=annotation.datasetPartition||"train";
   $("#equipment-annotation-keypoint").value=equipmentKeypoints[0]?.name||"upper-tip";
@@ -1584,6 +1606,7 @@ $("#equipment-annotation-class")?.addEventListener("change",event=>{
  const currentBox=equipmentBoxNormalized()||equipmentWorkingBox||(equipmentEditingAnnotation?.objects?.[0]?.box?{...equipmentEditingAnnotation.objects[0].box}:null);
  equipmentClassDrafts.set(previousClass,{box:currentBox?{...currentBox}:null,keypoints:equipmentKeypoints.map(point=>({...point})),annotation:equipmentEditingAnnotation});
  equipmentActiveClass=nextClass;
+ updateEquipmentKeypointOptions(nextClass,false);
  const draft=equipmentClassDrafts.get(nextClass);
  equipmentEditingAnnotation=draft?.annotation||null;
  equipmentWorkingBox=draft?.box?{...draft.box}:null;
@@ -1775,7 +1798,7 @@ equipmentCanvas?.addEventListener("pointerdown",event=>{
  if(equipmentPointMode){
   const name=$("#equipment-annotation-keypoint").value;
   equipmentKeypoints=equipmentKeypoints.filter(item=>item.name!==name);
-  equipmentKeypoints.push({name,x:point.x/equipmentCanvas.width,y:point.y/equipmentCanvas.height,visibility:"visible"});
+  equipmentKeypoints.push({name,x:point.x/equipmentCanvas.width,y:point.y/equipmentCanvas.height,visibility:"visible"});updateEquipmentKeypointOptions(equipmentActiveClass,false);
   $("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";redrawEquipmentFrame();return;
  }
  if(equipmentEditingAnnotation){
@@ -1809,7 +1832,7 @@ $("#equipment-annotation-unlock-edit")?.addEventListener("click",event=>{equipme
 $("#equipment-annotation-clear")?.addEventListener("click",()=>{equipmentEditUnlocked=false;const unlock=$("#equipment-annotation-unlock-edit");if(unlock)unlock.textContent="Habilitar ajuste de caja / puntos";if(equipmentEditingAnnotation){equipmentEditingAnnotation.objects[0].box={x1:0,y1:0,x2:0,y2:0};equipmentEditingAnnotation.objects[0].box=null;}equipmentDragStart=equipmentDragCurrent=null;redrawEquipmentFrame();});
 $("#equipment-annotation-point-mode")?.addEventListener("click",event=>{equipmentPointMode=!equipmentPointMode;event.currentTarget.textContent=equipmentPointMode?"Modo puntos activo · terminar":"Añadir puntos clave";$("#equipment-annotation-instructions").textContent=equipmentPointMode?"Toca la imagen para colocar el punto seleccionado. Cambia el nombre para añadir otro punto.":"Arrastra para dibujar la caja delimitadora del componente.";});
 $("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();});
-$("#equipment-annotation-remove-point")?.addEventListener("click",()=>{const name=$("#equipment-annotation-keypoint").value;const before=equipmentKeypoints.length;equipmentKeypoints=equipmentKeypoints.filter(point=>point.name!==name);$("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";$("#equipment-annotation-status").textContent=before===equipmentKeypoints.length?"El punto seleccionado no existe en esta anotación.":"Se eliminó el punto "+name+".";redrawEquipmentFrame();});
+$("#equipment-annotation-remove-point")?.addEventListener("click",()=>{const name=$("#equipment-annotation-keypoint").value;const before=equipmentKeypoints.length;equipmentKeypoints=equipmentKeypoints.filter(point=>point.name!==name);updateEquipmentKeypointOptions(equipmentActiveClass,false);$("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";$("#equipment-annotation-status").textContent=before===equipmentKeypoints.length?"El punto seleccionado no existe en esta anotación.":"Se eliminó el punto "+name+".";redrawEquipmentFrame();});
 $("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();});
 $("#equipment-auto-track")?.addEventListener("click",async()=>{
  const status=$("#equipment-annotation-status"),button=$("#equipment-auto-track"),className=$("#equipment-annotation-class").value;
