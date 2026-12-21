@@ -480,10 +480,22 @@ async function renderPhaseReview(){
      if(failed||!chunks.length)throw new Error("El navegador no generó datos de video.");
      const blob=new Blob(chunks,{type:recorder.mimeType||chunks[0]?.type||"video/webm"});
      if(blob.size<10000)throw new Error("El archivo exportado quedó incompleto o vacío.");
+     const verificationUrl=URL.createObjectURL(blob);
+     const exportedDuration=await new Promise((resolve,reject)=>{
+      const probe=document.createElement("video");let settled=false;
+      const finish=(error,value)=>{if(settled)return;settled=true;probe.removeAttribute("src");probe.load();error?reject(error):resolve(value);};
+      probe.preload="metadata";probe.onloadedmetadata=()=>finish(null,probe.duration);
+      probe.onerror=()=>finish(new Error("No se pudo verificar la duración del archivo generado."));
+      probe.src=verificationUrl;probe.load();
+     }).finally(()=>URL.revokeObjectURL(verificationUrl));
+     const allowedDifference=Math.max(0.75,duration*0.02);
+     if(!Number.isFinite(exportedDuration)||exportedDuration<duration-allowedDifference){
+      throw new Error("La verificación detectó un video incompleto: "+(Number.isFinite(exportedDuration)?exportedDuration.toFixed(2):"duración desconocida")+" s de "+duration.toFixed(2)+" s. No se descargó para evitar entregarte otro archivo cortado.");
+     }
      const url=URL.createObjectURL(blob),link=document.createElement("a"),format=blob.type.toLowerCase().includes("mp4")?"mp4":"webm";
      link.href=url;link.download="arqueria-video-completo-con-pose."+format;document.body.append(link);link.click();link.remove();
      window.setTimeout(()=>URL.revokeObjectURL(url),120000);
-     exportStatus.textContent="Descarga lista: video completo de "+duration.toFixed(2)+" s · "+(blob.size/1024/1024).toFixed(1)+" MB.";
+     exportStatus.textContent="Descarga verificada: "+exportedDuration.toFixed(2)+" s de "+duration.toFixed(2)+" s · "+(blob.size/1024/1024).toFixed(1)+" MB.";
      toast("Video completo con pose descargado.");
     }catch(error){
      stopRequested=true;cancelPaint();if(monitorTimer!==null){clearInterval(monitorTimer);monitorTimer=null;}
