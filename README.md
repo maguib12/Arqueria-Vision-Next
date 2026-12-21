@@ -438,3 +438,9 @@ Esto serializa las importaciones concurrentes que comparten los almacenes, evita
 El reproductor sincronizado conserva el video original y el canvas de landmarks como una sola superficie al entrar en pantalla completa. Se refuerzan las reglas de tamaño y capas para navegadores compatibles, y se vuelve a dibujar el frame seleccionado al cambiar el estado de pantalla completa. El control cambia su etiqueta para permitir salir de esa vista. La exportación compuesta continúa generando un archivo WebM con el video y la pose dibujada sobre el mismo fotograma; el audio se incorpora cuando el navegador expone una pista capturable.
 
 **Validación pendiente:** se requieren pruebas reales en Chrome Android, Safari iOS y navegadores de escritorio. La disponibilidad de pantalla completa, captura de audio y exportación WebM depende del navegador; no se declara compatibilidad universal ni se considera validada la precisión biomecánica por esta mejora visual.
+
+## Exportación compuesta con selección de contenedor (v69)
+
+La exportación de video con pose superpuesta ahora prioriza MP4/H.264 cuando el navegador declara compatibilidad con MediaRecorder y, si no está disponible, conserva la ruta alternativa WebM/VP9, VP8 o WebM genérico. La extensión del archivo descargado y el mensaje de confirmación se derivan del tipo MIME realmente producido, evitando etiquetar un WebM como MP4 o viceversa. El audio original se incorpora cuando el navegador permite capturar su pista desde el reproductor.
+
+**Validación pendiente:** la compatibilidad de MediaRecorder con MP4/H.264, la captura de audio y la reproducción del archivo exportado deben verificarse en Chrome Android, Safari iOS y navegadores de escritorio. La selección de MIME es una negociación con el navegador, no una garantía de que todos los reproductores externos acepten el archivo. No se declara prueba real de exportación en dispositivos en esta actualización.
