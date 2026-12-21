@@ -15,7 +15,7 @@ import { compareShotConsistency } from "./shot-consistency.js";
 import { analyzeAthleteProgression } from "./athlete-progression.js";
 import { readDeviceProfile } from "./device-adaptation.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
-import { createEquipmentAnnotation, findNearestSequenceFrameIndex, buildEquipmentTrainingPackage, auditEquipmentDataset, validateEquipmentAnnotation } from "./equipment-annotation-dataset.js";
+import { createEquipmentAnnotation, findNearestSequenceFrameIndex, buildEquipmentTrainingPackage, auditEquipmentDataset, validateEquipmentAnnotation, summarizeEquipmentLearningProgress } from "./equipment-annotation-dataset.js";
 import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS, EQUIPMENT_CLASSES } from "./equipment-annotation-store.js";
 import { sampleLocalVideoFrames } from "./equipment-video-ingest.js";
 import { buildEquipmentTracks } from "./equipment-tracking.js";
@@ -1620,11 +1620,17 @@ async function renderEquipmentAnnotations(){
  root.append(trackingPanel);
  const targetPerClass=50,progressRoot=$("#equipment-learning-progress"),progressSummary=$("#equipment-learning-summary"),classRoot=$("#equipment-learning-classes");
  if(progressRoot&&progressSummary&&classRoot){
-  const stats=Object.fromEntries(allowedClasses.map(key=>[key,0]));
-  equipmentAnnotations.forEach(annotation=>{if(annotation.review?.status!=="approved")return;for(const object of annotation.objects||[])if(Object.hasOwn(stats,object.class))stats[object.class]++;});
-  const total=Object.values(stats).reduce((sum,count)=>sum+count,0),target=allowedClasses.length*targetPerClass,percent=target?Math.min(100,Math.round(total/target*100)):0;
-  progressRoot.value=percent;progressSummary.textContent=total+" de "+target+" etiquetas aprobadas para el objetivo inicial ("+percent+"%). Los borradores no cuentan.";
-  classRoot.replaceChildren();for(const key of allowedClasses){const row=document.createElement("p");row.className="muted";const count=stats[key],bar=document.createElement("progress");bar.max=targetPerClass;bar.value=Math.min(targetPerClass,count);bar.setAttribute("aria-label",(EQUIPMENT_CLASS_LABELS[key]||key)+" "+count+" de "+targetPerClass);const label=document.createElement("span");label.textContent=(EQUIPMENT_CLASS_LABELS[key]||key)+": "+count+"/"+targetPerClass;row.append(label,bar);classRoot.append(row);}
+  const progress=summarizeEquipmentLearningProgress(equipmentAnnotations,{bow:selectedAthlete.bow,targetPerClass});
+  progressRoot.value=progress.progressPercent;
+  progressSummary.textContent=progress.totalApprovedObjects+" de "+progress.totalTarget+" etiquetas aprobadas para el objetivo inicial ("+progress.progressPercent+"%). Borradores: "+progress.draftAnnotationCount+" · inválidas: "+progress.invalidAnnotationCount+".";
+  classRoot.replaceChildren();
+  for(const key of allowedClasses){
+   const stat=progress.classes[key],row=document.createElement("article"),label=document.createElement("strong"),bar=document.createElement("progress"),meta=document.createElement("p");
+   row.className="equipment-learning-class";label.textContent=(EQUIPMENT_CLASS_LABELS[key]||key)+": "+stat.approvedObjects+"/"+targetPerClass;
+   bar.max=targetPerClass;bar.value=Math.min(targetPerClass,stat.approvedObjects);bar.setAttribute("aria-label",label.textContent);
+   meta.className="muted";meta.textContent=stat.athleteCount+" arqueros · "+stat.sequenceCount+" grabaciones · perspectivas: "+(stat.views.join(", ")||"sin muestras");
+   row.append(label,bar,meta);classRoot.append(row);
+  }
  }
  const testStatus=$("#equipment-model-tests-status"),testQueue=$("#equipment-model-tests-queue");
  if(testStatus)testStatus.textContent="Estado: sin pesos de detector ni runtime de inferencia instalados para "+selectedAthlete.bow+". Esta sección quedará disponible para revisar predicciones cuando se incorpore un modelo real.";
