@@ -61,11 +61,11 @@ async function importAuxiliaryDatabases(databases,{replace=false}={}){
   try{
    for(const store of backup.stores){
     if(!database.objectStoreNames.contains(store.name))continue;
-    const tx=database.transaction(store.name,"readwrite"),objectStore=tx.objectStore(store.name);
-    if(replace)objectStore.clear();
-    const current=replace?[]:await requestValue(objectStore.getAll());
+    const current=replace?[]:await requestValue(database.transaction(store.name,"readonly").objectStore(store.name).getAll());
     const keys=new Set(current.map(row=>JSON.stringify(keyFromRecord(row,store.keyPath))));
-    for(const raw of store.records||[]){const record=await deserializeBackupValue(raw),key=JSON.stringify(keyFromRecord(record,store.keyPath));if(replace||!keys.has(key)){objectStore.put(record);keys.add(key);}}
+    const records=[];for(const raw of store.records||[]){const record=await deserializeBackupValue(raw),key=JSON.stringify(keyFromRecord(record,store.keyPath));if(replace||!keys.has(key)){records.push(record);keys.add(key);}}
+    const tx=database.transaction(store.name,"readwrite"),objectStore=tx.objectStore(store.name);
+    if(replace)objectStore.clear();for(const record of records)objectStore.put(record);
     await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("No se pudieron importar registros de "+store.name));tx.onabort=()=>reject(tx.error||new Error("Importación cancelada en "+store.name));});
    }
   }finally{database.close();}
