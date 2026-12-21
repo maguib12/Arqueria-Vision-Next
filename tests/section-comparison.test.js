@@ -15,11 +15,11 @@ test("no genera trayectoria con menos de tres muestras válidas",()=>{
  const s={id:"a",athleteId:"a",bow:"recurvo",frames:[{metrics:{metrics:{leftElbowAngle:{value:1,confidence:.9}}}},{metrics:{metrics:{leftElbowAngle:{value:2,confidence:.9}}}}]};
  assert.equal(buildPhaseTrajectories([s]).status,"insufficient-data");
 });
-test("compara curvas contra una referencia elegida y resume desviación absoluta",()=>{
- const group={videos:[{sequenceId:"ref",curves:{leftElbowAngle:[10,20,30]}},{sequenceId:"near",curves:{leftElbowAngle:[12,18,31]}},{sequenceId:"far",curves:{leftElbowAngle:[20,30,40]}}]};
+test("compara tracks temporales reales contra una referencia elegida",()=>{
+ const group={metrics:[{name:"leftElbowAngle",tracks:[{sequenceId:"ref",values:[10,20,30]},{sequenceId:"near",values:[12,18,31]},{sequenceId:"far",values:[20,30,40]}]}]};
  const r=buildPhaseReferenceDeviation(group,"leftElbowAngle","ref");
  assert.equal(r.status,"ready");assert.equal(r.comparisons[0].sequenceId,"near");
  assert.ok(Math.abs(r.comparisons[0].meanAbsoluteDeviation-5/3)<1e-9);
  assert.equal(r.comparisons[0].maxAbsoluteDeviation,2);assert.equal(r.comparisons[1].meanAbsoluteDeviation,10);
 });
-test("no selecciona una referencia inexistente",()=>{assert.equal(buildPhaseReferenceDeviation({videos:[]},"leftElbowAngle","missing").status,"reference-unavailable");});
+test("no selecciona una referencia inexistente",()=>{assert.equal(buildPhaseReferenceDeviation({metrics:[{name:"leftElbowAngle",tracks:[]}]},"leftElbowAngle","missing").status,"reference-unavailable");});
