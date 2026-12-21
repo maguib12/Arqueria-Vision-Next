@@ -417,7 +417,7 @@ async function renderPhaseReview(){
     if(!recordedVideo.src||!recordedVideo.videoWidth){toast("El video original aún no está listo para exportar.");return;}
     if(typeof MediaRecorder==="undefined"||typeof HTMLCanvasElement.prototype.captureStream!=="function"){toast("Este navegador no permite exportar video compuesto.");return;}
     const output=document.createElement("canvas");output.width=recordedVideo.videoWidth;output.height=recordedVideo.videoHeight;const out=output.getContext("2d");
-    const stream=output.captureStream(30),types=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"],mime=types.find(type=>MediaRecorder.isTypeSupported?.(type))||"";
+    const stream=output.captureStream(30),sourceStream=recordedVideo.captureStream?.();sourceStream?.getAudioTracks?.().forEach(track=>stream.addTrack(track));const types=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"],mime=types.find(type=>MediaRecorder.isTypeSupported?.(type))||"";
     let recorder,chunks=[],raf=null,failed=false;
     try{
      recorder=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:5000000});
@@ -429,11 +429,11 @@ async function renderPhaseReview(){
      await new Promise(resolve=>recordedVideo.addEventListener("ended",resolve,{once:true}));
      const stopped=new Promise(resolve=>recorder.addEventListener("stop",resolve,{once:true}));if(recorder.state!=="inactive")recorder.stop();else stopped.then(()=>{});
      await stopped;
-     if(raf!==null)cancelAnimationFrame(raf);stream.getTracks().forEach(track=>track.stop());
+     if(raf!==null)cancelAnimationFrame(raf);stream.getTracks().forEach(track=>track.stop());sourceStream?.getTracks?.().forEach(track=>track.stop());
      if(failed||!chunks.length)throw new Error("No se generó un archivo válido.");
      const blob=new Blob(chunks,{type:recorder.mimeType||"video/webm"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="arqueria-video-pose.webm";link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
      toast("Video con pose exportado en formato WebM.");
-    }catch(error){if(raf!==null)cancelAnimationFrame(raf);stream.getTracks().forEach(track=>track.stop());toast("No se pudo exportar el video con pose: "+error.message);}
+    }catch(error){if(raf!==null)cancelAnimationFrame(raf);stream.getTracks().forEach(track=>track.stop());sourceStream?.getTracks?.().forEach(track=>track.stop());toast("No se pudo exportar el video con pose: "+error.message);}
    });
   const previous=document.createElement("button");previous.type="button";previous.className="button button-quiet";previous.textContent="◀ Frame";
   const toggle=document.createElement("button");toggle.type="button";toggle.className="button button-secondary";toggle.textContent="Reproducir";
