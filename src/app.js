@@ -1525,25 +1525,64 @@ $("#video-import-save")?.addEventListener("click",async()=>{
 
 let equipmentVideoUrl=null,equipmentFrameReady=false,equipmentDragStart=null,equipmentDragCurrent=null,equipmentStore=null,equipmentAnnotations=[],equipmentKeypoints=[],equipmentPointMode=false,equipmentEditingAnnotation=null,equipmentFrameImage=null,equipmentEditGesture=null,equipmentEditUnlocked=false;
 const EQUIPMENT_KEYPOINT_PRESETS={
- string:[["upper-tip","Extremo superior de cuerda"],["lower-tip","Extremo inferior de cuerda"],["nock","Punto de encaje / nocking point"]],
- upperLimb:[["limb-root","Raíz de pala superior"],["upper-tip","Extremo de pala superior"]],
- lowerLimb:[["limb-root","Raíz de pala inferior"],["lower-tip","Extremo de pala inferior"]],
- grip:[["grip-center","Centro de empuñadura"],["grip-upper","Borde superior de empuñadura"],["grip-lower","Borde inferior de empuñadura"]],
- stabilizer:[["grip-center","Punto de montaje"],["stabilizer-tip","Extremo de estabilizador"]],
- longStabilizer:[["grip-center","Punto de montaje"],["stabilizer-tip","Extremo de estabilizador largo"]],
- sideStabilizer:[["grip-center","Punto de montaje lateral"],["stabilizer-tip","Extremo de estabilizador lateral"]],
- upperCable:[["upper-cable-start","Anclaje superior del cable"],["upper-cable-end","Anclaje inferior del cable"]],
- lowerCable:[["lower-cable-start","Anclaje superior del cable"],["lower-cable-end","Anclaje inferior del cable"]],
- upperCam:[["upper-cam-axle","Eje de leva superior"],["cam-center","Centro de leva superior"]],
- lowerCam:[["lower-cam-axle","Eje de leva inferior"],["cam-center","Centro de leva inferior"]],
- sight:[["sight-center","Centro de mira"],["sight-pin","Pin de mira"]]
+ string:[["string-upper-end","Extremo superior de cuerda"],["string-lower-end","Extremo inferior de cuerda"],["nocking-point","Punto de encoque"]],
+ upperLimb:[["upper-limb-root","Raíz de pala superior"],["upper-limb-tip","Punta de pala superior"]],
+ lowerLimb:[["lower-limb-root","Raíz de pala inferior"],["lower-limb-tip","Punta de pala inferior"]],
+ riser:[["riser-upper-junction","Unión superior del cuerpo"],["riser-lower-junction","Unión inferior del cuerpo"],["riser-center","Centro del cuerpo"]],
+ grip:[["grip-upper-edge","Borde superior de empuñadura"],["grip-center","Centro de empuñadura"],["grip-lower-edge","Borde inferior de empuñadura"]],
+ arrow:[["arrow-tip","Punta de flecha"],["arrow-shaft-center","Centro del tubo"],["arrow-nock","Nock de flecha"]],
+ arrowRest:[["rest-mount","Montaje del reposaflechas"],["rest-contact","Contacto con la flecha"]],
+ nockingPoint:[["nocking-point-upper","Límite superior del punto de encoque"],["nocking-point-center","Centro del punto de encoque"],["nocking-point-lower","Límite inferior del punto de encoque"]],
+ stabilizer:[["stabilizer-mount","Punto de montaje"],["stabilizer-tip","Extremo del estabilizador"]],
+ longStabilizer:[["long-stabilizer-mount","Montaje del estabilizador largo"],["long-stabilizer-tip","Extremo del estabilizador largo"]],
+ sideStabilizer:[["side-stabilizer-mount","Montaje del estabilizador lateral"],["side-stabilizer-tip","Extremo del estabilizador lateral"]],
+ upperCable:[["upper-cable-anchor","Anclaje superior del cable"],["upper-cable-contact","Contacto del cable"],["upper-cable-lower-anchor","Anclaje inferior del cable"]],
+ lowerCable:[["lower-cable-upper-anchor","Anclaje superior del cable inferior"],["lower-cable-contact","Contacto del cable"],["lower-cable-anchor","Anclaje inferior del cable"]],
+ upperCam:[["upper-cam-axle","Eje de leva superior"],["upper-cam-center","Centro de leva superior"],["upper-cam-groove","Canal de cuerda de leva superior"]],
+ lowerCam:[["lower-cam-axle","Eje de leva inferior"],["lower-cam-center","Centro de leva inferior"],["lower-cam-groove","Canal de cuerda de leva inferior"]],
+ sight:[["sight-mount","Montaje de mira"],["sight-center","Centro de mira"],["sight-pin","Pin de mira"]],
+ clicker:[["clicker-mount","Montaje del clicker"],["clicker-contact","Punto de contacto del clicker"]],
+ plunger:[["plunger-mount","Montaje del button"],["plunger-tip","Punta de contacto del button"]],
+ fingerTab:[["tab-anchor","Anclaje del tab"],["tab-finger-contact","Zona de contacto con los dedos"]],
+ stringServing:[["serving-upper-end","Extremo superior del forro"],["serving-center","Centro del forro"],["serving-lower-end","Extremo inferior del forro"]],
+ peepSight:[["peep-center","Centro del peep"],["peep-upper-edge","Borde superior del peep"],["peep-lower-edge","Borde inferior del peep"]],
+ dLoop:[["dloop-upper-knot","Nudo superior del D-loop"],["dloop-center","Centro del D-loop"],["dloop-lower-knot","Nudo inferior del D-loop"]],
+ releaseAid:[["release-jaw","Mordaza del disparador"],["release-trigger","Gatillo del disparador"],["release-wrist-connection","Conexión con muñequera"]],
+ cableGuard:[["cable-guard-mount","Montaje de guía de cables"],["cable-guard-end","Extremo de guía de cables"]],
+ cableSlide:[["cable-slide-center","Centro del deslizador"],["cable-slide-contact","Contacto con cables"]],
+ idlerWheel:[["idler-axle","Eje de rueda guía"],["idler-center","Centro de rueda guía"],["idler-rim","Borde de rueda guía"]],
+ limbBolt:[["limb-bolt-center","Centro del perno de pala"],["limb-bolt-head","Cabeza del perno"]]
 };
+function equipmentKeypointOptions(className){return EQUIPMENT_KEYPOINT_PRESETS[className]||[["component-start","Extremo inicial"],["component-end","Extremo final"]];}
+function renderEquipmentKeypointChecklist(){
+ const root=$("#equipment-anatomical-points-list");if(!root)return;
+ const options=equipmentKeypointOptions(equipmentActiveClass);
+ root.replaceChildren();
+ options.forEach(([value,label])=>{
+  const point=equipmentKeypoints.find(item=>item.name===value);
+  const row=document.createElement("div");row.className="equipment-anatomical-point"+(point?" is-marked":"");
+  const status=document.createElement("span");status.className="equipment-anatomical-point-status";status.textContent=point?"Marcado":"Pendiente";
+  const name=document.createElement("span");name.className="equipment-anatomical-point-name";name.textContent=label;
+  const action=document.createElement("button");action.type="button";action.className="button button-quiet";action.textContent=point?"Reubicar":"Ubicar";
+  action.addEventListener("click",()=>{
+   const select=$("#equipment-annotation-keypoint");if(select)select.value=value;
+   equipmentPointMode=true;const mode=$("#equipment-annotation-point-mode");if(mode)mode.textContent="Modo puntos activo · terminar";
+   $("#equipment-annotation-instructions").textContent="Componente: "+(EQUIPMENT_CLASS_LABELS[equipmentActiveClass]||equipmentActiveClass)+". Punto anatómico: "+label+". Toca su ubicación exacta en la imagen.";
+   $("#equipment-annotation-status").textContent="Ubicando "+label+" dentro de "+(EQUIPMENT_CLASS_LABELS[equipmentActiveClass]||equipmentActiveClass)+".";
+  });
+  row.append(name,status,action);root.append(row);
+ });
+ const summary=$("#equipment-anatomical-points-summary");
+ if(summary)summary.textContent=options.filter(([name])=>equipmentKeypoints.some(point=>point.name===name)).length+" de "+options.length+" puntos anatómicos ubicados para "+(EQUIPMENT_CLASS_LABELS[equipmentActiveClass]||equipmentActiveClass||"el componente")+".";
+}
+
 function updateEquipmentKeypointOptions(className,preserve=true){
  const select=$("#equipment-annotation-keypoint");if(!select)return;
- const options=EQUIPMENT_KEYPOINT_PRESETS[className]||[["component-start","Extremo inicial del componente"],["component-end","Extremo final del componente"]];
+ const options=equipmentKeypointOptions(className);
  const previous=preserve?select.value:null,used=new Set(equipmentKeypoints.map(point=>point.name));
  select.replaceChildren(...options.map(([value,label])=>{const option=new Option(label,value);option.disabled=used.has(value)&&value!==previous;return option;}));
  select.value=options.some(([value])=>value===previous)?previous:(options.find(([value])=>!used.has(value))||options[0])[0];
+ renderEquipmentKeypointChecklist();
 }
 
 const equipmentClassDrafts=new Map();let equipmentWorkingBox=null;
@@ -1565,7 +1604,7 @@ async function restoreEquipmentClassDraft(className){
  equipmentClassDrafts.set(className,draft);
  equipmentEditingAnnotation=draft.annotation||null;
  equipmentWorkingBox=draft.box?{...draft.box}:null;
- equipmentKeypoints=(draft.keypoints||[]).map(point=>({...point}));
+ equipmentKeypoints=(draft.keypoints||[]).map(point=>({...point}));renderEquipmentKeypointChecklist();
  equipmentDragStart=equipmentDragCurrent=null;equipmentEditGesture=null;equipmentEditUnlocked=false;
  return draft;
 }
@@ -1730,7 +1769,7 @@ async function renderEquipmentAnnotations(){
  const root=$("#equipment-annotation-list");if(!root||!selectedAthlete)return;
  await renderEquipmentSequenceOptions();
  const classSelect=$("#equipment-annotation-class"),allowedClasses=EQUIPMENT_CLASSES[selectedAthlete.bow]||[];
- if(classSelect){const previous=classSelect.value;classSelect.replaceChildren(...allowedClasses.map(key=>{const option=document.createElement("option");option.value=key;option.textContent=EQUIPMENT_CLASS_LABELS[key]||key;return option;}));classSelect.value=allowedClasses.includes(previous)?previous:allowedClasses[0];equipmentActiveClass=classSelect.value;}
+ if(classSelect){const previous=classSelect.value;classSelect.replaceChildren(...allowedClasses.map(key=>{const option=document.createElement("option");option.value=key;option.textContent=EQUIPMENT_CLASS_LABELS[key]||key;return option;}));classSelect.value=allowedClasses.includes(previous)?previous:allowedClasses[0];equipmentActiveClass=classSelect.value;updateEquipmentKeypointOptions(equipmentActiveClass,false);}
  equipmentStore=new EquipmentAnnotationStore(selectedAthlete.bow);
  equipmentAnnotations=(await equipmentStore.list(selectedAthlete.id)).sort((a,b)=>(a.timestampMs||0)-(b.timestampMs||0));
  root.replaceChildren();
@@ -1811,7 +1850,7 @@ equipmentVideo?.addEventListener("loadedmetadata",async()=>{
   equipmentClassDrafts.set(equipmentActiveClass,draft);
   if(Number.isFinite(draft.timestampMs)&&draft.timestampMs>=0&&draft.timestampMs/1000<equipmentVideo.duration-.05)equipmentVideo.currentTime=draft.timestampMs/1000;
   equipmentEditingAnnotation=draft.annotation||null;equipmentWorkingBox=draft.box?{...draft.box}:null;
-  equipmentKeypoints=(draft.keypoints||[]).map(point=>({...point}));
+  equipmentKeypoints=(draft.keypoints||[]).map(point=>({...point}));renderEquipmentKeypointChecklist();
   $("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos de referencia";
   $("#equipment-annotation-status").textContent="Borrador persistido recuperado. Se restauraron los puntos de "+(EQUIPMENT_CLASS_LABELS[equipmentActiveClass]||equipmentActiveClass)+".";
  }catch(error){$("#equipment-annotation-status").textContent="No se pudo recuperar el borrador: "+error.message;}
@@ -1828,8 +1867,8 @@ equipmentCanvas?.addEventListener("pointerdown",event=>{
  if(equipmentPointMode){
   const name=$("#equipment-annotation-keypoint").value;
   equipmentKeypoints=equipmentKeypoints.filter(item=>item.name!==name);
-  equipmentKeypoints.push({name,x:point.x/equipmentCanvas.width,y:point.y/equipmentCanvas.height,visibility:"visible"});updateEquipmentKeypointOptions(equipmentActiveClass,false);
-  $("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";redrawEquipmentFrame();persistEquipmentClassDraft().catch(error=>{$("#equipment-annotation-status").textContent="No se pudo guardar el borrador: "+error.message;});return;
+  equipmentKeypoints.push({name,x:point.x/equipmentCanvas.width,y:point.y/equipmentCanvas.height,visibility:"visible"});updateEquipmentKeypointOptions(equipmentActiveClass,false);renderEquipmentKeypointChecklist();
+  $("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";renderEquipmentKeypointChecklist();redrawEquipmentFrame();persistEquipmentClassDraft().catch(error=>{$("#equipment-annotation-status").textContent="No se pudo guardar el borrador: "+error.message;});return;
  }
  if(equipmentEditingAnnotation){
   const radius=Math.max(14,equipmentCanvas.width/45),nearPoint=equipmentKeypoints.map((item,index)=>({item,index,distance:Math.hypot(item.x*equipmentCanvas.width-point.x,item.y*equipmentCanvas.height-point.y)})).sort((a,b)=>a.distance-b.distance)[0];
@@ -1861,8 +1900,8 @@ equipmentCanvas?.addEventListener("pointercancel",finishGesture);
 $("#equipment-annotation-unlock-edit")?.addEventListener("click",event=>{equipmentEditUnlocked=!equipmentEditUnlocked;event.currentTarget.textContent=equipmentEditUnlocked?"Bloquear edición de caja / puntos":"Habilitar ajuste de caja / puntos";$("#equipment-annotation-status").textContent=equipmentEditUnlocked?"Ajuste habilitado: solo arrastra una esquina o un punto. Se bloqueará al terminar el gesto.":"Caja y puntos bloqueados.";});
 $("#equipment-annotation-clear")?.addEventListener("click",()=>{equipmentEditUnlocked=false;const unlock=$("#equipment-annotation-unlock-edit");if(unlock)unlock.textContent="Habilitar ajuste de caja / puntos";if(equipmentEditingAnnotation){equipmentEditingAnnotation.objects[0].box={x1:0,y1:0,x2:0,y2:0};equipmentEditingAnnotation.objects[0].box=null;}equipmentDragStart=equipmentDragCurrent=null;redrawEquipmentFrame();});
 $("#equipment-annotation-point-mode")?.addEventListener("click",event=>{equipmentPointMode=!equipmentPointMode;event.currentTarget.textContent=equipmentPointMode?"Modo puntos activo · terminar":"Añadir puntos clave";$("#equipment-annotation-instructions").textContent=equipmentPointMode?"Toca la imagen para colocar el punto seleccionado. Cambia el nombre para añadir otro punto.":"Arrastra para dibujar la caja delimitadora del componente.";});
-$("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();persistEquipmentClassDraft().catch(error=>{$("#equipment-annotation-status").textContent=error.message;});});
-$("#equipment-annotation-remove-point")?.addEventListener("click",()=>{const name=$("#equipment-annotation-keypoint").value;const before=equipmentKeypoints.length;equipmentKeypoints=equipmentKeypoints.filter(point=>point.name!==name);updateEquipmentKeypointOptions(equipmentActiveClass,false);$("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";$("#equipment-annotation-status").textContent=before===equipmentKeypoints.length?"El punto seleccionado no existe en esta anotación.":"Se eliminó el punto "+name+".";redrawEquipmentFrame();persistEquipmentClassDraft().catch(error=>{$("#equipment-annotation-status").textContent=error.message;});});
+$("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";renderEquipmentKeypointChecklist();redrawEquipmentFrame();persistEquipmentClassDraft().catch(error=>{$("#equipment-annotation-status").textContent=error.message;});});
+$("#equipment-annotation-remove-point")?.addEventListener("click",()=>{const name=$("#equipment-annotation-keypoint").value;const before=equipmentKeypoints.length;equipmentKeypoints=equipmentKeypoints.filter(point=>point.name!==name);updateEquipmentKeypointOptions(equipmentActiveClass,false);renderEquipmentKeypointChecklist();$("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";$("#equipment-annotation-status").textContent=before===equipmentKeypoints.length?"El punto seleccionado no existe en esta anotación.":"Se eliminó el punto "+name+".";redrawEquipmentFrame();persistEquipmentClassDraft().catch(error=>{$("#equipment-annotation-status").textContent=error.message;});});
 $("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();});
 $("#equipment-auto-track")?.addEventListener("click",async()=>{
  const status=$("#equipment-annotation-status"),button=$("#equipment-auto-track"),className=$("#equipment-annotation-class").value;
