@@ -18,6 +18,7 @@ import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationCo
 import { createEquipmentAnnotation, findNearestSequenceFrameIndex, buildEquipmentTrainingPackage, auditEquipmentDataset } from "./equipment-annotation-dataset.js";
 import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS, EQUIPMENT_CLASSES } from "./equipment-annotation-store.js";
 import { sampleLocalVideoFrames } from "./equipment-video-ingest.js";
+import { buildEquipmentTracks } from "./equipment-tracking.js";
 import { buildSectionComparison, buildPhaseTrajectories, buildPhaseReferenceDeviation, SECTION_METRIC_LABELS } from "./section-comparison.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -1596,6 +1597,12 @@ async function renderEquipmentAnnotations(){
  equipmentStore=new EquipmentAnnotationStore(selectedAthlete.bow);
  equipmentAnnotations=(await equipmentStore.list(selectedAthlete.id)).sort((a,b)=>(a.timestampMs||0)-(b.timestampMs||0));
  root.replaceChildren();
+ const tracking=buildEquipmentTracks(equipmentAnnotations,{bow:selectedAthlete.bow});
+ const trackingPanel=document.createElement("section");trackingPanel.className="equipment-tracking-summary";
+ const trackingTitle=document.createElement("h4");trackingTitle.textContent="Seguimiento temporal de equipamiento";trackingPanel.append(trackingTitle);
+ const trackingNote=document.createElement("p");trackingNote.className="muted";trackingNote.textContent=tracking.tracks.length?"Seguimiento construido con etiquetas aprobadas, ordenadas por secuencia y tiempo. No inventa posiciones en fotogramas sin anotación.":"Aún no hay etiquetas aprobadas para construir seguimientos.";trackingPanel.append(trackingNote);
+ tracking.tracks.forEach(track=>{const row=document.createElement("p");row.className="muted";const label=EQUIPMENT_CLASS_LABELS[track.class]||track.class;const continuity=track.continuity==="reviewed-continuous"?"muestras revisadas continuas":track.continuity==="gapped"?"hay saltos temporales":track.continuity==="ambiguous"?"tiempos duplicados: revisar identidad":"una sola muestra";row.textContent=label+" · "+track.sampleCount+" muestras · "+(track.firstTimestampMs/1000).toFixed(2)+"–"+(track.lastTimestampMs/1000).toFixed(2)+" s · "+continuity;trackingPanel.append(row);});
+ root.append(trackingPanel);
  if(!equipmentAnnotations.length){const p=document.createElement("p");p.className="muted";p.textContent="No hay anotaciones para este arquero y modalidad.";root.append(p);return;}
  equipmentAnnotations.forEach(annotation=>{
   const item=document.createElement("article");item.className="equipment-annotation-item";
