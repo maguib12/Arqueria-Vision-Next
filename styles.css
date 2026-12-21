@@ -232,3 +232,6 @@ footer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 .video-trim-grid input{width:100%;min-width:0}
 .video-trim-controls .button{justify-self:start}
 @media(max-width:520px){.video-trim-grid{grid-template-columns:1fr}.video-trim-controls .button{width:100%}}
+
+/* Anclaje independiente del reproductor: no depende del contenido dinámico de la evaluación. */
+.phase-review-player-host{display:grid;gap:10px;min-width:0;margin:12px 0}.phase-review-player-host>.pose-sequence-player{width:100%;min-width:0}.pose-sequence-overlay-stage video.pose-sequence-video.hidden{display:none!important}
