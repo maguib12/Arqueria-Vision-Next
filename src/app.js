@@ -1493,7 +1493,7 @@ videoFileInput?.addEventListener("change",()=>{
  preview.onloadedmetadata=()=>{$("#video-import-duration").textContent="Duración: "+preview.duration.toFixed(2)+" s";$("#video-shot-start").max=String(preview.duration);$("#video-shot-end").max=String(preview.duration);};
 });
 $("#video-import-analyze")?.addEventListener("click",async()=>{
- if(!importedVideoFile||!selectedAthlete)return;
+ if(!importedVideoFile){$("#video-import-status").textContent="Primero selecciona un archivo de video.";return;}
  const button=$("#video-import-analyze"),status=$("#video-import-status"),progress=$("#video-import-progress");
  button.disabled=true;$("#video-import-save").disabled=true;status.textContent="Cargando modelos de postura y manos…";progress.value=0;
  try{
@@ -1505,7 +1505,8 @@ $("#video-import-analyze")?.addEventListener("click",async()=>{
  finally{button.disabled=false;}
 });
 $("#video-import-save")?.addEventListener("click",async()=>{
- if(!importedVideoFile||!importedVideoAnalysis||!selectedAthlete)return;
+ if(!importedVideoFile||!importedVideoAnalysis)return;
+ if(!selectedAthlete){$("#video-import-status").textContent="El análisis ya está disponible, pero para guardarlo debes seleccionar o crear primero el perfil del arquero.";toast("Selecciona un perfil para guardar el análisis.");return;}
  const durationSeconds=importedVideoAnalysis.durationMs/1000,shotStartSeconds=Number($("#video-shot-start").value),shotEndSeconds=Number($("#video-shot-end").value);
  const validation=validateShotTiming({durationSeconds,shotStartSeconds,shotEndSeconds});
  if(!validation.valid){toast("Revisa el intervalo del disparo: "+validation.errors.join(", "));return;}
