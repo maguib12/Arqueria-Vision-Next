@@ -413,51 +413,87 @@ async function renderPhaseReview(){
   db.get("sequenceVideos",seq.id).then(record=>{if(playerToken!==poseReviewRenderToken)return;if(record?.blob){const url=URL.createObjectURL(record.blob);if(playerToken!==poseReviewRenderToken){URL.revokeObjectURL(url);return;}recordedVideo.src=url;recordedVideo.dataset.objectUrl=url;activeReviewObjectUrl=url;recordedVideo.classList.remove("hidden");recordedVideo.addEventListener("loadedmetadata",()=>{if(playerToken!==poseReviewRenderToken)return;const w=recordedVideo.videoWidth||preview.width,h=recordedVideo.videoHeight||preview.height;if(w&&h){preview.width=w;preview.height=h;videoStage.style.aspectRatio=w+" / "+h;drawFrame(currentFrame);}}, {once:true});recordedVideo.addEventListener("error",()=>{if(playerToken===poseReviewRenderToken){recordedVideo.classList.add("hidden");toast("No se pudo reproducir el video guardado. Revisa el formato del archivo.");}}, {once:true});}else recordedVideo.classList.add("hidden");}).catch(()=>{if(playerToken===poseReviewRenderToken)recordedVideo.classList.add("hidden");});
   const controls=document.createElement("div");controls.className="pose-player-controls";
    const fullscreenButton=document.createElement("button");fullscreenButton.type="button";fullscreenButton.className="button button-secondary";fullscreenButton.textContent="Pantalla completa";fullscreenButton.setAttribute("aria-label","Abrir reproductor de video y pose en pantalla completa");fullscreenButton.addEventListener("click",async()=>{try{const active=document.fullscreenElement||document.webkitFullscreenElement;if(active){if(document.exitFullscreen)await document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen();}else if(videoStage.requestFullscreen){await videoStage.requestFullscreen({navigationUI:"hide"});}else if(videoStage.webkitRequestFullscreen){videoStage.webkitRequestFullscreen();}else toast("Pantalla completa no disponible en este navegador.");}catch(error){toast("No fue posible ampliar el reproductor.");}});
-   const trimPanel=document.createElement("div");trimPanel.className="video-trim-controls";
-   const trimTitle=document.createElement("strong");trimTitle.textContent="Editar recorte del video exportado";trimPanel.append(trimTitle);
-   const trimGrid=document.createElement("div");trimGrid.className="video-trim-grid";
-   const trimStartLabel=document.createElement("label");trimStartLabel.textContent="Inicio (s)";
-   const trimStart=document.createElement("input");trimStart.type="number";trimStart.min="0";trimStart.step="0.01";trimStart.value="0";trimStart.setAttribute("aria-label","Segundo inicial del video exportado");trimStartLabel.append(trimStart);
-   const trimEndLabel=document.createElement("label");trimEndLabel.textContent="Final (s)";
-   const trimEnd=document.createElement("input");trimEnd.type="number";trimEnd.min="0";trimEnd.step="0.01";trimEnd.setAttribute("aria-label","Segundo final del video exportado");trimEndLabel.append(trimEnd);
-   trimGrid.append(trimStartLabel,trimEndLabel);trimPanel.append(trimGrid);
-   const useCurrentStart=document.createElement("button");useCurrentStart.type="button";useCurrentStart.className="button button-quiet";useCurrentStart.textContent="Marcar inicio en tiempo actual";useCurrentStart.addEventListener("click",()=>{trimStart.value=recordedVideo.currentTime.toFixed(2);});
-   const useCurrentEnd=document.createElement("button");useCurrentEnd.type="button";useCurrentEnd.className="button button-quiet";useCurrentEnd.textContent="Marcar final en tiempo actual";useCurrentEnd.addEventListener("click",()=>{trimEnd.value=recordedVideo.currentTime.toFixed(2);});
-   trimPanel.append(useCurrentStart,useCurrentEnd);
-   const trimHint=document.createElement("p");trimHint.className="muted";trimHint.textContent="Puedes reproducir, pausar y desplazarte con los controles del video. El recorte se aplica solo a la exportación; el original se conserva intacto.";trimPanel.append(trimHint);
-   const exportPoseButton=document.createElement("button");exportPoseButton.type="button";exportPoseButton.className="button button-secondary";exportPoseButton.textContent="Exportar video completo + pose";
-   const exportStatus=document.createElement("p");exportStatus.className="muted video-export-status";exportStatus.setAttribute("role","status");exportStatus.textContent="Exporta el video completo o define un recorte en segundos.";
-   recordedVideo.addEventListener("loadedmetadata",()=>{trimStart.max=String(recordedVideo.duration);trimEnd.max=String(recordedVideo.duration);trimEnd.value=Number.isFinite(recordedVideo.duration)?recordedVideo.duration.toFixed(2):"0";});
+   const exportPoseButton=document.createElement("button");exportPoseButton.type="button";exportPoseButton.className="button button-primary";exportPoseButton.textContent="Descargar video completo + pose";
+   const exportStatus=document.createElement("p");exportStatus.className="muted video-export-status";exportStatus.setAttribute("role","status");exportStatus.textContent="Descarga el video original completo, desde el primer hasta el último fotograma, con la pose superpuesta.";
    exportPoseButton.addEventListener("click",async()=>{
-    if(!recordedVideo.src||!recordedVideo.videoWidth||!Number.isFinite(recordedVideo.duration)){toast("El video original aún no está listo para exportar.");return;}
-    if(typeof MediaRecorder==="undefined"||typeof HTMLCanvasElement.prototype.captureStream!=="function"){toast("Este navegador no permite exportar video compuesto.");return;}
-    const duration=recordedVideo.duration,startSeconds=Math.max(0,Number(trimStart.value)||0),endValue=Number(trimEnd.value),endSeconds=(!Number.isFinite(endValue)||endValue<=0)?duration:endValue;
-    if(startSeconds>=endSeconds||endSeconds>duration+0.05){toast("Revisa el recorte: el final debe ser mayor que el inicio y no superar "+duration.toFixed(2)+" s.");return;}
-    const output=document.createElement("canvas");output.width=recordedVideo.videoWidth;output.height=recordedVideo.videoHeight;const out=output.getContext("2d");if(!out){toast("No se pudo preparar el lienzo.");return;}
-    const draw=()=>{if(recordedVideo.readyState>=2){out.clearRect(0,0,output.width,output.height);out.drawImage(recordedVideo,0,0,output.width,output.height);out.drawImage(preview,0,0,output.width,output.height);}};
-    const stream=output.captureStream(30),sourceStream=recordedVideo.captureStream?.()||recordedVideo.mozCaptureStream?.();sourceStream?.getAudioTracks?.().forEach(track=>{try{stream.addTrack(track);}catch{}});
-    const types=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm","video/mp4;codecs=avc1.42E01E","video/mp4"],mime=types.find(type=>MediaRecorder.isTypeSupported?.(type))||"";
-    let recorder=null,chunks=[],raf=null,videoFrameId=null,stopRequested=false,failed=false;
-    const cancelPaint=()=>{if(videoFrameId!==null&&typeof recordedVideo.cancelVideoFrameCallback==="function"){recordedVideo.cancelVideoFrameCallback(videoFrameId);videoFrameId=null;}if(raf!==null){cancelAnimationFrame(raf);raf=null;}};
-    const paintLoop=()=>{draw();if(!stopRequested&&recorder?.state==="recording"){if(typeof recordedVideo.requestVideoFrameCallback==="function")videoFrameId=recordedVideo.requestVideoFrameCallback(paintLoop);else raf=requestAnimationFrame(paintLoop);}};
-    const stopRecording=()=>{if(stopRequested)return;stopRequested=true;cancelPaint();recordedVideo.pause();if(recorder&&recorder.state!=="inactive")recorder.stop();};
+    if(!recordedVideo.src||!recordedVideo.videoWidth||!Number.isFinite(recordedVideo.duration)||recordedVideo.duration<=0){toast("El video original aún no está listo para descargar.");return;}
+    if(typeof MediaRecorder==="undefined"||typeof HTMLCanvasElement.prototype.captureStream!=="function"){toast("Este navegador no permite crear el video con la pose superpuesta. Prueba con Chrome o Edge actualizado.");return;}
+    const duration=recordedVideo.duration;
+    const output=document.createElement("canvas");output.width=recordedVideo.videoWidth;output.height=recordedVideo.videoHeight;
+    const out=output.getContext("2d");if(!out){toast("No se pudo preparar el video para exportar.");return;}
+    const draw=()=>{if(recordedVideo.readyState>=2){nearestFrameForVideo();out.clearRect(0,0,output.width,output.height);out.drawImage(recordedVideo,0,0,output.width,output.height);out.drawImage(preview,0,0,output.width,output.height);}};
+    const stream=output.captureStream(30);
+    let sourceStream=null;
+    try{sourceStream=recordedVideo.captureStream?.()||recordedVideo.mozCaptureStream?.();sourceStream?.getAudioTracks?.().forEach(track=>{try{stream.addTrack(track);}catch{}});}catch{}
+    const types=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm","video/mp4;codecs=avc1.42E01E","video/mp4"];
+    const mime=types.find(type=>MediaRecorder.isTypeSupported?.(type))||"";
+    let recorder=null,chunks=[],paintRaf=null,monitorTimer=null,videoFrameId=null,stopRequested=false,failed=false;
+    const cancelPaint=()=>{
+     if(videoFrameId!==null&&typeof recordedVideo.cancelVideoFrameCallback==="function"){recordedVideo.cancelVideoFrameCallback(videoFrameId);videoFrameId=null;}
+     if(paintRaf!==null){cancelAnimationFrame(paintRaf);paintRaf=null;}
+    };
+    const paintLoop=()=>{
+     draw();
+     if(stopRequested||recorder?.state!=="recording")return;
+     if(typeof recordedVideo.requestVideoFrameCallback==="function")videoFrameId=recordedVideo.requestVideoFrameCallback(paintLoop);
+     else paintRaf=requestAnimationFrame(paintLoop);
+    };
+    const stopRecording=()=>{
+     if(stopRequested)return;stopRequested=true;
+     if(monitorTimer!==null){clearInterval(monitorTimer);monitorTimer=null;}
+     cancelPaint();draw();recordedVideo.pause();
+     if(recorder&&recorder.state!=="inactive")recorder.stop();
+    };
     try{
-     exportPoseButton.disabled=true;exportPoseButton.textContent="Exportando…";exportStatus.textContent="Exportando "+(endSeconds-startSeconds).toFixed(1)+" segundos. Mantén esta pantalla abierta.";
+     exportPoseButton.disabled=true;exportPoseButton.textContent="Preparando descarga…";
+     exportStatus.textContent="Preparando el video completo ("+duration.toFixed(1)+" s). No cierres esta pantalla.";
      recordedVideo.pause();
-     if(Math.abs(recordedVideo.currentTime-startSeconds)>0.03){await new Promise((resolve,reject)=>{const done=()=>{cleanup();resolve();},bad=()=>{cleanup();reject(new Error("No se pudo ubicar el inicio del recorte."));},cleanup=()=>{recordedVideo.removeEventListener("seeked",done);recordedVideo.removeEventListener("error",bad);};recordedVideo.addEventListener("seeked",done,{once:true});recordedVideo.addEventListener("error",bad,{once:true});recordedVideo.currentTime=startSeconds;});}
-     draw();recorder=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:8000000});
-     recorder.ondataavailable=event=>{if(event.data?.size)chunks.push(event.data);};recorder.onerror=()=>{failed=true;};
-     const stopped=new Promise((resolve,reject)=>{recorder.addEventListener("stop",resolve,{once:true});recorder.addEventListener("error",()=>reject(new Error("Falló MediaRecorder.")),{once:true});});
-     recorder.start(1000);paintLoop();await recordedVideo.play();
-     const monitor=()=>{if(stopRequested)return;if(recordedVideo.currentTime>=endSeconds-0.03||recordedVideo.ended){draw();stopRecording();return;}raf=requestAnimationFrame(monitor);};raf=requestAnimationFrame(monitor);
-     await stopped;cancelPaint();
+     if(recordedVideo.currentTime>0.03){
+      await new Promise((resolve,reject)=>{
+       const done=()=>{cleanup();resolve();},bad=()=>{cleanup();reject(new Error("No se pudo volver al inicio del video."));};
+       const cleanup=()=>{recordedVideo.removeEventListener("seeked",done);recordedVideo.removeEventListener("error",bad);};
+       recordedVideo.addEventListener("seeked",done,{once:true});recordedVideo.addEventListener("error",bad,{once:true});recordedVideo.currentTime=0;
+      });
+     }
+     draw();
+     recorder=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:8000000});
+     recorder.ondataavailable=event=>{if(event.data?.size)chunks.push(event.data);};
+     recorder.onerror=()=>{failed=true;};
+     const stopped=new Promise((resolve,reject)=>{
+      recorder.addEventListener("stop",resolve,{once:true});
+      recorder.addEventListener("error",()=>reject(new Error("El navegador interrumpió la codificación del video.")),{once:true});
+     });
+     recorder.start(1000);
+     paintLoop();
+     await recordedVideo.play();
+     exportPoseButton.textContent="Descargando…";
+     exportStatus.textContent="Grabando video completo: 0.0 / "+duration.toFixed(1)+" s.";
+     monitorTimer=window.setInterval(()=>{
+      if(stopRequested)return;
+      const elapsed=Math.min(duration,recordedVideo.currentTime);
+      exportStatus.textContent="Procesando video completo: "+elapsed.toFixed(1)+" / "+duration.toFixed(1)+" s.";
+      if(recordedVideo.ended||recordedVideo.currentTime>=duration-0.04)stopRecording();
+     },100);
+     await stopped;
+     cancelPaint();
+     if(monitorTimer!==null){clearInterval(monitorTimer);monitorTimer=null;}
      if(failed||!chunks.length)throw new Error("El navegador no generó datos de video.");
      const blob=new Blob(chunks,{type:recorder.mimeType||chunks[0]?.type||"video/webm"});
-     if(blob.size<20000)throw new Error("El archivo resultó demasiado pequeño ("+Math.round(blob.size/1024)+" KB).");
-     const url=URL.createObjectURL(blob),link=document.createElement("a"),format=blob.type.toLowerCase().includes("mp4")?"mp4":"webm";link.href=url;link.download="arqueria-video-pose."+format;document.body.append(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),120000);
-     exportStatus.textContent="Exportación finalizada: "+(endSeconds-startSeconds).toFixed(2)+" s · "+(blob.size/1024/1024).toFixed(1)+" MB.";toast("Video completo exportado con pose.");
-    }catch(error){stopRequested=true;cancelPaint();if(recorder&&recorder.state!=="inactive"){try{recorder.stop();}catch{}}exportStatus.textContent="Error: "+error.message;toast("No se pudo exportar: "+error.message);}
-    finally{cancelPaint();stream.getTracks().forEach(track=>track.stop());sourceStream?.getTracks?.().forEach(track=>track.stop());exportPoseButton.disabled=false;exportPoseButton.textContent="Exportar video completo + pose";}
+     if(blob.size<10000)throw new Error("El archivo exportado quedó incompleto o vacío.");
+     const url=URL.createObjectURL(blob),link=document.createElement("a"),format=blob.type.toLowerCase().includes("mp4")?"mp4":"webm";
+     link.href=url;link.download="arqueria-video-completo-con-pose."+format;document.body.append(link);link.click();link.remove();
+     window.setTimeout(()=>URL.revokeObjectURL(url),120000);
+     exportStatus.textContent="Descarga lista: video completo de "+duration.toFixed(2)+" s · "+(blob.size/1024/1024).toFixed(1)+" MB.";
+     toast("Video completo con pose descargado.");
+    }catch(error){
+     stopRequested=true;cancelPaint();if(monitorTimer!==null){clearInterval(monitorTimer);monitorTimer=null;}
+     if(recorder&&recorder.state!=="inactive"){try{recorder.stop();}catch{}}
+     exportStatus.textContent="No se pudo descargar: "+error.message;toast("No se pudo descargar el video: "+error.message);
+    }finally{
+     cancelPaint();if(monitorTimer!==null)clearInterval(monitorTimer);
+     stream.getTracks().forEach(track=>track.stop());sourceStream?.getTracks?.().forEach(track=>track.stop());
+     exportPoseButton.disabled=false;exportPoseButton.textContent="Descargar video completo + pose";
+    }
    });
    const previous=document.createElement("button");previous.type="button";previous.className="button button-quiet";previous.textContent="◀ Frame";
   const toggle=document.createElement("button");toggle.type="button";toggle.className="button button-secondary";toggle.textContent="Reproducir";
