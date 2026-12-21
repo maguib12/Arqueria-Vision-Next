@@ -17,6 +17,7 @@ import { readDeviceProfile } from "./device-adaptation.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
 import { createEquipmentAnnotation, findNearestSequenceFrameIndex, buildEquipmentTrainingPackage, auditEquipmentDataset, validateEquipmentAnnotation, summarizeEquipmentLearningProgress } from "./equipment-annotation-dataset.js";
 import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS, EQUIPMENT_CLASSES } from "./equipment-annotation-store.js";
+import { EquipmentPredictionReviewStore } from "./equipment-prediction-review-store.js";
 import { sampleLocalVideoFrames } from "./equipment-video-ingest.js";
 import { buildEquipmentTracks } from "./equipment-tracking.js";
 import { EquipmentTemplateTracker } from "./equipment-template-tracker.js";
@@ -1604,6 +1605,58 @@ $("#equipment-annotation-use-sequence")?.addEventListener("click",async()=>{
   $("#equipment-annotation-point-count").textContent="0 puntos clave";
  }catch(error){$("#equipment-annotation-status").textContent="No se pudo abrir la secuencia: "+error.message;}
 });
+let importedEquipmentPredictions=[];
+async function renderEquipmentPredictionReviews(){
+ const queue=$("#equipment-model-tests-queue"),summaryRoot=$("#equipment-model-tests-summary"),status=$("#equipment-model-tests-status");
+ if(!queue||!selectedAthlete)return;
+ const store=new EquipmentPredictionReviewStore(selectedAthlete.bow),reviews=await store.list(),reviewed=new Set(reviews.map(row=>row.id));
+ const summary=await store.summary();
+ if(summaryRoot)summaryRoot.textContent="Revisadas: "+summary.total+" · correctas: "+summary.counts.correct+" · incorrectas: "+summary.counts.incorrect+" · dudosas: "+summary.counts.uncertain+(summary.reviewedAccuracy===null?" · exactitud: sin datos": " · exactitud revisada: "+(summary.reviewedAccuracy*100).toFixed(1)+"%")+" (solo predicciones calificadas; no equivale a precisión global).";
+ if(status)status.textContent="Modalidad: "+selectedAthlete.bow+". "+(importedEquipmentPredictions.length?"Predicciones importadas: "+importedEquipmentPredictions.length+".":"Aún no se ha importado una salida del detector. El importador acepta predicciones reales externas; la app todavía no ejecuta el detector.");
+ queue.replaceChildren();
+ const pending=importedEquipmentPredictions.filter(row=>!reviewed.has(row.id));
+ if(!pending.length){const empty=document.createElement("p");empty.className="muted";empty.textContent=importedEquipmentPredictions.length?"Todas las predicciones importadas ya tienen calificación.":"Importa un JSON de predicciones reales para iniciar la revisión.";queue.append(empty);}
+ pending.forEach(prediction=>{
+  const card=document.createElement("article");card.className="equipment-annotation-item";
+  if(prediction.imageDataUrl&&typeof prediction.imageDataUrl==="string"&&prediction.imageDataUrl.startsWith("data:image/")){const image=document.createElement("img");image.src=prediction.imageDataUrl;image.alt="Fotograma de la predicción "+prediction.id;image.loading="lazy";image.style.maxWidth="100%";image.style.borderRadius="10px";card.append(image);}
+  const title=document.createElement("strong");title.textContent=(EQUIPMENT_CLASS_LABELS[prediction.class]||prediction.class)+" · confianza "+(prediction.confidence*100).toFixed(1)+"%";
+  const meta=document.createElement("p");meta.className="muted";meta.textContent="ID "+prediction.id+(Number.isInteger(prediction.frameIndex)?" · fotograma "+prediction.frameIndex:"");
+  const controls=document.createElement("div");controls.className="form-row";
+  const reviewer=$("#equipment-prediction-reviewer")?.value.trim()||"";
+  for(const [decision,label] of [["correct","Correcta"],["incorrect","Incorrecta"],["uncertain","Dudosa"]]){
+   const button=document.createElement("button");button.type="button";button.className="button button-secondary";button.textContent=label;
+   button.addEventListener("click",async()=>{
+    const reviewerId=$("#equipment-prediction-reviewer")?.value.trim()||"";
+    if(!reviewerId){if(status)status.textContent="Escribe el nombre del revisor antes de calificar.";return;}
+    let correctedClass=null;
+    if(decision==="incorrect"){correctedClass=prompt("Clase correcta (código), o deja vacío si no puedes determinarla:",prediction.class);if(correctedClass===null)return;correctedClass=correctedClass.trim()||null;if(correctedClass&&!EQUIPMENT_CLASSES[selectedAthlete.bow].includes(correctedClass)){if(status)status.textContent="Clase corregida no válida para "+selectedAthlete.bow+".";return;}}
+    button.disabled=true;
+    try{await store.review(prediction,{reviewerId,decision,correctedClass});await renderEquipmentPredictionReviews();}
+    catch(error){button.disabled=false;if(status)status.textContent="No se pudo guardar la calificación: "+error.message;}
+   });
+   controls.append(button);
+  }
+  card.append(title,meta,controls);queue.append(card);
+ });
+}
+$("#equipment-prediction-json")?.addEventListener("change",async event=>{
+ const file=event.target.files?.[0];if(!file)return;
+ const status=$("#equipment-model-tests-status");
+ try{
+  const parsed=JSON.parse(await file.text()),rows=Array.isArray(parsed)?parsed:parsed.predictions;
+  if(!Array.isArray(rows))throw new Error("El JSON debe ser un arreglo o contener la propiedad predictions.");
+  const allowed=EQUIPMENT_CLASSES[selectedAthlete?.bow]||[];
+  const seen=new Set();
+  importedEquipmentPredictions=rows.map((row,index)=>{
+   if(!row||typeof row.id!=="string"||!row.id.trim()||seen.has(row.id))throw new Error("ID vacío o duplicado en predicción "+(index+1)+".");
+   seen.add(row.id);
+   if(!allowed.includes(row.class))throw new Error("Clase no válida para la modalidad en predicción "+row.id+".");
+   if(!Number.isFinite(row.confidence)||row.confidence<0||row.confidence>1)throw new Error("Confianza inválida en predicción "+row.id+".");
+   return {...row};
+  });
+  await renderEquipmentPredictionReviews();
+ }catch(error){importedEquipmentPredictions=[];if(status)status.textContent="No se pudo importar el JSON: "+error.message;}
+});
 async function renderEquipmentAnnotations(){
  const root=$("#equipment-annotation-list");if(!root||!selectedAthlete)return;
  await renderEquipmentSequenceOptions();
@@ -1632,9 +1685,7 @@ async function renderEquipmentAnnotations(){
    row.append(label,bar,meta);classRoot.append(row);
   }
  }
- const testStatus=$("#equipment-model-tests-status"),testQueue=$("#equipment-model-tests-queue");
- if(testStatus)testStatus.textContent="Estado: sin pesos de detector ni runtime de inferencia instalados para "+selectedAthlete.bow+". Esta sección quedará disponible para revisar predicciones cuando se incorpore un modelo real.";
- if(testQueue){testQueue.replaceChildren();const empty=document.createElement("p");empty.className="muted";empty.textContent="No hay predicciones automáticas que calificar. Las anotaciones manuales se mantienen separadas del resultado del modelo.";testQueue.append(empty);}
+ await renderEquipmentPredictionReviews();
  if(!equipmentAnnotations.length){const p=document.createElement("p");p.className="muted";p.textContent="No hay anotaciones para este arquero y modalidad.";root.append(p);return;}
  equipmentAnnotations.forEach(annotation=>{
   const item=document.createElement("article");item.className="equipment-annotation-item";
