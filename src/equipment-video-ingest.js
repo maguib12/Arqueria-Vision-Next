@@ -24,9 +24,9 @@ export function buildVideoFrameSamplingPlan(durationSeconds, {
   return times;
 }
 
-function waitForSeek(video, signal) {
+function seekToTime(video, time, signal) {
   if (signal?.aborted) return Promise.reject(new DOMException("Extracción cancelada.", "AbortError"));
-  if (Math.abs(video.currentTime - video._equipmentTargetTime) < 0.015 && video.readyState >= 2) return Promise.resolve();
+  if (Math.abs(video.currentTime - time) < 0.015 && video.readyState >= 2) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const cleanup = () => {
       video.removeEventListener("seeked", onSeeked);
@@ -39,6 +39,7 @@ function waitForSeek(video, signal) {
     video.addEventListener("seeked", onSeeked, { once: true });
     video.addEventListener("error", onError, { once: true });
     signal?.addEventListener("abort", onAbort, { once: true });
+    video.currentTime = time;
   });
 }
 
@@ -65,15 +66,12 @@ export async function sampleLocalVideoFrames(video, {
   for (let index = 0; index < times.length; index += 1) {
     if (signal?.aborted) throw new DOMException("Extracción cancelada.", "AbortError");
     const time = times[index];
-    video._equipmentTargetTime = time;
-    video.currentTime = time;
-    await waitForSeek(video, signal);
+    await seekToTime(video, time, signal);
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
     if (!blob) throw new Error("El navegador no pudo codificar el fotograma.");
     frames.push({ index, timeSeconds: time, width: canvas.width, height: canvas.height, mimeType: "image/jpeg", blob });
     onProgress?.({ completed: index + 1, total: times.length, timeSeconds: time });
   }
-  delete video._equipmentTargetTime;
   return { sourceDurationSeconds: video.duration, sourceWidth: video.videoWidth, sourceHeight: video.videoHeight, frames };
 }
