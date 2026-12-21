@@ -1447,7 +1447,7 @@ $("#video-import-save")?.addEventListener("click",async()=>{
 
 
 let equipmentVideoUrl=null,equipmentFrameReady=false,equipmentDragStart=null,equipmentDragCurrent=null,equipmentStore=null,equipmentAnnotations=[],equipmentKeypoints=[],equipmentPointMode=false,equipmentEditingAnnotation=null,equipmentFrameImage=null,equipmentEditGesture=null;
-let equipmentSourceSequence=null,equipmentSourceVideoUrl=null;
+let equipmentSourceSequence=null,equipmentSourceVideoUrl=null,equipmentSampleFrameUrls=[];
 const equipmentVideo=$("#equipment-annotation-video-preview"),equipmentCanvas=$("#equipment-annotation-canvas"),equipmentContext=equipmentCanvas?.getContext("2d");
 function equipmentFramePoint(event){
  const rect=equipmentCanvas.getBoundingClientRect();
@@ -1546,6 +1546,7 @@ $("#equipment-annotation-video")?.addEventListener("change",event=>{
  $("#equipment-annotation-status").textContent="Video cargado. Pausa en el frame que deseas etiquetar.";
 });
 equipmentVideo?.addEventListener("seeked",()=>{
+ equipmentFrameImage=null;
  if(!equipmentVideo.videoWidth||!equipmentVideo.videoHeight)return;
  equipmentCanvas.width=equipmentVideo.videoWidth;equipmentCanvas.height=equipmentVideo.videoHeight;equipmentFrameReady=true;redrawEquipmentFrame();
  $("#equipment-annotation-save").disabled=false;
@@ -1556,9 +1557,10 @@ $("#equipment-video-sample")?.addEventListener("click",async()=>{
  button.disabled=true;gallery.replaceChildren();status.textContent="Extrayendo fotogramas localmente…";
  try{
   const interval=Number($("#equipment-video-sample-interval").value);
+  equipmentSampleFrameUrls.forEach(url=>URL.revokeObjectURL(url));equipmentSampleFrameUrls=[];
   const result=await sampleLocalVideoFrames(equipmentVideo,{intervalSeconds:interval,maxFrames:120,maxDimension:1280,quality:.84,onProgress:progress=>{status.textContent="Extrayendo "+progress.completed+" de "+progress.total+" fotogramas…";}});
   for(const frame of result.frames){
-   const url=URL.createObjectURL(frame.blob),item=document.createElement("button");item.type="button";item.className="equipment-sampled-frame";item.title="Usar fotograma en "+frame.timeSeconds.toFixed(2)+" s";
+   const url=URL.createObjectURL(frame.blob);equipmentSampleFrameUrls.push(url);const item=document.createElement("button");item.type="button";item.className="equipment-sampled-frame";item.title="Usar fotograma en "+frame.timeSeconds.toFixed(2)+" s";
    const image=document.createElement("img");image.src=url;image.alt="Fotograma "+(frame.index+1)+" a "+frame.timeSeconds.toFixed(2)+" segundos";
    const label=document.createElement("span");label.textContent=frame.timeSeconds.toFixed(2)+" s";item.append(image,label);
    item.addEventListener("click",()=>{const selected=new Image();selected.onload=()=>{equipmentFrameImage=selected;equipmentCanvas.width=frame.width;equipmentCanvas.height=frame.height;equipmentFrameReady=true;equipmentDragStart=equipmentDragCurrent=null;redrawEquipmentFrame();$("#equipment-annotation-save").disabled=false;status.textContent="Fotograma "+frame.timeSeconds.toFixed(2)+" s seleccionado. Ya puedes etiquetar el componente.";};selected.src=url;});
