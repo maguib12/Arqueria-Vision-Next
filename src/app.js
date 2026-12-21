@@ -1561,7 +1561,7 @@ async function persistEquipmentClassDraft(className=equipmentActiveClass){
 async function restoreEquipmentClassDraft(className){
  if(!equipmentStore||!selectedAthlete||!className)return null;
  const draft=equipmentClassDrafts.get(className)||await equipmentStore.getDraft({athleteId:selectedAthlete.id,sequenceId:equipmentDraftSequenceId(),className});
- if(!draft)return null;
+ if(!draft){equipmentEditingAnnotation=null;equipmentWorkingBox=null;equipmentKeypoints=[];equipmentDragStart=equipmentDragCurrent=null;return null;}
  equipmentClassDrafts.set(className,draft);
  equipmentEditingAnnotation=draft.annotation||null;
  equipmentWorkingBox=draft.box?{...draft.box}:null;
@@ -1625,8 +1625,10 @@ $("#equipment-annotation-class")?.addEventListener("change",async event=>{
  const previousClass=equipmentActiveClass;
  try{await persistEquipmentClassDraft(previousClass);}catch(error){event.target.value=previousClass;$("#equipment-annotation-status").textContent="No se pudo persistir el borrador anterior: "+error.message;return;}
  equipmentActiveClass=nextClass;
+ equipmentEditingAnnotation=null;equipmentWorkingBox=null;equipmentKeypoints=[];equipmentDragStart=equipmentDragCurrent=null;
  updateEquipmentKeypointOptions(nextClass,false);
  const draft=await restoreEquipmentClassDraft(nextClass);
+ updateEquipmentKeypointOptions(nextClass,true);
  $("#equipment-annotation-unlock-edit").textContent="Habilitar ajuste de caja / puntos";
  $("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos de referencia";
  $("#equipment-annotation-save").disabled=!equipmentFrameReady;
