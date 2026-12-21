@@ -232,3 +232,6 @@ footer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 .video-trim-grid input{width:100%;min-width:0}
 .video-trim-controls .button{justify-self:start}
 @media(max-width:520px){.video-trim-grid{grid-template-columns:1fr}.video-trim-controls .button{width:100%}}
+
+
+.module-shortcuts{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 18px}.module-shortcuts .button{flex:1 1 170px;justify-content:center;text-align:center;text-decoration:none}@media(max-width:650px){.module-shortcuts{display:grid;grid-template-columns:1fr 1fr}.module-shortcuts .button{width:100%;min-width:0;padding:10px 8px;font-size:12px}}@media(max-width:390px){.module-shortcuts{grid-template-columns:1fr}}
