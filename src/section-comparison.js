@@ -37,8 +37,8 @@ export function buildSectionComparison(sequences, options={}) {
  }
  const groups=[...groupsMap.values()].filter(g=>g.videos.length).map(group=>{
   group.videos.sort((a,b)=>Date.parse(a.capturedAt||0)-Date.parse(b.capturedAt||0));
-  const names=[...new Set(group.videos.flatMap(v=>Object.keys(v.metrics)))].filter(name=>group.videos.filter(v=>finite(v.metrics[name]?.median)).length>=2);
-  const metrics=names.map(name=>{const values=group.videos.map(v=>v.metrics[name]?.median).filter(finite);return{name,videoCount:values.length,min:Math.min(...values),max:Math.max(...values),median:median(values),range:Math.max(...values)-Math.min(...values),videos:group.videos.filter(v=>finite(v.metrics[name]?.median)).map(v=>({sequenceId:v.sequenceId,value:v.metrics[name].median,sampleCount:v.metrics[name].sampleCount}))};});
+  const names=[...new Set(group.videos.flatMap(v=>Object.keys(v.metrics)))];
+  const metrics=names.map(name=>{const unitCounts=new Map();group.videos.filter(v=>finite(v.metrics[name]?.median)).forEach(v=>{const unit=v.metrics[name].unit||"unidad no declarada";unitCounts.set(unit,(unitCounts.get(unit)||0)+1);});const commonUnit=[...unitCounts].sort((a,b)=>b[1]-a[1])[0];if(!commonUnit||commonUnit[1]<2)return null;const compatible=group.videos.filter(v=>finite(v.metrics[name]?.median)&&(v.metrics[name].unit||"unidad no declarada")===commonUnit[0]);const values=compatible.map(v=>v.metrics[name].median);return{name,unit:commonUnit[0],videoCount:values.length,min:Math.min(...values),max:Math.max(...values),median:median(values),range:Math.max(...values)-Math.min(...values),videos:compatible.map(v=>({sequenceId:v.sequenceId,value:v.metrics[name].median,sampleCount:v.metrics[name].sampleCount}))};}).filter(Boolean);
   return {...group,metrics};
  }).filter(group=>group.metrics.length>0);
  return {status:groups.length?"ready":"insufficient-data",groups,excluded,phase,minConfidence};
