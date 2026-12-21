@@ -5,12 +5,31 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const midpoint=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 function angle(a,b,c){const u=[a.x-b.x,a.y-b.y],v=[c.x-b.x,c.y-b.y],d=Math.hypot(...u)*Math.hypot(...v);if(!d)return null;return Math.round(Math.acos(Math.max(-1,Math.min(1,(u[0]*v[0]+u[1]*v[1])/d)))*1800/Math.PI)/10;}
 function lineTilt(a,b){return Math.round(Math.atan2(b.y-a.y,b.x-a.x)*18000/Math.PI)/100;}
-export function calculatePoseMetrics(points,view="lateral-left"){
+export function calculatePoseMetrics(points,view="lateral-left",{bowSide=null}={}){
  if(!Array.isArray(points)||points.length<33)return{quality:"insufficient",confidence:0,metrics:{},cameraView:view};
  const get=i=>points[i],metrics={},conf=[];
  const headAlignment=analyzeHeadAlignment(points,view);Object.assign(metrics,headAlignment.metrics);for(const item of Object.values(headAlignment.metrics))conf.push(item.confidence);
  const add=(key,value,unit,ids)=>{const ps=ids.map(get);if(ps.every(valid)&&Number.isFinite(value)){const confidence=+(ps.reduce((s,p)=>s+(p.visibility??p.presence??0),0)/ps.length).toFixed(2);metrics[key]={value,unit,confidence};conf.push(confidence);}};
  const shoulders=[get(11),get(12)],eyes=[get(2),get(5)],hips=[get(23),get(24)];
+ // Image-plane pelvic and shoulder references are emitted only when the required landmarks are visible.
+ if(shoulders.every(valid)){
+  add("shoulderLineTilt",lineTilt(...shoulders),"deg",[11,12]);
+  add("shoulderHeightDifference",Math.abs(get(11).y-get(12).y),"normalized-image-height",[11,12]);
+ }
+ if(hips.every(valid)){
+  add("pelvicLineTilt",lineTilt(...hips),"deg",[23,24]);
+  add("pelvicHeightDifference",Math.abs(get(23).y-get(24).y),"normalized-image-height",[23,24]);
+  if(shoulders.every(valid))add("pelvicTiltRelativeToShoulders",lineTilt(...hips)-lineTilt(...shoulders),"deg",[11,12,23,24]);
+  add("pelvisCenterHeight",midpoint(...hips).y,"normalized-y",[23,24]);
+  if(shoulders.every(valid))add("shoulderMidpointToPelvisMidpoint",dist(midpoint(...shoulders),midpoint(...hips)),"normalized-image-distance",[11,12,23,24]);
+ }
+ if((bowSide==="left"||bowSide==="right")&&shoulders.every(valid)&&hips.every(valid)){
+  const shoulderId=bowSide==="left"?11:12,hipId=bowSide==="left"?23:24,otherShoulderId=bowSide==="left"?12:11;
+  add("bowShoulderHeight",get(shoulderId).y,"normalized-y",[shoulderId]);
+  add("bowShoulderRelativeToPelvis",get(shoulderId).y-midpoint(...hips).y,"normalized-image-height",[shoulderId,23,24]);
+  add("bowShoulderVsStringShoulder",get(shoulderId).y-get(otherShoulderId).y,"normalized-image-height",[shoulderId,otherShoulderId]);
+  add("bowShoulderToHipDistance",dist(get(shoulderId),get(hipId)),"normalized-image-distance",[shoulderId,hipId]);
+ }
  const elbow=(side,s)=>angle(get(s.shoulder),get(s.elbow),get(s.wrist));
  // Shoulder and pelvic lines are image-plane descriptors. Keep each side separate
  // so the bow-side shoulder can be reviewed without guessing anatomical laterality.
