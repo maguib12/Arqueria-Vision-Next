@@ -1551,7 +1551,7 @@ function loadEquipmentAnnotationForEdit(annotation){
   equipmentCanvas.width=image.naturalWidth;equipmentCanvas.height=image.naturalHeight;
   const object=annotation.objects?.[0];equipmentKeypoints=(object?.keypoints||[]).map(point=>({...point}));
   equipmentDragStart=equipmentDragCurrent=null;equipmentVideo.pause();
-  $("#equipment-annotation-class").value=object?.class||"string";
+  $("#equipment-annotation-class").value=object?.class||"string";equipmentActiveClass=$("#equipment-annotation-class").value;
   $("#equipment-annotation-view").value=annotation.view;
   $("#equipment-annotation-partition").value=annotation.datasetPartition||"train";
   $("#equipment-annotation-keypoint").value=equipmentKeypoints[0]?.name||"upper-tip";
