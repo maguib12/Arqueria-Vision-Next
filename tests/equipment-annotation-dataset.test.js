@@ -118,3 +118,22 @@ test("incluye implementos específicos de recurvo y compuesto",()=>{
  assert.ok(EQUIPMENT_CLASSES.compuesto.includes("limbBolt"));
  assert.ok(!EQUIPMENT_CLASSES.recurvo.includes("upperCam"));
 });
+
+test("auditor cuenta anotaciones únicas por clase y detecta clases sin muestras",()=>{
+ const first=make("recurvo"); first.datasetPartition="train";
+ first.objects.push({...first.objects[0],id:"obj-2",class:"riser"});
+ const report=auditEquipmentDataset([first],{bow:"recurvo"});
+ assert.equal(report.classes.string.approvedObjects,1);
+ assert.equal(report.classes.string.approvedAnnotations,1);
+ assert.equal(report.classes.riser.approvedAnnotations,1);
+ assert.equal(report.partitionCounts.train,1);
+ assert.ok(report.missingTrainingClasses.includes("upperLimb"));
+ assert.equal(report.trainingReadiness,"needs-curation");
+});
+test("auditor no cuenta dos objetos de la misma clase como dos anotaciones",()=>{
+ const first=make("compuesto"); first.datasetPartition="train";
+ first.objects.push({...first.objects[0],id:"obj-2"});
+ const report=auditEquipmentDataset([first],{bow:"compuesto"});
+ assert.equal(report.classes.string.approvedObjects,2);
+ assert.equal(report.classes.string.approvedAnnotations,1);
+});
