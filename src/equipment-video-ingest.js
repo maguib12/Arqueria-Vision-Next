@@ -58,18 +58,46 @@ export function hammingDistance(hashA, hashB) {
   return distance;
 }
 
-/** Keeps the first frame, then frames visually different from the last kept frame. */
-export function selectVisuallyDiverseFrames(frames, { threshold = 5 } = {}) {
+/** Normalized mean absolute luminance difference for equal-length 16x16 signatures. */
+export function computePixelDifference(signatureA, signatureB) {
+  if (!signatureA || !signatureB || signatureA.length !== signatureB.length || signatureA.length === 0) {
+    throw new TypeError("Se requieren dos firmas visuales del mismo tamaño.");
+  }
+  let total = 0;
+  for (let index = 0; index < signatureA.length; index += 1) {
+    total += Math.abs(Number(signatureA[index]) - Number(signatureB[index]));
+  }
+  return total / (signatureA.length * 255);
+}
+
+/** Keeps clear visual changes and periodic samples so long similar-looking sequences remain reviewable. */
+export function selectVisuallyDiverseFrames(frames, {
+  threshold = 5,
+  pixelDifferenceThreshold = 0.045,
+  maxSkipSeconds = 2
+} = {}) {
   if (!Array.isArray(frames)) throw new TypeError("Se requiere una lista de fotogramas.");
   if (!Number.isInteger(threshold) || threshold < 0 || threshold > 64) throw new RangeError("El umbral debe estar entre 0 y 64 bits.");
+  if (!Number.isFinite(pixelDifferenceThreshold) || pixelDifferenceThreshold < 0 || pixelDifferenceThreshold > 1) throw new RangeError("El umbral de diferencia de píxeles debe estar entre 0 y 1.");
+  if (!Number.isFinite(maxSkipSeconds) || maxSkipSeconds <= 0) throw new RangeError("El intervalo máximo entre muestras debe ser mayor que cero.");
   const selected = [];
-  let previousHash = null;
+  let previous = null;
   for (const frame of frames) {
     if (typeof frame?.visualHash !== "bigint") throw new TypeError("Cada fotograma debe incluir visualHash.");
-    const differenceScore = previousHash === null ? 64 : hammingDistance(previousHash, frame.visualHash);
-    const isDuplicate = previousHash !== null && differenceScore <= threshold;
-    const annotated = { ...frame, differenceScore, isDuplicate };
-    if (!isDuplicate) { selected.push(annotated); previousHash = frame.visualHash; }
+    const hashDifference = previous ? hammingDistance(previous.visualHash, frame.visualHash) : 64;
+    const pixelDifference = previous && frame.pixelSignature && previous.pixelSignature
+      ? computePixelDifference(previous.pixelSignature, frame.pixelSignature) : 0;
+    const elapsed = previous && Number.isFinite(frame.timeSeconds) && Number.isFinite(previous.timeSeconds)
+      ? Math.max(0, frame.timeSeconds - previous.timeSeconds) : 0;
+    const first = !previous;
+    const visualChange = !first && (hashDifference > threshold || pixelDifference >= pixelDifferenceThreshold);
+    const periodicSample = !first && elapsed >= maxSkipSeconds;
+    const isDuplicate = !first && !visualChange && !periodicSample;
+    if (!isDuplicate) {
+      const selectionReason = first ? "first-frame" : visualChange ? "visual-change" : "periodic-sample";
+      selected.push({ ...frame, differenceScore: hashDifference, pixelDifferenceScore: pixelDifference, isDuplicate: false, selectionReason });
+      previous = frame;
+    }
   }
   return selected;
 }
@@ -100,6 +128,8 @@ export async function sampleLocalVideoFrames(video, {
   quality = DEFAULTS.quality,
   deduplicateSimilarFrames = false,
   duplicateThreshold = 5,
+  pixelDifferenceThreshold = 0.045,
+  maxSkipSeconds = 2,
   signal,
   onProgress
 } = {}) {
@@ -116,7 +146,7 @@ export async function sampleLocalVideoFrames(video, {
   const context = canvas.getContext("2d", { alpha: false });
   if (!context) throw new Error("No se pudo crear el contexto para extraer fotogramas.");
   const hashCanvas = document.createElement("canvas");
-  hashCanvas.width = HASH_SIZE; hashCanvas.height = HASH_SIZE;
+  hashCanvas.width = 16; hashCanvas.height = 16;
   const hashContext = hashCanvas.getContext("2d", { alpha: false, willReadFrequently: true });
   if (!hashContext) throw new Error("No se pudo crear el contexto para analizar similitud visual.");
   const frames = [];
@@ -126,12 +156,18 @@ export async function sampleLocalVideoFrames(video, {
     await seekToTime(video, time, signal);
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
     hashContext.drawImage(video, 0, 0, HASH_SIZE, HASH_SIZE);
-    const visualHash = computeAverageHash(hashContext.getImageData(0, 0, HASH_SIZE, HASH_SIZE));
+    const signatureData = hashContext.getImageData(0, 0, 16, 16);
+    const visualHash = computeAverageHash(signatureData);
+    const pixelSignature = new Uint8Array(16 * 16);
+    for (let pixel = 0; pixel < pixelSignature.length; pixel += 1) {
+      const offset = pixel * 4;
+      pixelSignature[pixel] = Math.round(0.299 * signatureData.data[offset] + 0.587 * signatureData.data[offset + 1] + 0.114 * signatureData.data[offset + 2]);
+    }
     const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
     if (!blob) throw new Error("El navegador no pudo codificar el fotograma.");
-    frames.push({ index, timeSeconds: time, width: canvas.width, height: canvas.height, mimeType: "image/jpeg", blob, visualHash });
+    frames.push({ index, timeSeconds: time, width: canvas.width, height: canvas.height, mimeType: "image/jpeg", blob, visualHash, pixelSignature });
     onProgress?.({ completed: index + 1, total: times.length, timeSeconds: time });
   }
-  const selectedFrames = deduplicateSimilarFrames ? selectVisuallyDiverseFrames(frames, { threshold: duplicateThreshold }) : frames;
+  const selectedFrames = deduplicateSimilarFrames ? selectVisuallyDiverseFrames(frames, { threshold: duplicateThreshold, pixelDifferenceThreshold, maxSkipSeconds }) : frames;
   return { sourceDurationSeconds: video.duration, sourceWidth: video.videoWidth, sourceHeight: video.videoHeight, sampledFrameCount: frames.length, duplicateFrameCount: frames.length - selectedFrames.length, frames: selectedFrames };
 }
