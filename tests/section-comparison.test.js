@@ -23,3 +23,19 @@ test("compara tracks temporales reales contra una referencia elegida",()=>{
  assert.equal(r.comparisons[0].maxAbsoluteDeviation,2);assert.equal(r.comparisons[1].meanAbsoluteDeviation,10);
 });
 test("no selecciona una referencia inexistente",()=>{assert.equal(buildPhaseReferenceDeviation({metrics:[{name:"leftElbowAngle",tracks:[]}]},"leftElbowAngle","missing").status,"reference-unavailable");});
+
+test("conserva unidades y no mezcla curvas de unidades incompatibles",()=>{
+ const make=(id,unit,values)=>({id,bow:"recurvo",cameraView:"lateral-left",captureSetup:{distanceCm:300,cameraHeightCm:120,downTiltDeg:0,framing:"full-body"},phaseIntervals:{phases:{during:{frameStart:0,frameEnd:values.length-1}}},frames:values.map(value=>({metrics:{quality:"usable",metrics:{leftElbowAngle:{value,unit,confidence:.9}}}}))});
+ const result=buildPhaseTrajectories([make("degrees","deg",[10,20,30]),make("other","rad",[1,2,3]),make("degrees-2","deg",[15,25,35])],{phase:"during",points:5});
+ assert.equal(result.status,"ready");
+ assert.equal(result.groups[0].metrics.length,1);
+ assert.equal(result.groups[0].metrics[0].unit,"deg");
+ assert.equal(result.groups[0].metrics[0].videoCount,2);
+});
+test("excluye del resumen por video métricas con unidades inconsistentes",()=>{
+ const a=seq("a"),b=seq("b");
+ a.frames.forEach(frame=>frame.metrics.metrics.leftElbowAngle.unit="deg");
+ b.frames.forEach(frame=>frame.metrics.metrics.leftElbowAngle.unit="rad");
+ const result=buildSectionComparison([a,b]);
+ assert.equal(result.status,"insufficient-data");
+});
