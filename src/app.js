@@ -1611,7 +1611,16 @@ async function renderEquipmentPredictionReviews(){
  if(!queue||!selectedAthlete)return;
  const store=new EquipmentPredictionReviewStore(selectedAthlete.bow),reviews=await store.list(),reviewed=new Set(reviews.map(row=>row.id));
  const summary=await store.summary();
- if(summaryRoot)summaryRoot.textContent="Revisadas: "+summary.total+" · correctas: "+summary.counts.correct+" · incorrectas: "+summary.counts.incorrect+" · dudosas: "+summary.counts.uncertain+(summary.reviewedAccuracy===null?" · exactitud: sin datos": " · exactitud revisada: "+(summary.reviewedAccuracy*100).toFixed(1)+"%")+" (solo predicciones calificadas; no equivale a precisión global).";
+ if(summaryRoot){
+   summaryRoot.replaceChildren();
+   const overall=document.createElement("p");overall.textContent="Revisadas: "+summary.total+" · correctas: "+summary.counts.correct+" · incorrectas: "+summary.counts.incorrect+" · dudosas: "+summary.counts.uncertain+(summary.reviewedAccuracy===null?" · exactitud: sin datos":" · exactitud revisada: "+(summary.reviewedAccuracy*100).toFixed(1)+"%")+" (solo predicciones calificadas; no equivale a precisión global).";summaryRoot.append(overall);
+   const details=document.createElement("div");details.className="equipment-learning-classes";
+   for(const [key,stat] of Object.entries(summary.perClass)){
+    if(!stat.total)continue;
+    const line=document.createElement("p");line.className="muted";line.textContent=(EQUIPMENT_CLASS_LABELS[key]||key)+": "+stat.correct+" correctas · "+stat.incorrect+" incorrectas · "+stat.uncertain+" dudosas"+(stat.reviewedAccuracy===null?"":" · exactitud "+(stat.reviewedAccuracy*100).toFixed(1)+"%");details.append(line);
+   }
+   if(details.childElementCount)summaryRoot.append(details);
+  }
  if(status)status.textContent="Modalidad: "+selectedAthlete.bow+". "+(importedEquipmentPredictions.length?"Predicciones importadas: "+importedEquipmentPredictions.length+".":"Aún no se ha importado una salida del detector. El importador acepta predicciones reales externas; la app todavía no ejecuta el detector.");
  queue.replaceChildren();
  const pending=importedEquipmentPredictions.filter(row=>!reviewed.has(row.id));
@@ -1641,6 +1650,19 @@ async function renderEquipmentPredictionReviews(){
   card.append(title,meta,controls);queue.append(card);
  });
 }
+$("#equipment-prediction-export-reviews")?.addEventListener("click",async()=>{
+ if(!selectedAthlete)return;
+ const button=$("#equipment-prediction-export-reviews"),status=$("#equipment-model-tests-status");button.disabled=true;
+ try{
+  const store=new EquipmentPredictionReviewStore(selectedAthlete.bow),rows=await store.list();
+  const exportRows=rows.filter(row=>row.athleteId===selectedAthlete.id||row.athleteId===null);
+  const payload={schemaVersion:1,bow:selectedAthlete.bow,athleteId:selectedAthlete.id,exportedAt:new Date().toISOString(),reviews:exportRows};
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="calificaciones-detector-"+selectedAthlete.bow+"-"+selectedAthlete.id+".json";link.click();URL.revokeObjectURL(url);
+  if(status)status.textContent="Exportadas "+exportRows.length+" calificaciones humanas de "+selectedAthlete.bow+".";
+ }catch(error){if(status)status.textContent="No se pudieron exportar las calificaciones: "+error.message;}
+ finally{button.disabled=false;}
+});
 $("#equipment-prediction-json")?.addEventListener("change",async event=>{
  const file=event.target.files?.[0];if(!file)return;
  const status=$("#equipment-model-tests-status");
