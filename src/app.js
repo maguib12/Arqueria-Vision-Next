@@ -20,6 +20,7 @@ import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS, EQUIPMENT_CLASSES } f
 import { sampleLocalVideoFrames } from "./equipment-video-ingest.js";
 import { buildEquipmentTracks } from "./equipment-tracking.js";
 import { EquipmentTemplateTracker } from "./equipment-template-tracker.js";
+import { mapPointerToCanvas, EquipmentAnnotationDrafts, validateEquipmentEndpoints } from "./equipment-annotation-editor.js";
 import { buildSectionComparison, buildPhaseTrajectories, buildPhaseReferenceDeviation, SECTION_METRIC_LABELS } from "./section-comparison.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -1544,21 +1545,21 @@ $("#video-import-save")?.addEventListener("click",async()=>{
 
 
 let equipmentVideoUrl=null,equipmentFrameReady=false,equipmentDragStart=null,equipmentDragCurrent=null,equipmentStore=null,equipmentAnnotations=[],equipmentKeypoints=[],equipmentPointMode=false,equipmentEditingAnnotation=null,equipmentFrameImage=null,equipmentEditGesture=null,equipmentDraftBox=null,equipmentActivePointerId=null;
-const equipmentDrafts=new Map();
+const equipmentDrafts=new EquipmentAnnotationDrafts();
 let equipmentSourceSequence=null,equipmentSourceVideoUrl=null,equipmentSampleFrameUrls=[],equipmentActiveClass=null;
 const equipmentVideo=$("#equipment-annotation-video-preview"),equipmentCanvas=$("#equipment-annotation-canvas"),equipmentContext=equipmentCanvas?.getContext("2d");
 function equipmentFramePoint(event){
  const rect=equipmentCanvas.getBoundingClientRect();
  if(!rect.width||!rect.height)return{x:0,y:0};
- return{x:Math.max(0,Math.min(equipmentCanvas.width,(event.clientX-rect.left)*equipmentCanvas.width/rect.width)),y:Math.max(0,Math.min(equipmentCanvas.height,(event.clientY-rect.top)*equipmentCanvas.height/rect.height))};
+ return mapPointerToCanvas(event.clientX,event.clientY,rect,equipmentCanvas.width,equipmentCanvas.height);
 }
 function saveEquipmentClassDraft(className=equipmentActiveClass){
  if(!className)return;
  const box=equipmentEditingAnnotation?.objects?.[0]?.box||equipmentDraftBox;
- equipmentDrafts.set(className,{box:box?{...box}:null,keypoints:equipmentKeypoints.map(point=>({...point})),annotation:equipmentEditingAnnotation||null});
+ equipmentDrafts.save(className,{box,keypoints:equipmentKeypoints,annotation:equipmentEditingAnnotation});
 }
 function loadEquipmentClassDraft(className){
- const draft=equipmentDrafts.get(className);
+ const draft=equipmentDrafts.load(className);
  equipmentDraftBox=draft?.box?{...draft.box}:null;
  equipmentKeypoints=(draft?.keypoints||[]).map(point=>({...point}));
  equipmentEditingAnnotation=draft?.annotation||null;
@@ -1573,13 +1574,8 @@ function equipmentRequiredEndpoints(className){
  const requirements={string:["upper-tip","lower-tip"],upperLimb:["upper-tip","limb-root"],lowerLimb:["limb-root","lower-tip"],arrow:["arrow-nock","arrow-tip"],upperCable:["upper-cam-axle","cable-contact"],lowerCable:["lower-cam-axle","cable-contact"],upperCam:["upper-cam-axle","cam-center"],lowerCam:["lower-cam-axle","cam-center"]};
  return requirements[className]||[];
 }
-function equipmentEndpointStatus(className,keypoints){
- const required=equipmentRequiredEndpoints(className);
- if(!required.length)return {valid:keypoints.length>=2,missing:[]};
- const names=new Set(keypoints.map(point=>point.name));
- const missing=required.filter(name=>!names.has(name));
- return {valid:missing.length===0,missing};
-}
+function equipmentEndpointStatus(className,keypoints){return validateEquipmentEndpoints(className,keypoints);}
+
 function updateEquipmentEndpointInstructions(){
  const className=$("#equipment-annotation-class")?.value||"",required=equipmentRequiredEndpoints(className),instructions=$("#equipment-annotation-instructions");
  if(instructions&&required.length)instructions.textContent="Para "+(EQUIPMENT_CLASS_LABELS[className]||className)+", marca los dos extremos: "+required.map(name=>name==="upper-tip"?"Extremo superior":name==="lower-tip"?"Extremo inferior":name==="limb-root"?"Raíz de pala":name==="arrow-tip"?"Punta de flecha":name==="arrow-nock"?"Nock de flecha":name==="upper-cam-axle"?"Eje de leva superior":name==="cable-contact"?"Contacto de cable":name==="cam-center"?"Centro de leva":name).join(" → ")+". Dibuja la caja, activa Añadir puntos clave y coloca cada extremo por separado.";
