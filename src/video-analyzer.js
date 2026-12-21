@@ -22,9 +22,11 @@ function handMetrics(result) {
 }
 function waitFor(target,event) {
   return new Promise((resolve,reject)=>{
+    const readyState=event==="loadedmetadata"?1:event==="loadeddata"?2:0;
     const done=()=>{cleanup();resolve();},fail=()=>{cleanup();reject(target.error||new Error("No se pudo decodificar el video."));};
     const cleanup=()=>{target.removeEventListener(event,done);target.removeEventListener("error",fail);};
     target.addEventListener(event,done,{once:true});target.addEventListener("error",fail,{once:true});
+    if(readyState&&target.readyState>=readyState)queueMicrotask(done);
   });
 }
 export async function analyzeVideoFile(file,{cameraView="lateral-left",sampleIntervalMs=100,onProgress=()=>{}}={}) {
@@ -32,10 +34,10 @@ export async function analyzeVideoFile(file,{cameraView="lateral-left",sampleInt
   if(!/^video\//i.test(file.type)&&! /\.(mp4|mov|webm|m4v|avi)$/i.test(file.name||""))throw new Error("Formato no reconocido. Usa MP4, MOV o WebM.");
   if(![50,100,150,200,250,500].includes(sampleIntervalMs))throw new Error("Intervalo de muestreo no permitido.");
   const url=URL.createObjectURL(file),video=document.createElement("video"),canvas=document.createElement("canvas");
-  video.preload="auto";video.muted=true;video.playsInline=true;video.src=url;
+  video.preload="auto";video.muted=true;video.playsInline=true;
   let landmarker=null,handLandmarker=null;
   try {
-    await waitFor(video,"loadedmetadata");
+    const metadataReady=waitFor(video,"loadedmetadata");video.src=url;await metadataReady;
     if(video.readyState<2)await waitFor(video,"loadeddata");
     if(!Number.isFinite(video.duration)||video.duration<=0)throw new Error("No se pudo determinar la duración del video.");
     if(video.duration>300)throw new Error("Por seguridad de rendimiento, esta etapa admite videos de hasta 5 minutos.");
