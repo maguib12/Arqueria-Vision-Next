@@ -412,58 +412,8 @@ async function renderPhaseReview(){
   const videoStage=document.createElement("div");videoStage.className="pose-sequence-overlay-stage";videoStage.tabIndex=0;videoStage.setAttribute("aria-label","Reproductor de video con superposición de postura");
   const recordedVideo=document.createElement("video");recordedVideo.className="pose-sequence-video hidden";recordedVideo.controls=true;recordedVideo.playsInline=true;recordedVideo.preload="metadata";recordedVideo.setAttribute("aria-label","Video original editable: reproducción y desplazamiento");
   const preview=document.createElement("canvas");preview.className="pose-sequence-preview";preview.width=Number(seq.videoWidth)||640;preview.height=Number(seq.videoHeight)||360;preview.setAttribute("aria-label","Esqueleto y manos superpuestos sobre el video original");
-  const videoLoadStatus=document.createElement("p");videoLoadStatus.className="muted phase-video-load-status";videoLoadStatus.setAttribute("role","status");videoLoadStatus.textContent="Buscando el archivo de video guardado…";
   const playerToken=++poseReviewRenderToken;
-  (async()=>{
-   let objectUrl=null;
-   try{
-    const record=await db.get("sequenceVideos",seq.id);
-    if(playerToken!==poseReviewRenderToken)return;
-    let blob=record?.blob instanceof Blob?record.blob:null;
-    if(!blob&&record?.blob&&typeof record.blob.arrayBuffer==="function"){
-     const bytes=await record.blob.arrayBuffer();
-     blob=new Blob([bytes],{type:record.mimeType||record.blob.type||"video/mp4"});
-    }
-    if(!blob&&typeof record?.blobDataUrl==="string"&&record.blobDataUrl.startsWith("data:")){
-     const response=await fetch(record.blobDataUrl);
-     if(!response.ok)throw new Error("No se pudo convertir el video recuperado del respaldo.");
-     blob=await response.blob();
-    }
-    if(!blob){
-     videoLoadStatus.textContent="No se encontró el archivo de video para esta secuencia en el almacenamiento del dispositivo. Los datos biomecánicos guardados no se han eliminado.";
-     recordedVideo.classList.add("hidden");
-     drawFrame(currentFrame);
-     return;
-    }
-    if(!blob.size)throw new Error("El registro del video existe, pero el archivo está vacío.");
-    objectUrl=URL.createObjectURL(blob);
-    if(playerToken!==poseReviewRenderToken){URL.revokeObjectURL(objectUrl);return;}
-    recordedVideo.addEventListener("loadedmetadata",()=>{
-     if(playerToken!==poseReviewRenderToken)return;
-     const w=recordedVideo.videoWidth||preview.width,h=recordedVideo.videoHeight||preview.height;
-     if(w&&h){preview.width=w;preview.height=h;videoStage.style.aspectRatio=w+" / "+h;}
-     videoLoadStatus.textContent="Video original cargado correctamente · "+(Number.isFinite(recordedVideo.duration)?recordedVideo.duration.toFixed(2)+" s":"duración disponible")+".";
-     drawFrame(currentFrame);
-    },{once:true});
-    recordedVideo.addEventListener("error",()=>{
-     if(playerToken!==poseReviewRenderToken)return;
-     const code=recordedVideo.error?.code;
-     recordedVideo.pause();recordedVideo.classList.add("hidden");recordedVideo.removeAttribute("src");recordedVideo.load();
-     videoLoadStatus.textContent="El archivo está guardado ("+(blob.type||record.mimeType||"formato no identificado")+", "+Math.round(blob.size/1024)+" KB), pero el navegador no pudo reproducirlo"+(code?" (código "+code+")":"")+".";
-     drawFrame(currentFrame);
-    },{once:true});
-    recordedVideo.src=objectUrl;
-    recordedVideo.dataset.objectUrl=objectUrl;
-    activeReviewObjectUrl=objectUrl;
-    recordedVideo.classList.remove("hidden");
-    recordedVideo.load();
-   }catch(error){
-    if(playerToken!==poseReviewRenderToken)return;
-    recordedVideo.classList.add("hidden");
-    videoLoadStatus.textContent="Error al recuperar el video: "+(error?.message||"fallo de lectura")+". La secuencia y sus fotogramas biomecánicos siguen intactos.";
-    drawFrame(currentFrame);
-   }
-  })();
+  db.get("sequenceVideos",seq.id).then(record=>{if(playerToken!==poseReviewRenderToken)return;if(record?.blob){const url=URL.createObjectURL(record.blob);if(playerToken!==poseReviewRenderToken){URL.revokeObjectURL(url);return;}recordedVideo.src=url;recordedVideo.dataset.objectUrl=url;activeReviewObjectUrl=url;recordedVideo.classList.remove("hidden");recordedVideo.addEventListener("loadedmetadata",()=>{if(playerToken!==poseReviewRenderToken)return;const w=recordedVideo.videoWidth||preview.width,h=recordedVideo.videoHeight||preview.height;if(w&&h){preview.width=w;preview.height=h;videoStage.style.aspectRatio=w+" / "+h;drawFrame(currentFrame);}}, {once:true});recordedVideo.addEventListener("error",()=>{if(playerToken===poseReviewRenderToken){recordedVideo.classList.add("hidden");toast("No se pudo reproducir el video guardado. Revisa el formato del archivo.");}}, {once:true});}else recordedVideo.classList.add("hidden");}).catch(()=>{if(playerToken===poseReviewRenderToken)recordedVideo.classList.add("hidden");});
   const controls=document.createElement("div");controls.className="pose-player-controls";
    const fullscreenButton=document.createElement("button");fullscreenButton.type="button";fullscreenButton.className="button button-secondary";fullscreenButton.textContent="Pantalla completa";fullscreenButton.setAttribute("aria-label","Abrir reproductor de video y pose en pantalla completa");fullscreenButton.addEventListener("click",async()=>{try{const active=document.fullscreenElement||document.webkitFullscreenElement;if(active){if(document.exitFullscreen)await document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen();}else if(videoStage.requestFullscreen){await videoStage.requestFullscreen({navigationUI:"hide"});}else if(videoStage.webkitRequestFullscreen){videoStage.webkitRequestFullscreen();}else toast("Pantalla completa no disponible en este navegador.");}catch(error){toast("No fue posible ampliar el reproductor.");}});
    const exportPoseButton=document.createElement("button");exportPoseButton.type="button";exportPoseButton.className="button button-primary";exportPoseButton.textContent="Descargar video completo + pose";
@@ -727,7 +677,7 @@ async function renderPhaseReview(){
 
   const speed=document.createElement("select");speed.setAttribute("aria-label","Velocidad de reproducción");[[0.5,"0.5×"],[1,"1×"],[2,"2×"],[4,"4×"]].forEach(([v,t])=>speed.add(new Option(t,String(v))));speed.value="1";
   controls.append(previous,toggle,next,speed,fullscreenButton,exportPoseButton);
-  const drawFrame=(index)=>{const frame=frames[index],ctx=preview.getContext("2d");if(!ctx)return;ctx.clearRect(0,0,preview.width,preview.height);if(!recordedVideo.src||recordedVideo.classList.contains("hidden")){ctx.fillStyle="#081321";ctx.fillRect(0,0,preview.width,preview.height);}const pts=frame?.landmarks||[],links=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[28,30],[30,32]];ctx.strokeStyle="#f0c77e";ctx.lineWidth=3;for(const [a,b] of links){if(!pts[a]||!pts[b]||(pts[a].visibility??0)<.25||(pts[b].visibility??0)<.25)continue;ctx.beginPath();ctx.moveTo(pts[a].x*preview.width,pts[a].y*preview.height);ctx.lineTo(pts[b].x*preview.width,pts[b].y*preview.height);ctx.stroke();}ctx.fillStyle="#f0c77e";pts.forEach(p=>{if((p.visibility??0)<.25)return;ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,4,0,Math.PI*2);ctx.fill();});drawHeadAlignmentOverlay(ctx,pts,preview.width,preview.height,frame?.cameraView||"lateral-left",frame?.headBaselineReference||seq.headBaselineSnapshot||null);if(frame?.cameraView==="lateral-left"||frame?.cameraView==="lateral-right"){const visible=id=>pts[id]&&(pts[id].visibility??0)>=.45;const sideA=[11,23,25,27],sideB=[12,24,26,28],score=ids=>ids.reduce((sum,id)=>sum+(pts[id]?.visibility??0),0),ids=score(sideA)>=score(sideB)?sideA:sideB,sh=pts[ids[0]],hip=pts[ids[1]];if(visible(ids[0])&&visible(ids[1])){const x=(sh.x+hip.x)/2*preview.width;ctx.save();ctx.strokeStyle="#62d9e8";ctx.lineWidth=2;ctx.setLineDash([8,7]);ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,preview.height);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#62d9e8";ctx.font=Math.max(12,preview.width/95)+"px sans-serif";ctx.fillText("Referencia sagital",Math.min(preview.width-180,Math.max(8,x+8)),Math.max(20,preview.height*.06));ctx.restore();}}ctx.strokeStyle="#8fc6a7";ctx.fillStyle="#8fc6a7";for(const hand of frame?.hands||[]){const hp=hand.landmarks||[];for(const [a,b] of [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]]){if(!hp[a]||!hp[b])continue;ctx.beginPath();ctx.moveTo(hp[a].x*preview.width,hp[a].y*preview.height);ctx.lineTo(hp[b].x*preview.width,hp[b].y*preview.height);ctx.stroke();}hp.forEach(p=>{ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,2.5,0,Math.PI*2);ctx.fill();});}const stamp=frame?.timestampMs;frameLabel.textContent="Frame "+index+" / "+Math.max(0,frames.length-1)+(Number.isFinite(stamp)&&Number.isFinite(frames[0]?.timestampMs)?" · "+((stamp-frames[0].timestampMs)/1000).toFixed(2)+" s":"");const headChanges=frame?.headBaselineComparison?.changes||[];const forwardChange=headChanges.find(x=>x.metric==="headForwardOffset"),tiltChange=headChanges.find(x=>x.metric==="headTiltRelativeToShoulders");if(forwardChange||tiltChange)frameLabel.textContent+=" · Cabeza: "+[forwardChange&&("avance "+(forwardChange.delta>0?"+":"")+forwardChange.delta),tiltChange&&("inclinación "+(tiltChange.delta>0?"+":"")+tiltChange.delta+"°")].filter(Boolean).join(" / ");frameSlider.value=String(index);};
+  const drawFrame=(index)=>{const frame=frames[index],ctx=preview.getContext("2d");ctx.clearRect(0,0,preview.width,preview.height);if(!recordedVideo.src){ctx.fillStyle="#081321";ctx.fillRect(0,0,preview.width,preview.height);}const pts=frame?.landmarks||[],links=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[28,30],[30,32]];ctx.strokeStyle="#f0c77e";ctx.lineWidth=3;for(const [a,b] of links){if(!pts[a]||!pts[b]||(pts[a].visibility??0)<.25||(pts[b].visibility??0)<.25)continue;ctx.beginPath();ctx.moveTo(pts[a].x*preview.width,pts[a].y*preview.height);ctx.lineTo(pts[b].x*preview.width,pts[b].y*preview.height);ctx.stroke();}ctx.fillStyle="#f0c77e";pts.forEach(p=>{if((p.visibility??0)<.25)return;ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,4,0,Math.PI*2);ctx.fill();});drawHeadAlignmentOverlay(ctx,pts,preview.width,preview.height,frame?.cameraView||"lateral-left",frame?.headBaselineReference||seq.headBaselineSnapshot||null);if(frame?.cameraView==="lateral-left"||frame?.cameraView==="lateral-right"){const visible=id=>pts[id]&&(pts[id].visibility??0)>=.45;const sideA=[11,23,25,27],sideB=[12,24,26,28],score=ids=>ids.reduce((sum,id)=>sum+(pts[id]?.visibility??0),0),ids=score(sideA)>=score(sideB)?sideA:sideB,sh=pts[ids[0]],hip=pts[ids[1]];if(visible(ids[0])&&visible(ids[1])){const x=(sh.x+hip.x)/2*preview.width;ctx.save();ctx.strokeStyle="#62d9e8";ctx.lineWidth=2;ctx.setLineDash([8,7]);ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,preview.height);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#62d9e8";ctx.font=Math.max(12,preview.width/95)+"px sans-serif";ctx.fillText("Referencia sagital",Math.min(preview.width-180,Math.max(8,x+8)),Math.max(20,preview.height*.06));ctx.restore();}}ctx.strokeStyle="#8fc6a7";ctx.fillStyle="#8fc6a7";for(const hand of frame?.hands||[]){const hp=hand.landmarks||[];for(const [a,b] of [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]]){if(!hp[a]||!hp[b])continue;ctx.beginPath();ctx.moveTo(hp[a].x*preview.width,hp[a].y*preview.height);ctx.lineTo(hp[b].x*preview.width,hp[b].y*preview.height);ctx.stroke();}hp.forEach(p=>{ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,2.5,0,Math.PI*2);ctx.fill();});}const stamp=frame?.timestampMs;frameLabel.textContent="Frame "+index+" / "+Math.max(0,frames.length-1)+(Number.isFinite(stamp)&&Number.isFinite(frames[0]?.timestampMs)?" · "+((stamp-frames[0].timestampMs)/1000).toFixed(2)+" s":"");const headChanges=frame?.headBaselineComparison?.changes||[];const forwardChange=headChanges.find(x=>x.metric==="headForwardOffset"),tiltChange=headChanges.find(x=>x.metric==="headTiltRelativeToShoulders");if(forwardChange||tiltChange)frameLabel.textContent+=" · Cabeza: "+[forwardChange&&("avance "+(forwardChange.delta>0?"+":"")+forwardChange.delta),tiltChange&&("inclinación "+(tiltChange.delta>0?"+":"")+tiltChange.delta+"°")].filter(Boolean).join(" / ");frameSlider.value=String(index);};
   const syncFullscreenOverlay=()=>{const active=document.fullscreenElement===videoStage||document.webkitFullscreenElement===videoStage;fullscreenButton.textContent=active?"Salir de pantalla completa":"Pantalla completa";fullscreenButton.setAttribute("aria-label",active?"Salir de pantalla completa":"Abrir reproductor de video y pose en pantalla completa");if(recordedVideo.videoWidth&&recordedVideo.videoHeight){preview.width=recordedVideo.videoWidth;preview.height=recordedVideo.videoHeight;}drawFrame(currentFrame);};
   videoStage.addEventListener("fullscreenchange",syncFullscreenOverlay);videoStage.addEventListener("webkitfullscreenchange",syncFullscreenOverlay);
   const nearestFrameForVideo=()=>{if(!Number.isFinite(recordedVideo.currentTime)||!frames.length)return;const t=recordedVideo.currentTime*1000;let best=0,bestDelta=Infinity;frames.forEach((frame,i)=>{const ms=Number.isFinite(frame.videoTimeMs)?frame.videoTimeMs:(frame.timestampMs-frames[0].timestampMs);const delta=Math.abs(ms-t);if(delta<bestDelta){best=i;bestDelta=delta;}});setFrame(best,false);};
@@ -747,7 +697,7 @@ async function renderPhaseReview(){
   next.addEventListener("click",()=>{stopPlayback();setFrame(currentFrame+1);});
   frameSlider.addEventListener("input",()=>{stopPlayback();setFrame(Number(frameSlider.value));});
   toggle.setAttribute("aria-label","Reproducir video");toggle.addEventListener("click",()=>{if(recordedVideo.src&&recordedVideo.readyState>=2){if(recordedVideo.paused){if(recordedVideo.ended)recordedVideo.currentTime=0;recordedVideo.playbackRate=Number(speed.value);recordedVideo.play().catch(()=>toast("No se pudo iniciar la reproducción del video."));}else recordedVideo.pause();return;}if(playTimer!==null){stopPlayback(false);return;}if(!frames.length)return;if(currentFrame>=frames.length-1)setFrame(0);toggle.textContent="Pausar";toggle.setAttribute("aria-label","Pausar secuencia");playTimer=window.setInterval(()=>{if(currentFrame>=frames.length-1){stopPlayback(false);return;}setFrame(currentFrame+1);},100/Number(speed.value));});speed.addEventListener("change",()=>{if(recordedVideo.src)recordedVideo.playbackRate=Number(speed.value);});
-  videoStage.append(recordedVideo,preview);player.append(videoLoadStatus,videoStage,trimPanel,exportPoseButton,exportStatus,frameLabel,frameSlider,controls);fields.append(player,timelinePanel,handPanel);drawHeadTimeline(0);drawHandTimeline(0);
+  videoStage.append(recordedVideo,preview);player.append(videoStage,trimPanel,exportPoseButton,exportStatus,frameLabel,frameSlider,controls);fields.append(player,timelinePanel,handPanel);drawHeadTimeline(0);drawHandTimeline(0);
   if(!frames.length){toggle.disabled=true;previous.disabled=true;next.disabled=true;frameSlider.disabled=true;}
   setFrame(0);
   if(revealPrimary){
@@ -1012,32 +962,13 @@ async function renderStructuredTrainingExport(){
  splitSelect.addEventListener("change",build);viewSelect.addEventListener("change",build);build();
 }
 
-async function exportJsonFile(payload,filename){
- const blob=new Blob([JSON.stringify(payload)],{type:"application/json;charset=utf-8"});
- const file=new File([blob],filename,{type:"application/json"});
- if(typeof navigator.share==="function"&&typeof navigator.canShare==="function"){
-  try{
-   if(navigator.canShare({files:[file]})){
-    await navigator.share({files:[file],title:"Arquería Visión · Copia completa",text:"Copia completa de Arquería Visión. Incluye videos y datos para transferir a otro dispositivo."});
-    return{shared:true,bytes:blob.size,filename};
-   }
-  }catch(error){
-   console.warn("No se pudo compartir el archivo; se descargará como alternativa.",error);
-  }
- }
- downloadBlobFile(blob,filename);
- return{shared:false,bytes:blob.size,filename};
-}
-function downloadBlobFile(blob,filename){
+function downloadJsonFile(payload,filename){
+ const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"});
  const url=URL.createObjectURL(blob),link=document.createElement("a");
  link.href=url;link.download=filename;link.style.display="none";
  document.body.append(link);link.click();link.remove();
- window.setTimeout(()=>URL.revokeObjectURL(url),60000);
- return{bytes:blob.size,filename};
-}
-function downloadJsonFile(payload,filename){
- const blob=new Blob([JSON.stringify(payload)],{type:"application/json;charset=utf-8"});
- return downloadBlobFile(blob,filename);
+ window.setTimeout(()=>URL.revokeObjectURL(url),1500);
+ return {bytes:blob.size,filename};
 }
 function formatBytes(bytes){if(!Number.isFinite(bytes)||bytes<0)return "No disponible";if(bytes<1024)return bytes+" B";const units=["KB","MB","GB","TB"];let value=bytes/1024,index=0;while(value>=1024&&index<units.length-1){value/=1024;index++;}return value.toFixed(value>=100?0:1)+" "+units[index];}
 async function renderStorageManagement(){
@@ -2068,7 +1999,8 @@ $("#equipment-annotation-export")?.addEventListener("click",async()=>{
  try{
   const rows=(await equipmentStore.list(selectedAthlete.id)).filter(a=>a.datasetPartition===partition);
   const payload=buildEquipmentTrainingPackage(rows,{bow:selectedAthlete.bow,partition});
-  const result=await exportJsonFile(payload,"arqueria-equipment-"+selectedAthlete.bow+"-"+partition+".json");
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+  link.href=url;link.download="arqueria-equipment-"+selectedAthlete.bow+"-"+partition+".json";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
   $("#equipment-annotation-status").textContent="Paquete preparado: "+payload.manifest.annotationCount+" etiquetas aprobadas, "+payload.manifest.assetCount+" imágenes incluidas y "+payload.manifest.missingAssetCount+" imágenes faltantes.";
  }catch(error){$("#equipment-annotation-status").textContent="No se pudo exportar: "+error.message;}
 });
@@ -2131,10 +2063,10 @@ $("#sync-conflicts-list")?.addEventListener("click",async event=>{
  try{await db.resolveSyncConflict(id,resolution);await renderSyncConflicts();await renderSyncStatus();if(selectedAthlete)await renderAthleteData();await renderAthletes();toast(resolution==="keep-local"?"Se conservó la versión local.":"Se aceptó la versión recibida.");}
  catch(error){button.disabled=false;toast("No se pudo resolver el conflicto: "+error.message);}
 });
-$("#export-sync-delta").addEventListener("click",async()=>{const button=$("#export-sync-delta"),cursorInput=$("#sync-delta-cursor"),status=$("#sync-delta-status");const cursor=Number(cursorInput.value);if(!Number.isSafeInteger(cursor)||cursor<0){toast("El cursor debe ser un entero no negativo.");return;}button.disabled=true;try{const delta=await db.exportChangesSince(cursor);const result=await exportJsonFile(delta,`arqueria-vision-delta-${delta.deviceId}-${delta.cursor.through}.json`);if(status)status.textContent="Cambios exportados: "+(Object.values(delta.upserts).reduce((n,rows)=>n+rows.length,0)+delta.deletes.length)+" · cursor anterior: "+delta.cursor.after+" · nuevo cursor: "+delta.cursor.through+". "+(result.shared?"Archivo abierto en el menú para compartir.":"Archivo descargado; envíalo al otro dispositivo.")+" Guarda el nuevo cursor para la siguiente exportación.";}catch(error){if(status)status.textContent="No se pudo exportar el delta: "+error.message;toast("Error al exportar cambios: "+error.message);}finally{button.disabled=false;}});
+$("#export-sync-delta").addEventListener("click",async()=>{const cursorInput=$("#sync-delta-cursor"),status=$("#sync-delta-status");const cursor=Number(cursorInput.value);if(!Number.isSafeInteger(cursor)||cursor<0){toast("El cursor debe ser un entero no negativo.");return;}try{const delta=await db.exportChangesSince(cursor);const blob=new Blob([JSON.stringify(delta,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`arqueria-vision-delta-${delta.deviceId}-${delta.cursor.through}.json`;a.click();URL.revokeObjectURL(url);if(status)status.textContent="Cambios exportados: "+(Object.values(delta.upserts).reduce((n,rows)=>n+rows.length,0)+delta.deletes.length)+" · cursor anterior: "+delta.cursor.after+" · nuevo cursor: "+delta.cursor.through+". Guarda el nuevo cursor para la siguiente exportación de este dispositivo.";}catch(error){if(status)status.textContent="No se pudo exportar el delta: "+error.message;toast("Error al exportar cambios: "+error.message);}});
 $("#import-sync-delta-button").addEventListener("click",()=>$("#import-sync-delta-file").click());
 $("#import-sync-delta-file").addEventListener("change",async e=>{const file=e.target.files?.[0];if(!file)return;const status=$("#sync-import-status");try{const delta=JSON.parse(await file.text());if(!delta||delta.format!=="arqueria-vision-sync-delta")throw new Error("Selecciona un paquete incremental de Arquería Visión.");await shutdownCamera(true);const result=await db.importSyncDelta(delta);const summary=result.alreadyApplied?"Este paquete ya había sido aplicado.":"Agregados: "+result.addedCount+" · sin cambios: "+result.unchangedCount+" · conflictos: "+result.conflictCount+". Cursor del origen: "+result.lastChangeId+".";if(status)status.textContent=summary+(result.conflictCount?" Los conflictos se guardaron localmente y no se sobrescribieron datos.":"");if(!result.alreadyApplied){await renderAthletes();if(selectedAthlete)await renderAthleteData();}await renderSyncConflicts();await renderSyncStatus();toast(result.conflictCount?"Cambios importados con conflictos protegidos.":"Cambios incrementales importados.");}catch(err){if(status)status.textContent="No se pudo importar el paquete: "+err.message;toast("Error al importar cambios: "+err.message);}finally{e.target.value="";}});
-$("#export-backup").addEventListener("click",async()=>{const button=$("#export-backup"),status=$("#backup-merge-status");button.disabled=true;button.textContent="Reuniendo datos y videos…";if(status)status.textContent="Preparando copia integral. Se están leyendo perfiles, sesiones, análisis, videos y anotaciones; no cierres la aplicación.";try{const data=await db.exportData();const result=await exportJsonFile(data,`arqueria-vision-backup-completo-${new Date().toISOString().slice(0,10)}.json`);const m=data.manifest||{};const summary=`Copia completa ${result.shared?"compartida":"descargada"} · ${m.athletes||0} perfiles · ${m.sessions||0} sesiones · ${m.sequences||0} secuencias · ${m.videos||0} videos · ${formatBytes(result.bytes)}.`;if(status)status.textContent=summary+" Incluye bases de anotaciones y revisiones.";toast(summary);}catch(e){console.error("Backup export failed",e);if(status)status.textContent="No se pudo exportar la copia completa: "+e.message;toast("Error al exportar: "+e.message);}finally{button.disabled=false;button.textContent="Exportar toda la información y videos";}});
+$("#export-backup").addEventListener("click",async()=>{try{const data=await db.exportData();const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`arqueria-vision-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);toast("Copia de seguridad exportada");}catch(e){toast("No se pudo exportar: "+e.message);}});
 $("#import-backup-button").addEventListener("click",()=>$("#import-backup-file").click());
 $("#import-merge-backup-button").addEventListener("click",()=>$("#import-merge-backup-file").click());
 $("#import-merge-backup-file").addEventListener("change",async e=>{const file=e.target.files?.[0];if(!file)return;const status=$("#backup-merge-status");try{const backup=JSON.parse(await file.text());db.validateBackup(backup);await shutdownCamera(true);const result=await db.mergeData(backup);await renderAthletes();if(selectedAthlete)await renderAthleteData();const summary="Registros agregados: "+result.addedCount+" · ya existentes: "+result.unchangedCount+" · conflictos sin sobrescribir: "+result.conflictCount+".";if(status)status.textContent=summary+(result.conflicts.length?" Conflictos: "+result.conflicts.slice(0,8).map(x=>x.store+"/"+x.id).join(", ")+(result.conflicts.length>8?" …":""):"");toast(result.conflictCount?"Datos combinados con conflictos para revisar.":"Datos combinados sin conflictos.");}catch(err){if(status)status.textContent="No se pudo combinar la copia: "+err.message;toast("No se pudo combinar: "+err.message);}finally{e.target.value="";}});
