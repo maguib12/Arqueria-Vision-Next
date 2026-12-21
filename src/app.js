@@ -1463,7 +1463,20 @@ installButton.addEventListener("click",async()=>{
 $("#install-help-close")?.addEventListener("click",()=>installHelp?.classList.add("hidden"));
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch((error) => console.warn("PWA offline no disponible:", error)));
+  let refreshingForWorkerUpdate = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (refreshingForWorkerUpdate) return;
+    refreshingForWorkerUpdate = true;
+    window.location.reload();
+  });
+  window.addEventListener("load", async () => {
+    try {
+      const registration = await navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
+      await registration.update();
+    } catch (error) {
+      console.warn("PWA offline no disponible:", error);
+    }
+  });
 }
 
 
