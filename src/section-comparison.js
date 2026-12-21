@@ -14,10 +14,11 @@ export function buildSectionComparison(sequences, options={}) {
   if(!groupsMap.has(key))groupsMap.set(key,{bow:sequence.bow,cameraView:view,setupKnown:Number.isFinite(sequence.captureSetup?.distanceCm)&&sequence.captureSetup.distanceCm>0&&Number.isFinite(sequence.captureSetup?.cameraHeightCm)&&sequence.captureSetup.cameraHeightCm>0&&Number.isFinite(sequence.captureSetup?.downTiltDeg)&&typeof sequence.captureSetup?.framing==="string"&&sequence.captureSetup.framing==="full-body",setupSignature:setupSignature(sequence.captureSetup),videos:[]});
   const values={}; let acceptedFrames=0;
   const interval=sequence.phaseIntervals?.phases?.[phase];
+  const phaseStart=interval?.frameStart??interval?.startFrame,phaseEnd=interval?.frameEnd??interval?.endFrame;
   for(let frameIndex=0;frameIndex<sequence.frames.length;frameIndex++){
    const frame=sequence.frames[frameIndex];
    if(phase!=="all"){
-    const intervalMatch=Number.isInteger(interval?.startFrame)&&Number.isInteger(interval?.endFrame)&&frameIndex>=interval.startFrame&&frameIndex<=interval.endFrame;
+    const intervalMatch=Number.isInteger(phaseStart)&&Number.isInteger(phaseEnd)&&frameIndex>=phaseStart&&frameIndex<=phaseEnd;
     if(!intervalMatch&&frame.phase?.phase!==phase)continue;
    }
    if(frame.metrics?.quality&&frame.metrics.quality!=="usable")continue;
@@ -41,3 +42,27 @@ export function buildSectionComparison(sequences, options={}) {
  return {status:groups.length?"ready":"insufficient-data",groups,excluded,phase,minConfidence};
 }
 export const SECTION_METRIC_LABELS={leftElbowAngle:"Ángulo codo izquierdo",rightElbowAngle:"Ángulo codo derecho",leftShoulderAngle:"Ángulo hombro izquierdo",rightShoulderAngle:"Ángulo hombro derecho",shoulderLineTilt:"Inclinación de hombros",eyeLineTilt:"Inclinación ocular",headTiltRelativeToShoulders:"Inclinación cabeza-hombros",headPitchAngle:"Inclinación adelante/atrás cabeza",headForwardOffset:"Adelantamiento de cabeza",leftWristToEyeDistance:"Distancia muñeca-ojo izquierda",rightWristToEyeDistance:"Distancia muñeca-ojo derecha",leftWristHeight:"Altura muñeca izquierda",rightWristHeight:"Altura muñeca derecha",shoulderHeightDifference:"Diferencia altura hombros",wristHeightDifference:"Diferencia altura muñecas"};
+/** Resample each sequence to a common 0–100% phase axis; only confidence-qualified values are used. */
+export function buildPhaseTrajectories(sequences, options={}) {
+ const phase=options.phase??"all",minConfidence=finite(options.minConfidence)?options.minConfidence:.65,points=Number.isInteger(options.points)?Math.max(5,Math.min(101,options.points)):21;
+ if(!Array.isArray(sequences)||!["all",...PHASES].includes(phase))return {status:"invalid",groups:[]};
+ const groups=new Map();
+ for(const seq of sequences){
+  if(!seq?.id||!seq.bow||!Array.isArray(seq.frames)||!seq.frames.length)continue;
+  const view=seq.cameraView||"unknown",key=[seq.bow,view,setupSignature(seq.captureSetup)].join("|");
+  if(!groups.has(key))groups.set(key,{bow:seq.bow,cameraView:view,setupKnown:!!seq.captureSetup,videos:[]});
+  const interval=seq.phaseIntervals?.phases?.[phase],start=phase==="all"?0:(interval?.frameStart??interval?.startFrame),end=phase==="all"?seq.frames.length-1:(interval?.frameEnd??interval?.endFrame);
+  if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<start||end>=seq.frames.length)continue;
+  const selected=seq.frames.slice(start,end+1),names=[...new Set(selected.flatMap(f=>Object.keys(f.metrics?.metrics||{})))];
+  const curves={};
+  for(const name of names){
+   const samples=selected.map((frame,index)=>{const item=frame.metrics?.metrics?.[name];return finite(item?.value)&&finite(item?.confidence)&&item.confidence>=minConfidence?{x:selected.length===1?0:index/(selected.length-1),y:item.value}:null;}).filter(Boolean);
+   if(samples.length<3)continue;
+   const curve=Array.from({length:points},(_,i)=>{const x=i/(points-1);let right=samples.findIndex(s=>s.x>=x);if(right<0)right=samples.length-1;const left=Math.max(0,right-1),a=samples[left],b=samples[right];if(a===b||b.x===a.x)return a.y;const ratio=(x-a.x)/(b.x-a.x);return a.y+(b.y-a.y)*ratio;});
+   curves[name]=curve;
+  }
+  if(Object.keys(curves).length)groups.get(key).videos.push({sequenceId:seq.id,capturedAt:seq.capturedAt||null,curves});
+ }
+ const result=[...groups.values()].map(group=>{group.videos.sort((a,b)=>Date.parse(a.capturedAt||0)-Date.parse(b.capturedAt||0));const names=[...new Set(group.videos.flatMap(v=>Object.keys(v.curves)))];const metrics=names.map(name=>{const tracks=group.videos.filter(v=>v.curves[name]);if(tracks.length<2)return null;const mean=Array.from({length:points},(_,i)=>tracks.reduce((sum,v)=>sum+v.curves[name][i],0)/tracks.length);return{name,videoCount:tracks.length,mean,tracks:tracks.map(v=>({sequenceId:v.sequenceId,values:v.curves[name]}))};}).filter(Boolean);return {...group,metrics};}).filter(g=>g.metrics.length);
+ return {status:result.length?"ready":"insufficient-data",phase,points,groups:result};
+}
