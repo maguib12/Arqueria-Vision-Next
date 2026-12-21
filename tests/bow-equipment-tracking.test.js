@@ -15,7 +15,7 @@ test("el rastreador identifica componentes y exige confianza y anclajes",()=>{
   detection("grip"),detection("stabilizer"),detection("longStabilizer"),detection("sideStabilizer"),detection("sight"),
   detection("grip",.5,.4)
  ]});
- assert.equal(result.quality,"complete");assert.equal(result.observedCount,8);
+ assert.equal(result.quality,"partial");assert.equal(result.observedCount,8);
  assert.equal(result.components.grip.confidence,.95);
 });
 test("no inventa coordenadas cuando el componente queda ocluido",()=>{
@@ -69,4 +69,15 @@ test("tracking compound accepts cables and cams but recurvo rejects them",()=>{
  const recurvo=new BowEquipmentTracker("recurvo");
  const rejected=recurvo.update({timestampMs:10,detections:[detection("upperCable"),detection("upperCam")]});
  assert.equal(rejected.observedCount,0);assert.equal(rejected.quality,"insufficient");
+});
+
+test("recurvo y compuesto exponen componentes propios de cada modalidad",()=>{
+ assert.ok(BOW_EQUIPMENT.recurvo.components.clicker);
+ assert.ok(BOW_EQUIPMENT.recurvo.components.plunger);
+ assert.equal(BOW_EQUIPMENT.recurvo.components.upperCam,undefined);
+ assert.ok(BOW_EQUIPMENT.compuesto.components.upperCam);
+ assert.ok(BOW_EQUIPMENT.compuesto.components.lowerCam);
+ assert.ok(BOW_EQUIPMENT.compuesto.components.peepSight);
+ assert.ok(BOW_EQUIPMENT.compuesto.components.dLoop);
+ assert.ok(BOW_EQUIPMENT.compuesto.components.releaseAid);
 });
