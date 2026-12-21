@@ -12,11 +12,17 @@ export const BOW_EQUIPMENT = Object.freeze({
       string: { label: "Cuerda", minAnchors: 2 },
       upperLimb: { label: "Pala superior", minAnchors: 2 },
       lowerLimb: { label: "Pala inferior", minAnchors: 2 },
+      riser: { label: "Cuerpo / riser", minAnchors: 2 },
       grip: { label: "Empuñadura", minAnchors: 2 },
+      arrow: { label: "Flecha", minAnchors: 2 },
+      arrowRest: { label: "Reposaflechas", minAnchors: 2 },
+      nockingPoint: { label: "Punto de encoque", minAnchors: 2 },
       stabilizer: { label: "Estabilizador (legado)", minAnchors: 2 },
       longStabilizer: { label: "Estabilizador largo", minAnchors: 2 },
       sideStabilizer: { label: "Estabilizadores laterales", minAnchors: 2 },
-      sight: { label: "Mira", minAnchors: 2 }
+      sight: { label: "Mira", minAnchors: 2 },
+      clicker: { label: "Clicker", minAnchors: 2 },
+      plunger: { label: "Button / plunger", minAnchors: 2 }
     })
   }),
   compuesto: Object.freeze({
@@ -25,7 +31,11 @@ export const BOW_EQUIPMENT = Object.freeze({
       string: { label: "Cuerda", minAnchors: 2 },
       upperLimb: { label: "Pala superior", minAnchors: 2 },
       lowerLimb: { label: "Pala inferior", minAnchors: 2 },
+      riser: { label: "Cuerpo / riser", minAnchors: 2 },
       grip: { label: "Empuñadura", minAnchors: 2 },
+      arrow: { label: "Flecha", minAnchors: 2 },
+      arrowRest: { label: "Reposaflechas", minAnchors: 2 },
+      nockingPoint: { label: "Punto de encoque / D-loop", minAnchors: 2 },
       stabilizer: { label: "Estabilizador (legado)", minAnchors: 2 },
       longStabilizer: { label: "Estabilizador largo", minAnchors: 2 },
       sideStabilizer: { label: "Estabilizadores laterales", minAnchors: 2 },
@@ -33,7 +43,11 @@ export const BOW_EQUIPMENT = Object.freeze({
       lowerCable: { label: "Cable inferior", minAnchors: 2 },
       upperCam: { label: "Leva superior", minAnchors: 2 },
       lowerCam: { label: "Leva inferior", minAnchors: 2 },
-      sight: { label: "Mira", minAnchors: 2 }
+      sight: { label: "Mira / scope", minAnchors: 2 },
+      peepSight: { label: "Peep sight", minAnchors: 2 },
+      dLoop: { label: "D-loop", minAnchors: 2 },
+      releaseAid: { label: "Disparador mecánico", minAnchors: 2 },
+      cableGuard: { label: "Guía de cables", minAnchors: 2 }
     })
   })
 });
