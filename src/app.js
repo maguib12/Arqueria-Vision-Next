@@ -412,8 +412,58 @@ async function renderPhaseReview(){
   const videoStage=document.createElement("div");videoStage.className="pose-sequence-overlay-stage";videoStage.tabIndex=0;videoStage.setAttribute("aria-label","Reproductor de video con superposición de postura");
   const recordedVideo=document.createElement("video");recordedVideo.className="pose-sequence-video hidden";recordedVideo.controls=true;recordedVideo.playsInline=true;recordedVideo.preload="metadata";recordedVideo.setAttribute("aria-label","Video original editable: reproducción y desplazamiento");
   const preview=document.createElement("canvas");preview.className="pose-sequence-preview";preview.width=Number(seq.videoWidth)||640;preview.height=Number(seq.videoHeight)||360;preview.setAttribute("aria-label","Esqueleto y manos superpuestos sobre el video original");
+  const videoLoadStatus=document.createElement("p");videoLoadStatus.className="muted phase-video-load-status";videoLoadStatus.setAttribute("role","status");videoLoadStatus.textContent="Buscando el archivo de video guardado…";
   const playerToken=++poseReviewRenderToken;
-  db.get("sequenceVideos",seq.id).then(record=>{if(playerToken!==poseReviewRenderToken)return;if(record?.blob){const url=URL.createObjectURL(record.blob);if(playerToken!==poseReviewRenderToken){URL.revokeObjectURL(url);return;}recordedVideo.src=url;recordedVideo.dataset.objectUrl=url;activeReviewObjectUrl=url;recordedVideo.classList.remove("hidden");recordedVideo.addEventListener("loadedmetadata",()=>{if(playerToken!==poseReviewRenderToken)return;const w=recordedVideo.videoWidth||preview.width,h=recordedVideo.videoHeight||preview.height;if(w&&h){preview.width=w;preview.height=h;videoStage.style.aspectRatio=w+" / "+h;drawFrame(currentFrame);}}, {once:true});recordedVideo.addEventListener("error",()=>{if(playerToken===poseReviewRenderToken){recordedVideo.classList.add("hidden");toast("No se pudo reproducir el video guardado. Revisa el formato del archivo.");}}, {once:true});}else recordedVideo.classList.add("hidden");}).catch(()=>{if(playerToken===poseReviewRenderToken)recordedVideo.classList.add("hidden");});
+  (async()=>{
+   let objectUrl=null;
+   try{
+    const record=await db.get("sequenceVideos",seq.id);
+    if(playerToken!==poseReviewRenderToken)return;
+    let blob=record?.blob instanceof Blob?record.blob:null;
+    if(!blob&&record?.blob&&typeof record.blob.arrayBuffer==="function"){
+     const bytes=await record.blob.arrayBuffer();
+     blob=new Blob([bytes],{type:record.mimeType||record.blob.type||"video/mp4"});
+    }
+    if(!blob&&typeof record?.blobDataUrl==="string"&&record.blobDataUrl.startsWith("data:")){
+     const response=await fetch(record.blobDataUrl);
+     if(!response.ok)throw new Error("No se pudo convertir el video recuperado del respaldo.");
+     blob=await response.blob();
+    }
+    if(!blob){
+     videoLoadStatus.textContent="No se encontró el archivo de video para esta secuencia en el almacenamiento del dispositivo. Los datos biomecánicos guardados no se han eliminado.";
+     recordedVideo.classList.add("hidden");
+     drawFrame(currentFrame);
+     return;
+    }
+    if(!blob.size)throw new Error("El registro del video existe, pero el archivo está vacío.");
+    objectUrl=URL.createObjectURL(blob);
+    if(playerToken!==poseReviewRenderToken){URL.revokeObjectURL(objectUrl);return;}
+    recordedVideo.addEventListener("loadedmetadata",()=>{
+     if(playerToken!==poseReviewRenderToken)return;
+     const w=recordedVideo.videoWidth||preview.width,h=recordedVideo.videoHeight||preview.height;
+     if(w&&h){preview.width=w;preview.height=h;videoStage.style.aspectRatio=w+" / "+h;}
+     videoLoadStatus.textContent="Video original cargado correctamente · "+(Number.isFinite(recordedVideo.duration)?recordedVideo.duration.toFixed(2)+" s":"duración disponible")+".";
+     drawFrame(currentFrame);
+    },{once:true});
+    recordedVideo.addEventListener("error",()=>{
+     if(playerToken!==poseReviewRenderToken)return;
+     const code=recordedVideo.error?.code;
+     recordedVideo.pause();recordedVideo.classList.add("hidden");recordedVideo.removeAttribute("src");recordedVideo.load();
+     videoLoadStatus.textContent="El archivo está guardado ("+(blob.type||record.mimeType||"formato no identificado")+", "+Math.round(blob.size/1024)+" KB), pero el navegador no pudo reproducirlo"+(code?" (código "+code+")":"")+".";
+     drawFrame(currentFrame);
+    },{once:true});
+    recordedVideo.src=objectUrl;
+    recordedVideo.dataset.objectUrl=objectUrl;
+    activeReviewObjectUrl=objectUrl;
+    recordedVideo.classList.remove("hidden");
+    recordedVideo.load();
+   }catch(error){
+    if(playerToken!==poseReviewRenderToken)return;
+    recordedVideo.classList.add("hidden");
+    videoLoadStatus.textContent="Error al recuperar el video: "+(error?.message||"fallo de lectura")+". La secuencia y sus fotogramas biomecánicos siguen intactos.";
+    drawFrame(currentFrame);
+   }
+  })();
   const controls=document.createElement("div");controls.className="pose-player-controls";
    const fullscreenButton=document.createElement("button");fullscreenButton.type="button";fullscreenButton.className="button button-secondary";fullscreenButton.textContent="Pantalla completa";fullscreenButton.setAttribute("aria-label","Abrir reproductor de video y pose en pantalla completa");fullscreenButton.addEventListener("click",async()=>{try{const active=document.fullscreenElement||document.webkitFullscreenElement;if(active){if(document.exitFullscreen)await document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen();}else if(videoStage.requestFullscreen){await videoStage.requestFullscreen({navigationUI:"hide"});}else if(videoStage.webkitRequestFullscreen){videoStage.webkitRequestFullscreen();}else toast("Pantalla completa no disponible en este navegador.");}catch(error){toast("No fue posible ampliar el reproductor.");}});
    const exportPoseButton=document.createElement("button");exportPoseButton.type="button";exportPoseButton.className="button button-primary";exportPoseButton.textContent="Descargar video completo + pose";
@@ -677,7 +727,7 @@ async function renderPhaseReview(){
 
   const speed=document.createElement("select");speed.setAttribute("aria-label","Velocidad de reproducción");[[0.5,"0.5×"],[1,"1×"],[2,"2×"],[4,"4×"]].forEach(([v,t])=>speed.add(new Option(t,String(v))));speed.value="1";
   controls.append(previous,toggle,next,speed,fullscreenButton,exportPoseButton);
-  const drawFrame=(index)=>{const frame=frames[index],ctx=preview.getContext("2d");ctx.clearRect(0,0,preview.width,preview.height);if(!recordedVideo.src){ctx.fillStyle="#081321";ctx.fillRect(0,0,preview.width,preview.height);}const pts=frame?.landmarks||[],links=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[28,30],[30,32]];ctx.strokeStyle="#f0c77e";ctx.lineWidth=3;for(const [a,b] of links){if(!pts[a]||!pts[b]||(pts[a].visibility??0)<.25||(pts[b].visibility??0)<.25)continue;ctx.beginPath();ctx.moveTo(pts[a].x*preview.width,pts[a].y*preview.height);ctx.lineTo(pts[b].x*preview.width,pts[b].y*preview.height);ctx.stroke();}ctx.fillStyle="#f0c77e";pts.forEach(p=>{if((p.visibility??0)<.25)return;ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,4,0,Math.PI*2);ctx.fill();});drawHeadAlignmentOverlay(ctx,pts,preview.width,preview.height,frame?.cameraView||"lateral-left",frame?.headBaselineReference||seq.headBaselineSnapshot||null);if(frame?.cameraView==="lateral-left"||frame?.cameraView==="lateral-right"){const visible=id=>pts[id]&&(pts[id].visibility??0)>=.45;const sideA=[11,23,25,27],sideB=[12,24,26,28],score=ids=>ids.reduce((sum,id)=>sum+(pts[id]?.visibility??0),0),ids=score(sideA)>=score(sideB)?sideA:sideB,sh=pts[ids[0]],hip=pts[ids[1]];if(visible(ids[0])&&visible(ids[1])){const x=(sh.x+hip.x)/2*preview.width;ctx.save();ctx.strokeStyle="#62d9e8";ctx.lineWidth=2;ctx.setLineDash([8,7]);ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,preview.height);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#62d9e8";ctx.font=Math.max(12,preview.width/95)+"px sans-serif";ctx.fillText("Referencia sagital",Math.min(preview.width-180,Math.max(8,x+8)),Math.max(20,preview.height*.06));ctx.restore();}}ctx.strokeStyle="#8fc6a7";ctx.fillStyle="#8fc6a7";for(const hand of frame?.hands||[]){const hp=hand.landmarks||[];for(const [a,b] of [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]]){if(!hp[a]||!hp[b])continue;ctx.beginPath();ctx.moveTo(hp[a].x*preview.width,hp[a].y*preview.height);ctx.lineTo(hp[b].x*preview.width,hp[b].y*preview.height);ctx.stroke();}hp.forEach(p=>{ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,2.5,0,Math.PI*2);ctx.fill();});}const stamp=frame?.timestampMs;frameLabel.textContent="Frame "+index+" / "+Math.max(0,frames.length-1)+(Number.isFinite(stamp)&&Number.isFinite(frames[0]?.timestampMs)?" · "+((stamp-frames[0].timestampMs)/1000).toFixed(2)+" s":"");const headChanges=frame?.headBaselineComparison?.changes||[];const forwardChange=headChanges.find(x=>x.metric==="headForwardOffset"),tiltChange=headChanges.find(x=>x.metric==="headTiltRelativeToShoulders");if(forwardChange||tiltChange)frameLabel.textContent+=" · Cabeza: "+[forwardChange&&("avance "+(forwardChange.delta>0?"+":"")+forwardChange.delta),tiltChange&&("inclinación "+(tiltChange.delta>0?"+":"")+tiltChange.delta+"°")].filter(Boolean).join(" / ");frameSlider.value=String(index);};
+  const drawFrame=(index)=>{const frame=frames[index],ctx=preview.getContext("2d");if(!ctx)return;ctx.clearRect(0,0,preview.width,preview.height);if(!recordedVideo.src||recordedVideo.classList.contains("hidden")){ctx.fillStyle="#081321";ctx.fillRect(0,0,preview.width,preview.height);}const pts=frame?.landmarks||[],links=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[28,30],[30,32]];ctx.strokeStyle="#f0c77e";ctx.lineWidth=3;for(const [a,b] of links){if(!pts[a]||!pts[b]||(pts[a].visibility??0)<.25||(pts[b].visibility??0)<.25)continue;ctx.beginPath();ctx.moveTo(pts[a].x*preview.width,pts[a].y*preview.height);ctx.lineTo(pts[b].x*preview.width,pts[b].y*preview.height);ctx.stroke();}ctx.fillStyle="#f0c77e";pts.forEach(p=>{if((p.visibility??0)<.25)return;ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,4,0,Math.PI*2);ctx.fill();});drawHeadAlignmentOverlay(ctx,pts,preview.width,preview.height,frame?.cameraView||"lateral-left",frame?.headBaselineReference||seq.headBaselineSnapshot||null);if(frame?.cameraView==="lateral-left"||frame?.cameraView==="lateral-right"){const visible=id=>pts[id]&&(pts[id].visibility??0)>=.45;const sideA=[11,23,25,27],sideB=[12,24,26,28],score=ids=>ids.reduce((sum,id)=>sum+(pts[id]?.visibility??0),0),ids=score(sideA)>=score(sideB)?sideA:sideB,sh=pts[ids[0]],hip=pts[ids[1]];if(visible(ids[0])&&visible(ids[1])){const x=(sh.x+hip.x)/2*preview.width;ctx.save();ctx.strokeStyle="#62d9e8";ctx.lineWidth=2;ctx.setLineDash([8,7]);ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,preview.height);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#62d9e8";ctx.font=Math.max(12,preview.width/95)+"px sans-serif";ctx.fillText("Referencia sagital",Math.min(preview.width-180,Math.max(8,x+8)),Math.max(20,preview.height*.06));ctx.restore();}}ctx.strokeStyle="#8fc6a7";ctx.fillStyle="#8fc6a7";for(const hand of frame?.hands||[]){const hp=hand.landmarks||[];for(const [a,b] of [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]]){if(!hp[a]||!hp[b])continue;ctx.beginPath();ctx.moveTo(hp[a].x*preview.width,hp[a].y*preview.height);ctx.lineTo(hp[b].x*preview.width,hp[b].y*preview.height);ctx.stroke();}hp.forEach(p=>{ctx.beginPath();ctx.arc(p.x*preview.width,p.y*preview.height,2.5,0,Math.PI*2);ctx.fill();});}const stamp=frame?.timestampMs;frameLabel.textContent="Frame "+index+" / "+Math.max(0,frames.length-1)+(Number.isFinite(stamp)&&Number.isFinite(frames[0]?.timestampMs)?" · "+((stamp-frames[0].timestampMs)/1000).toFixed(2)+" s":"");const headChanges=frame?.headBaselineComparison?.changes||[];const forwardChange=headChanges.find(x=>x.metric==="headForwardOffset"),tiltChange=headChanges.find(x=>x.metric==="headTiltRelativeToShoulders");if(forwardChange||tiltChange)frameLabel.textContent+=" · Cabeza: "+[forwardChange&&("avance "+(forwardChange.delta>0?"+":"")+forwardChange.delta),tiltChange&&("inclinación "+(tiltChange.delta>0?"+":"")+tiltChange.delta+"°")].filter(Boolean).join(" / ");frameSlider.value=String(index);};
   const syncFullscreenOverlay=()=>{const active=document.fullscreenElement===videoStage||document.webkitFullscreenElement===videoStage;fullscreenButton.textContent=active?"Salir de pantalla completa":"Pantalla completa";fullscreenButton.setAttribute("aria-label",active?"Salir de pantalla completa":"Abrir reproductor de video y pose en pantalla completa");if(recordedVideo.videoWidth&&recordedVideo.videoHeight){preview.width=recordedVideo.videoWidth;preview.height=recordedVideo.videoHeight;}drawFrame(currentFrame);};
   videoStage.addEventListener("fullscreenchange",syncFullscreenOverlay);videoStage.addEventListener("webkitfullscreenchange",syncFullscreenOverlay);
   const nearestFrameForVideo=()=>{if(!Number.isFinite(recordedVideo.currentTime)||!frames.length)return;const t=recordedVideo.currentTime*1000;let best=0,bestDelta=Infinity;frames.forEach((frame,i)=>{const ms=Number.isFinite(frame.videoTimeMs)?frame.videoTimeMs:(frame.timestampMs-frames[0].timestampMs);const delta=Math.abs(ms-t);if(delta<bestDelta){best=i;bestDelta=delta;}});setFrame(best,false);};
@@ -697,7 +747,7 @@ async function renderPhaseReview(){
   next.addEventListener("click",()=>{stopPlayback();setFrame(currentFrame+1);});
   frameSlider.addEventListener("input",()=>{stopPlayback();setFrame(Number(frameSlider.value));});
   toggle.setAttribute("aria-label","Reproducir video");toggle.addEventListener("click",()=>{if(recordedVideo.src&&recordedVideo.readyState>=2){if(recordedVideo.paused){if(recordedVideo.ended)recordedVideo.currentTime=0;recordedVideo.playbackRate=Number(speed.value);recordedVideo.play().catch(()=>toast("No se pudo iniciar la reproducción del video."));}else recordedVideo.pause();return;}if(playTimer!==null){stopPlayback(false);return;}if(!frames.length)return;if(currentFrame>=frames.length-1)setFrame(0);toggle.textContent="Pausar";toggle.setAttribute("aria-label","Pausar secuencia");playTimer=window.setInterval(()=>{if(currentFrame>=frames.length-1){stopPlayback(false);return;}setFrame(currentFrame+1);},100/Number(speed.value));});speed.addEventListener("change",()=>{if(recordedVideo.src)recordedVideo.playbackRate=Number(speed.value);});
-  videoStage.append(recordedVideo,preview);player.append(videoStage,trimPanel,exportPoseButton,exportStatus,frameLabel,frameSlider,controls);fields.append(player,timelinePanel,handPanel);drawHeadTimeline(0);drawHandTimeline(0);
+  videoStage.append(recordedVideo,preview);player.append(videoLoadStatus,videoStage,trimPanel,exportPoseButton,exportStatus,frameLabel,frameSlider,controls);fields.append(player,timelinePanel,handPanel);drawHeadTimeline(0);drawHandTimeline(0);
   if(!frames.length){toggle.disabled=true;previous.disabled=true;next.disabled=true;frameSlider.disabled=true;}
   setFrame(0);
   if(revealPrimary){
