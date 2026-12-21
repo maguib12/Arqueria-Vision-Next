@@ -15,7 +15,7 @@ import { compareShotConsistency } from "./shot-consistency.js";
 import { analyzeAthleteProgression } from "./athlete-progression.js";
 import { readDeviceProfile } from "./device-adaptation.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
-import { createEquipmentAnnotation, findNearestSequenceFrameIndex, buildEquipmentTrainingPackage } from "./equipment-annotation-dataset.js";
+import { createEquipmentAnnotation, findNearestSequenceFrameIndex, buildEquipmentTrainingPackage, auditEquipmentDataset } from "./equipment-annotation-dataset.js";
 import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS, EQUIPMENT_CLASSES } from "./equipment-annotation-store.js";
 import { buildSectionComparison, buildPhaseTrajectories, buildPhaseReferenceDeviation, SECTION_METRIC_LABELS } from "./section-comparison.js";
 
@@ -1620,6 +1620,24 @@ $("#equipment-annotation-save")?.addEventListener("click",async()=>{
   await equipmentStore.put(annotation);equipmentEditingAnnotation=null;equipmentFrameImage=null;equipmentDragStart=equipmentDragCurrent=null;equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();await renderEquipmentAnnotations();
   status.textContent="Anotación guardada como borrador. La versión editada debe aprobarse nuevamente.";
  }catch(error){status.textContent="No se pudo guardar: "+error.message;}
+});
+
+$("#equipment-annotation-audit")?.addEventListener("click",async()=>{
+ if(!selectedAthlete)return;
+ const reportRoot=$("#equipment-annotation-audit-report"),status=$("#equipment-annotation-status");
+ try{
+  const store=new EquipmentAnnotationStore(selectedAthlete.bow),rows=await store.list(selectedAthlete.id);
+  const report=auditEquipmentDataset(rows,{bow:selectedAthlete.bow});
+  reportRoot.replaceChildren();
+  const heading=document.createElement("strong");heading.textContent="Estado del conjunto: "+({blocked:"Bloqueado",empty:"Vacío","needs-curation":"Necesita curación","needs-data-volume-review":"Revisar volumen y diversidad"}[report.trainingReadiness]||report.trainingReadiness);reportRoot.append(heading);
+  const summary=document.createElement("p");summary.textContent="Aprobadas: "+report.approvedAnnotationCount+" · Inválidas: "+report.invalidAnnotationCount+" · Entrenamiento: "+report.partitionCounts.train+" · Validación: "+report.partitionCounts.validation+" · Prueba: "+report.partitionCounts.test+" · Sin partición: "+report.partitionCounts.unassigned;reportRoot.append(summary);
+  const missing=document.createElement("p");missing.textContent="Clases sin muestras aprobadas: "+(report.missingTrainingClasses.length?report.missingTrainingClasses.map(key=>EQUIPMENT_CLASS_LABELS[key]||key).join(", "):"ninguna");reportRoot.append(missing);
+  const leakage=document.createElement("p");leakage.textContent="Cruces de arquero entre particiones: "+(report.partitionLeakage.length?report.partitionLeakage.map(item=>item.athleteId+" ("+item.partitions.join("/")+")").join(", "):"ninguno detectado");reportRoot.append(leakage);
+  const table=document.createElement("ul");
+  for(const [key,stat] of Object.entries(report.classes)){if(!stat.totalObjects)continue;const item=document.createElement("li");item.textContent=(EQUIPMENT_CLASS_LABELS[key]||key)+": "+stat.approvedObjects+" objetos aprobados en "+stat.approvedAnnotations+" anotaciones · "+stat.athleteCount+" arqueros · vistas: "+(stat.viewCoverage.join(", ")||"sin dato");table.append(item);}
+  reportRoot.append(table);
+  status.textContent="Auditoría local terminada. No certifica calidad visual ni rendimiento del futuro detector.";
+ }catch(error){status.textContent="No se pudo auditar el conjunto: "+error.message;}
 });
 $("#equipment-annotation-export")?.addEventListener("click",async()=>{
  if(!selectedAthlete||!equipmentStore)return;
