@@ -206,6 +206,14 @@ footer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 .equipment-keypoint-controls{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:10px 0}
 .equipment-keypoint-controls label{display:grid;gap:6px;min-width:min(100%,240px);font-size:13px;color:var(--muted)}
 .equipment-keypoint-controls select{width:100%}
+.equipment-anatomical-points-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:7px;width:100%;margin:8px 0}
+.equipment-anatomical-point{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:rgba(7,17,29,.55)}
+.equipment-anatomical-point.is-marked{border-color:rgba(70,190,130,.65);background:rgba(30,100,70,.14)}
+.equipment-anatomical-point-name{font-size:12px;font-weight:600;min-width:0}
+.equipment-anatomical-point-status{font-size:11px;color:var(--muted);white-space:nowrap}
+.equipment-anatomical-point.is-marked .equipment-anatomical-point-status{color:#69d6a0}
+.equipment-anatomical-point .button{padding:5px 9px;font-size:11px;min-height:30px}
+@media(max-width:520px){.equipment-anatomical-points-list{grid-template-columns:1fr}.equipment-anatomical-point{grid-template-columns:minmax(0,1fr) auto}.equipment-anatomical-point .button{grid-column:2;grid-row:1 / span 2}}
 
 .section-analysis-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:12px 0}.section-analysis-controls label,.section-analysis-metric-picker{display:grid;gap:6px;color:var(--muted);font-size:12px}.section-analysis-controls select,.section-analysis-metric-picker select{width:100%;min-width:0}.section-analysis-results{display:grid;gap:10px;min-width:0}.section-analysis-table{display:grid;gap:4px;overflow-x:auto}.section-analysis-row{display:grid;grid-template-columns:minmax(160px,1.4fr) 65px repeat(2,minmax(110px,1fr));gap:8px;align-items:center;min-width:470px;padding:8px;background:#17283b;border-radius:7px;font-size:11px}.section-analysis-row strong:not(:first-child){font-variant-numeric:tabular-nums}.section-analysis-head{background:#263b51}.section-analysis-chart{display:grid;gap:6px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#0b1726;min-width:0}.section-analysis-chart svg{width:100%;height:auto;max-height:280px;overflow:visible}.section-analysis-chart p{margin:0;font-size:11px}@media(max-width:650px){.section-analysis-controls{grid-template-columns:1fr}}
 
