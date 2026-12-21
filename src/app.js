@@ -963,21 +963,31 @@ async function renderStructuredTrainingExport(){
 }
 
 async function exportJsonFile(payload,filename){
- const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"});
+ const blob=new Blob([JSON.stringify(payload)],{type:"application/json;charset=utf-8"});
  const file=new File([blob],filename,{type:"application/json"});
- if(typeof navigator.share==="function"&&typeof navigator.canShare==="function"&&navigator.canShare({files:[file]})){
-  try{await navigator.share({files:[file],title:"Arquería Visión · "+filename,text:"Copia de datos de Arquería Visión para transferir entre dispositivos."});return{shared:true,bytes:blob.size,filename};}
-  catch(error){if(error?.name==="AbortError")return{shared:true,cancelled:true,bytes:blob.size,filename};}
+ if(typeof navigator.share==="function"&&typeof navigator.canShare==="function"){
+  try{
+   if(navigator.canShare({files:[file]})){
+    await navigator.share({files:[file],title:"Arquería Visión · Copia completa",text:"Copia completa de Arquería Visión. Incluye videos y datos para transferir a otro dispositivo."});
+    return{shared:true,bytes:blob.size,filename};
+   }
+  }catch(error){
+   console.warn("No se pudo compartir el archivo; se descargará como alternativa.",error);
+  }
  }
- const result=downloadJsonFile(payload,filename);return{...result,shared:false,bytes:blob.size};
+ downloadBlobFile(blob,filename);
+ return{shared:false,bytes:blob.size,filename};
 }
-function downloadJsonFile(payload,filename){
- const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"});
+function downloadBlobFile(blob,filename){
  const url=URL.createObjectURL(blob),link=document.createElement("a");
  link.href=url;link.download=filename;link.style.display="none";
  document.body.append(link);link.click();link.remove();
- window.setTimeout(()=>URL.revokeObjectURL(url),1500);
- return {bytes:blob.size,filename};
+ window.setTimeout(()=>URL.revokeObjectURL(url),60000);
+ return{bytes:blob.size,filename};
+}
+function downloadJsonFile(payload,filename){
+ const blob=new Blob([JSON.stringify(payload)],{type:"application/json;charset=utf-8"});
+ return downloadBlobFile(blob,filename);
 }
 function formatBytes(bytes){if(!Number.isFinite(bytes)||bytes<0)return "No disponible";if(bytes<1024)return bytes+" B";const units=["KB","MB","GB","TB"];let value=bytes/1024,index=0;while(value>=1024&&index<units.length-1){value/=1024;index++;}return value.toFixed(value>=100?0:1)+" "+units[index];}
 async function renderStorageManagement(){
@@ -2074,7 +2084,7 @@ $("#sync-conflicts-list")?.addEventListener("click",async event=>{
 $("#export-sync-delta").addEventListener("click",async()=>{const button=$("#export-sync-delta"),cursorInput=$("#sync-delta-cursor"),status=$("#sync-delta-status");const cursor=Number(cursorInput.value);if(!Number.isSafeInteger(cursor)||cursor<0){toast("El cursor debe ser un entero no negativo.");return;}button.disabled=true;try{const delta=await db.exportChangesSince(cursor);const result=await exportJsonFile(delta,`arqueria-vision-delta-${delta.deviceId}-${delta.cursor.through}.json`);if(status)status.textContent="Cambios exportados: "+(Object.values(delta.upserts).reduce((n,rows)=>n+rows.length,0)+delta.deletes.length)+" · cursor anterior: "+delta.cursor.after+" · nuevo cursor: "+delta.cursor.through+". "+(result.shared?"Archivo abierto en el menú para compartir.":"Archivo descargado; envíalo al otro dispositivo.")+" Guarda el nuevo cursor para la siguiente exportación.";}catch(error){if(status)status.textContent="No se pudo exportar el delta: "+error.message;toast("Error al exportar cambios: "+error.message);}finally{button.disabled=false;}});
 $("#import-sync-delta-button").addEventListener("click",()=>$("#import-sync-delta-file").click());
 $("#import-sync-delta-file").addEventListener("change",async e=>{const file=e.target.files?.[0];if(!file)return;const status=$("#sync-import-status");try{const delta=JSON.parse(await file.text());if(!delta||delta.format!=="arqueria-vision-sync-delta")throw new Error("Selecciona un paquete incremental de Arquería Visión.");await shutdownCamera(true);const result=await db.importSyncDelta(delta);const summary=result.alreadyApplied?"Este paquete ya había sido aplicado.":"Agregados: "+result.addedCount+" · sin cambios: "+result.unchangedCount+" · conflictos: "+result.conflictCount+". Cursor del origen: "+result.lastChangeId+".";if(status)status.textContent=summary+(result.conflictCount?" Los conflictos se guardaron localmente y no se sobrescribieron datos.":"");if(!result.alreadyApplied){await renderAthletes();if(selectedAthlete)await renderAthleteData();}await renderSyncConflicts();await renderSyncStatus();toast(result.conflictCount?"Cambios importados con conflictos protegidos.":"Cambios incrementales importados.");}catch(err){if(status)status.textContent="No se pudo importar el paquete: "+err.message;toast("Error al importar cambios: "+err.message);}finally{e.target.value="";}});
-$("#export-backup").addEventListener("click",async()=>{const button=$("#export-backup");button.disabled=true;button.textContent="Preparando copia…";try{const data=await db.exportData();const result=await exportJsonFile(data,`arqueria-vision-backup-${new Date().toISOString().slice(0,10)}.json`);toast(result.shared?"Copia lista para compartir.":"Copia descargada; ya puedes enviarla al otro dispositivo.");}catch(e){toast("No se pudo exportar: "+e.message);}finally{button.disabled=false;button.textContent="Exportar / compartir copia JSON";}});
+$("#export-backup").addEventListener("click",async()=>{const button=$("#export-backup"),status=$("#backup-merge-status");button.disabled=true;button.textContent="Reuniendo datos y videos…";if(status)status.textContent="Preparando copia integral. Se están leyendo perfiles, sesiones, análisis, videos y anotaciones; no cierres la aplicación.";try{const data=await db.exportData();const result=await exportJsonFile(data,`arqueria-vision-backup-completo-${new Date().toISOString().slice(0,10)}.json`);const m=data.manifest||{};const summary=`Copia completa ${result.shared?"compartida":"descargada"} · ${m.athletes||0} perfiles · ${m.sessions||0} sesiones · ${m.sequences||0} secuencias · ${m.videos||0} videos · ${formatBytes(result.bytes)}.`;if(status)status.textContent=summary+" Incluye bases de anotaciones y revisiones.";toast(summary);}catch(e){console.error("Backup export failed",e);if(status)status.textContent="No se pudo exportar la copia completa: "+e.message;toast("Error al exportar: "+e.message);}finally{button.disabled=false;button.textContent="Exportar toda la información y videos";}});
 $("#import-backup-button").addEventListener("click",()=>$("#import-backup-file").click());
 $("#import-merge-backup-button").addEventListener("click",()=>$("#import-merge-backup-file").click());
 $("#import-merge-backup-file").addEventListener("change",async e=>{const file=e.target.files?.[0];if(!file)return;const status=$("#backup-merge-status");try{const backup=JSON.parse(await file.text());db.validateBackup(backup);await shutdownCamera(true);const result=await db.mergeData(backup);await renderAthletes();if(selectedAthlete)await renderAthleteData();const summary="Registros agregados: "+result.addedCount+" · ya existentes: "+result.unchangedCount+" · conflictos sin sobrescribir: "+result.conflictCount+".";if(status)status.textContent=summary+(result.conflicts.length?" Conflictos: "+result.conflicts.slice(0,8).map(x=>x.store+"/"+x.id).join(", ")+(result.conflicts.length>8?" …":""):"");toast(result.conflictCount?"Datos combinados con conflictos para revisar.":"Datos combinados sin conflictos.");}catch(err){if(status)status.textContent="No se pudo combinar la copia: "+err.message;toast("No se pudo combinar: "+err.message);}finally{e.target.value="";}});
