@@ -44,6 +44,7 @@ export function summarizeEquipmentModelProgress(annotations, bow, { weightsInsta
     invalidAnnotations: audit.invalidAnnotationCount,
     partitions: audit.partitionCounts,
     classes,
+    recommendations,
     missingClasses: audit.missingTrainingClasses,
     trainingProgressPercent: trained ? null : 0,
     weightsInstalled: Boolean(weightsInstalled),
