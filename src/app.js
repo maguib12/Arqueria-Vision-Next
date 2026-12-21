@@ -1115,17 +1115,25 @@ async function renderAthleteData() {
     db.byIndex("shots", "athleteId", selectedAthlete.id)
   ]);
   const total = shots.reduce((sum, shot) => sum + shot.score, 0);
-  await renderTechnicalComparison();
-  await renderSectionAnalysis();
-  await renderAthleteBaseline();
-  await renderLongitudinalTrend();
-  await renderCoachNotes();
-  await renderPhaseReview();
-  await renderEquipmentAnnotations();
-  await renderDatasetCuration();
-  await renderDatasetValidator();
-  await renderSequenceQuality();
-  await renderStorageManagement();
+  const renderSafely=async(selector,label,render)=>{
+    try{await render();}
+    catch(error){
+      console.error("No se pudo cargar "+label,error);
+      const root=$(selector);
+      if(root){const note=document.createElement("p");note.className="muted";note.setAttribute("role","status");note.textContent="No se pudo cargar "+label+": "+(error?.message||"error inesperado")+". Los demás módulos permanecen disponibles.";root.append(note);}
+    }
+  };
+  await renderSafely("#technical-comparison","la comparación técnica",renderTechnicalComparison);
+  await renderSafely("#section-analysis","el análisis por sección",renderSectionAnalysis);
+  await renderSafely("#athlete-baseline","la línea base biomecánica",renderAthleteBaseline);
+  await renderSafely("#longitudinal-trend","el seguimiento longitudinal",renderLongitudinalTrend);
+  await renderSafely("#coach-note-history","la bitácora del entrenador",renderCoachNotes);
+  await renderSafely("#phase-review","la revisión técnica por fases",renderPhaseReview);
+  await renderSafely("#equipment-annotation-list","las anotaciones de componentes del arco",renderEquipmentAnnotations);
+  await renderSafely("#dataset-curation-content","la curación del dataset",renderDatasetCuration);
+  await renderSafely("#dataset-validator-content","el validador del dataset",renderDatasetValidator);
+  await renderSafely("#sequence-quality-content","el control de calidad de secuencias",renderSequenceQuality);
+  await renderSafely("#storage-management-content","la administración de videos",renderStorageManagement);
   $("#stat-sessions").textContent = sessions.length;
   $("#stat-shots").textContent = shots.length;
   $("#stat-average").textContent = shots.length ? (total / shots.length).toFixed(2) : "—";
