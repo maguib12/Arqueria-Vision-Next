@@ -1639,12 +1639,32 @@ async function renderEquipmentAnnotations(){
 }
 $("#equipment-annotation-video")?.addEventListener("change",event=>{
  if(equipmentSourceVideoUrl)URL.revokeObjectURL(equipmentSourceVideoUrl);equipmentSourceSequence=null;equipmentSourceVideoUrl=null;
- const file=event.target.files?.[0];equipmentFrameReady=false;equipmentDragStart=equipmentDragCurrent=null;
+ const file=event.target.files?.[0];equipmentFrameReady=false;equipmentFrameImage=null;equipmentDragStart=equipmentDragCurrent=null;equipmentKeypoints=[];
+ $("#equipment-annotation-save").disabled=true;$("#equipment-annotation-point-count").textContent="0 puntos clave";
  if(equipmentVideoUrl)URL.revokeObjectURL(equipmentVideoUrl);equipmentVideoUrl=null;
- if(!file){equipmentVideo.removeAttribute("src");return;}
+ if(!file){equipmentVideo.removeAttribute("src");equipmentVideo.load();return;}
  if(file.size>250*1024*1024){event.target.value="";$("#equipment-annotation-status").textContent="El video supera el límite de 250 MB.";return;}
- equipmentVideoUrl=URL.createObjectURL(file);equipmentVideo.src=equipmentVideoUrl;equipmentVideo.load();
- $("#equipment-annotation-status").textContent="Video cargado. Pausa en el frame que deseas etiquetar.";
+ equipmentVideo.pause();equipmentVideo.removeAttribute("src");equipmentVideo.load();
+ equipmentVideoUrl=URL.createObjectURL(file);
+ $("#equipment-annotation-status").textContent="Abriendo "+file.name+"… esperando metadatos y primer fotograma.";
+ equipmentVideo.onerror=()=>{
+  const code=equipmentVideo.error?.code;
+  const reason=code===1?"carga cancelada":code===2?"error al leer el archivo":code===3?"el navegador no pudo decodificar el video":code===4?"formato o códec no compatible":"error desconocido";
+  $("#equipment-annotation-status").textContent="No se pudo abrir el video ("+reason+"). Prueba una versión MP4 H.264.";
+ };
+ equipmentVideo.src=equipmentVideoUrl;equipmentVideo.load();
+});
+equipmentVideo?.addEventListener("loadedmetadata",()=>{
+ const duration=Number.isFinite(equipmentVideo.duration)?equipmentVideo.duration.toFixed(2)+" s":"no disponible";
+ $("#equipment-annotation-status").textContent="Video reconocido · "+(equipmentVideo.videoWidth||"—")+" × "+(equipmentVideo.videoHeight||"—")+" · "+duration+". Cargando primer fotograma…";
+ equipmentVideo.pause();
+});
+equipmentVideo?.addEventListener("loadeddata",()=>{
+ if(!equipmentVideo.videoWidth||!equipmentVideo.videoHeight)return;
+ equipmentVideo.pause();equipmentCanvas.width=equipmentVideo.videoWidth;equipmentCanvas.height=equipmentVideo.videoHeight;
+ equipmentFrameImage=null;equipmentFrameReady=true;equipmentDragStart=equipmentDragCurrent=null;redrawEquipmentFrame();
+ $("#equipment-annotation-save").disabled=false;
+ $("#equipment-annotation-status").textContent="Fotograma listo. Pausa o avanza el video y selecciona el componente del arco para dibujar su caja y puntos de referencia.";
 });
 equipmentVideo?.addEventListener("seeked",()=>{
  equipmentFrameImage=null;
@@ -1671,10 +1691,7 @@ $("#equipment-video-sample")?.addEventListener("click",async()=>{
  }catch(error){status.textContent="No se pudieron extraer los fotogramas: "+error.message;}
  finally{button.disabled=false;}
 });
-equipmentVideo?.addEventListener("loadeddata",()=>{
- if(!equipmentVideo.videoWidth)return;
- equipmentCanvas.width=equipmentVideo.videoWidth;equipmentCanvas.height=equipmentVideo.videoHeight;equipmentFrameReady=true;redrawEquipmentFrame();$("#equipment-annotation-save").disabled=false;
-});
+
 equipmentVideo?.addEventListener("timeupdate",()=>{if(equipmentVideo.paused)redrawEquipmentFrame();});
 equipmentVideo?.addEventListener("pause",()=>redrawEquipmentFrame());
 equipmentCanvas?.addEventListener("pointerdown",event=>{
