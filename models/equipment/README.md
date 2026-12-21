@@ -26,3 +26,10 @@ Cada manifiesto debe identificar `modelId`, `version`, `bow`, `modelFile`, entra
 6. Validar en dispositivos móviles y escritorio antes de habilitar el detector durante captura o análisis de video.
 
 No se deben inferir posiciones cuando un componente está oculto o la confianza es insuficiente. Una detección ausente debe quedar marcada como no observada/ocluida, no reemplazarse por una predicción inventada.
+## Datasets públicos candidatos para preentrenamiento / referencia
+
+- **Bow Detection (Roboflow Universe):** dataset de 279 imágenes en la versión del modelo referenciada, con una sola clase `bow`. Puede ayudar a localizar el arco completo, pero no identifica cuerda, palas, riser, levas o cables por separado. Licencia publicada: CC BY 4.0. https://universe.roboflow.com/uwis-computer-vision-projects/bow-detection
+- **Archery Arrow Detection (Roboflow Universe):** dataset/modelo de detección de flechas; la página reporta una versión de dataset de 910 imágenes. Es un candidato para la clase flecha, no para los componentes del arco. Licencia publicada: CC BY 4.0. https://universe.roboflow.com/wouter-smets-nlzwt/archery-arrow-detection
+- **Bow Zones (Roboflow Universe):** dataset de keypoints del arco completo; la página reporta 995 imágenes y una clase `Bow`. Puede servir para explorar puntos del contorno general, pero no sustituye keypoints específicos de cada componente. https://universe.roboflow.com/joshuas-workspace-wzcrv/bow-zones
+
+Antes de incorporar cualquiera de estos recursos, revisar términos de descarga, atribución, uso comercial y versión exacta. Ninguno de estos datasets públicos por sí solo cubre toda la taxonomía de componentes de recurvo y compuesto que necesita este proyecto.
