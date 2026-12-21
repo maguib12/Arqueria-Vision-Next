@@ -53,7 +53,7 @@ Usar material propio o con permiso de las personas grabadas. Si no se requiere a
 
 ## Flujo técnico previsto
 
-1. Ingesta local de videos e imágenes. La app ya permite extraer fotogramas a intervalos configurables (0,25 / 0,5 / 1 / 2 s), con tope de 120 en la interfaz y reducción máxima a 1280 px; el usuario selecciona manualmente los frames útiles para anotarlos. La extracción no sube el video a un servidor.
+1. Ingesta local de videos e imágenes. La app ya permite extraer fotogramas a intervalos configurables (0,25 / 0,5 / 1 / 2 s), con tope de 120 en la interfaz y reducción máxima a 1280 px; el usuario selecciona manualmente los frames útiles para anotarlos. La extracción no sube el video a un servidor. La interfaz permite omitir fotogramas consecutivos visualmente muy similares mediante un hash perceptual de 64 bits (diferencia de Hamming, umbral inicial 5); el filtro conserva el primer frame y compara cada candidato con el último seleccionado. Es una heurística de diversidad visual, no identifica poses, fases ni componentes, y puede omitir cambios sutiles o conservar imágenes visualmente distintas que no aporten nuevas etiquetas. Para auditorías sensibles, desactiva el filtro y revisa la secuencia completa.
 2. Anotación y revisión humana en la app.
 3. Auditoría de clases, cobertura, duplicados y particiones.
 4. Exportación separada de recurvo/compuesto y train/validation/test.
@@ -64,4 +64,4 @@ Usar material propio o con permiso de las personas grabadas. Si no se requiere a
 
 ## Estado actual
 
-La aplicación contiene esquema, anotación manual, extracción local de fotogramas, empaquetado de imágenes, auditoría y contrato de integración del detector. La selección actual es temporal y por intervalo; no incorpora todavía deduplicación visual ni guardado masivo de todos los fotogramas extraídos. Todavía no contiene pesos entrenados ni runtime real. Por tanto, no realiza detección automática y no debe mostrar predicciones simuladas.
+La aplicación contiene esquema, anotación manual, extracción local de fotogramas, empaquetado de imágenes, auditoría y contrato de integración del detector. La selección temporal por intervalo incorpora un filtro opcional de similitud visual perceptual; no existe deduplicación semántica ni guardado masivo de todos los fotogramas extraídos. Todavía no contiene pesos entrenados ni runtime real. Por tanto, no realiza detección automática y no debe mostrar predicciones simuladas.
