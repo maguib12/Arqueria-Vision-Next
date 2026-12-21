@@ -1714,7 +1714,7 @@ $("#equipment-auto-track")?.addEventListener("click",async()=>{
  const status=$("#equipment-annotation-status"),button=$("#equipment-auto-track"),className=$("#equipment-annotation-class").value;
  const seedBox=equipmentBoxNormalized()||(equipmentEditingAnnotation?equipmentEditingAnnotation.objects[0].box:null);
  if(!equipmentFrameReady||!equipmentVideo||!Number.isFinite(equipmentVideo.duration)||equipmentVideo.duration<=0||!seedBox||!equipmentKeypoints.length){
-  status.textContent="Primero carga el video, pausa en un fotograma, dibuja la caja del componente y coloca al menos dos puntos clave.";return;
+  status.textContent="Para el seguimiento automático avanzado, coloca una caja y al menos dos puntos de referencia. La anotación básica solo necesita la caja.";return;
  }
  if(equipmentEditingAnnotation){status.textContent="Guarda o cancela la edición actual antes de iniciar el seguimiento automático.";return;}
  const annotatorId=$("#equipment-annotation-name").value.trim();
@@ -1757,9 +1757,9 @@ $("#equipment-auto-track")?.addEventListener("click",async()=>{
 $("#equipment-annotation-save")?.addEventListener("click",async()=>{
  if(!selectedAthlete||!equipmentFrameReady||(!equipmentFrameImage&&!equipmentVideo.paused)||!equipmentStore)return;
  const box=equipmentBoxNormalized()||(equipmentEditingAnnotation?equipmentEditingAnnotation.objects[0].box:null),status=$("#equipment-annotation-status");
- if(!box||box.x2-box.x1<.003||box.y2-box.y1<.003){status.textContent="Dibuja una caja válida alrededor del componente.";return;}
+ if(!box||box.x2-box.x1<.003||box.y2-box.y1<.003){status.textContent="Dibuja una caja alrededor del componente. Los puntos de referencia son opcionales.";return;}
  const annotatorId=$("#equipment-annotation-name").value.trim();if(!annotatorId){status.textContent="Indica el ID del anotador antes de guardar.";return;}
- if(equipmentKeypoints.length<2){status.textContent="Coloca al menos dos puntos clave reales del componente antes de guardar.";return;}
+ 
  try{
   let annotation;
   if(equipmentEditingAnnotation){
