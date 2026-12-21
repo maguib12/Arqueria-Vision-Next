@@ -1558,7 +1558,7 @@ $("#equipment-video-sample")?.addEventListener("click",async()=>{
  try{
   const interval=Number($("#equipment-video-sample-interval").value);
   equipmentSampleFrameUrls.forEach(url=>URL.revokeObjectURL(url));equipmentSampleFrameUrls=[];
-  const result=await sampleLocalVideoFrames(equipmentVideo,{intervalSeconds:interval,maxFrames:120,maxDimension:1280,quality:.84,onProgress:progress=>{status.textContent="Extrayendo "+progress.completed+" de "+progress.total+" fotogramas…";}});
+  const result=await sampleLocalVideoFrames(equipmentVideo,{intervalSeconds:interval,maxFrames:120,maxDimension:1280,quality:.84,deduplicateSimilarFrames:$("#equipment-video-deduplicate")?.checked??false,duplicateThreshold:5,onProgress:progress=>{status.textContent="Extrayendo "+progress.completed+" de "+progress.total+" fotogramas…";}});
   for(const frame of result.frames){
    const url=URL.createObjectURL(frame.blob);equipmentSampleFrameUrls.push(url);const item=document.createElement("button");item.type="button";item.className="equipment-sampled-frame";item.title="Usar fotograma en "+frame.timeSeconds.toFixed(2)+" s";
    const image=document.createElement("img");image.src=url;image.alt="Fotograma "+(frame.index+1)+" a "+frame.timeSeconds.toFixed(2)+" segundos";
@@ -1566,7 +1566,7 @@ $("#equipment-video-sample")?.addEventListener("click",async()=>{
    item.addEventListener("click",()=>{const selected=new Image();selected.onload=()=>{equipmentFrameImage=selected;equipmentCanvas.width=frame.width;equipmentCanvas.height=frame.height;equipmentFrameReady=true;equipmentDragStart=equipmentDragCurrent=null;redrawEquipmentFrame();$("#equipment-annotation-save").disabled=false;status.textContent="Fotograma "+frame.timeSeconds.toFixed(2)+" s seleccionado. Ya puedes etiquetar el componente.";};selected.src=url;});
    gallery.append(item);
   }
-  status.textContent=result.frames.length+" fotogramas extraídos en este dispositivo. Selecciona uno para etiquetar; todavía no se han guardado anotaciones.";
+  status.textContent=result.frames.length+" fotogramas seleccionados de "+result.sampledFrameCount+" muestreados"+(result.duplicateFrameCount?" · "+result.duplicateFrameCount+" similares omitidos":"")+". La comparación es visual, no reconoce poses ni componentes. Selecciona uno para etiquetar; todavía no se han guardado anotaciones.";
  }catch(error){status.textContent="No se pudieron extraer los fotogramas: "+error.message;}
  finally{button.disabled=false;}
 });
