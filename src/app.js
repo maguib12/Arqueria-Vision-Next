@@ -1622,14 +1622,16 @@ async function renderEquipmentPredictionReviews(){
   const title=document.createElement("strong");title.textContent=(EQUIPMENT_CLASS_LABELS[prediction.class]||prediction.class)+" · confianza "+(prediction.confidence*100).toFixed(1)+"%";
   const meta=document.createElement("p");meta.className="muted";meta.textContent="ID "+prediction.id+(Number.isInteger(prediction.frameIndex)?" · fotograma "+prediction.frameIndex:"");
   const controls=document.createElement("div");controls.className="form-row";
-  const reviewer=$("#equipment-prediction-reviewer")?.value.trim()||"";
+  const corrected=document.createElement("select");corrected.setAttribute("aria-label","Clase correcta si la predicción es incorrecta");
+  const none=document.createElement("option");none.value="";none.textContent="Clase correcta (opcional)";corrected.append(none);
+  (EQUIPMENT_CLASSES[selectedAthlete.bow]||[]).forEach(key=>{const option=document.createElement("option");option.value=key;option.textContent=EQUIPMENT_CLASS_LABELS[key]||key;corrected.append(option);});
+  controls.append(corrected);
   for(const [decision,label] of [["correct","Correcta"],["incorrect","Incorrecta"],["uncertain","Dudosa"]]){
    const button=document.createElement("button");button.type="button";button.className="button button-secondary";button.textContent=label;
    button.addEventListener("click",async()=>{
     const reviewerId=$("#equipment-prediction-reviewer")?.value.trim()||"";
     if(!reviewerId){if(status)status.textContent="Escribe el nombre del revisor antes de calificar.";return;}
-    let correctedClass=null;
-    if(decision==="incorrect"){correctedClass=prompt("Clase correcta (código), o deja vacío si no puedes determinarla:",prediction.class);if(correctedClass===null)return;correctedClass=correctedClass.trim()||null;if(correctedClass&&!EQUIPMENT_CLASSES[selectedAthlete.bow].includes(correctedClass)){if(status)status.textContent="Clase corregida no válida para "+selectedAthlete.bow+".";return;}}
+    const correctedClass=decision==="incorrect"?(corrected.value||null):null;
     button.disabled=true;
     try{await store.review(prediction,{reviewerId,decision,correctedClass});await renderEquipmentPredictionReviews();}
     catch(error){button.disabled=false;if(status)status.textContent="No se pudo guardar la calificación: "+error.message;}
