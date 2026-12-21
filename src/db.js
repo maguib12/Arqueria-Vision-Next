@@ -35,6 +35,31 @@ export class ArcheryDB{
    t.oncomplete=()=>res(true);t.onerror=()=>rej(t.error||Error("No se pudo restaurar la copia."));t.onabort=()=>rej(t.error||Error("Restauración cancelada."));
   });
  }
+ async importRecoveredVideoFiles(files,onProgress=()=>{}){
+  if(!Array.isArray(files)||!files.length)throw new Error("Selecciona los videos MP4 de la copia.");
+  const sequences=await this.getAll("poseSequences");
+  const byId=new Map(sequences.map(sequence=>[sequence.id,sequence]));
+  const seen=new Set();let imported=0,skipped=0;
+  for(const file of files){
+   const match=/^([0-9a-f-]{36})\.mp4$/i.exec(file.name||"");
+   if(!match)throw new Error("Nombre de video no reconocido: "+(file.name||"archivo sin nombre")+". Se esperaba el ID de secuencia seguido de .mp4.");
+   const sequenceId=match[1],sequence=byId.get(sequenceId);
+   if(!sequence)throw new Error("No existe la secuencia "+sequenceId+". Primero importa el archivo de datos de recuperación.");
+   if(seen.has(sequenceId))throw new Error("El archivo contiene dos veces el video de la secuencia "+sequenceId+".");
+   seen.add(sequenceId);
+   const expected=sequence.videoSha256;
+   if(typeof expected!=="string"||!/^[a-f0-9]{64}$/i.test(expected))throw new Error("La secuencia "+sequenceId+" no tiene huella SHA-256 para verificar el video.");
+   const buffer=await file.arrayBuffer();
+   const digest=await crypto.subtle.digest("SHA-256",buffer);
+   const actual=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("");
+   if(actual.toLowerCase()!==expected.toLowerCase())throw new Error("La verificación SHA-256 falló para "+file.name+". No se guardó ese video.");
+   const existing=await this.get("sequenceVideos",sequenceId);
+   if(existing?.videoSha256===actual&&existing?.size===file.size){skipped++;onProgress({file:file.name,imported,skipped,total:files.length});continue;}
+   await this.put("sequenceVideos",{sequenceId,athleteId:sequence.athleteId,videoSha256:actual,blob:file.slice(0,file.size,file.type||"video/mp4"),mimeType:file.type||"video/mp4",size:file.size,durationMs:sequence.videoDurationMs||0,recordedAt:sequence.capturedAt||new Date().toISOString(),source:"backup-recovery"});
+   imported++;onProgress({file:file.name,imported,skipped,total:files.length});
+  }
+  return{imported,skipped,total:files.length};
+ }
  async mergeData(b){
   this.validateBackup(b);
   const videos=await Promise.all((b.data.sequenceVideos||[]).map(async v=>({...v,blob:await dataUrlToBlob(v.blobDataUrl),blobDataUrl:undefined})));
