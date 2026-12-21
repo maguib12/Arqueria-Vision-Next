@@ -1523,7 +1523,7 @@ $("#video-import-save")?.addEventListener("click",async()=>{
 });
 
 
-let equipmentVideoUrl=null,equipmentFrameReady=false,equipmentDragStart=null,equipmentDragCurrent=null,equipmentStore=null,equipmentAnnotations=[],equipmentKeypoints=[],equipmentPointMode=false,equipmentEditingAnnotation=null,equipmentFrameImage=null,equipmentEditGesture=null;
+let equipmentVideoUrl=null,equipmentFrameReady=false,equipmentDragStart=null,equipmentDragCurrent=null,equipmentStore=null,equipmentAnnotations=[],equipmentKeypoints=[],equipmentPointMode=false,equipmentEditingAnnotation=null,equipmentFrameImage=null,equipmentEditGesture=null,equipmentEditUnlocked=false;
 let equipmentSourceSequence=null,equipmentSourceVideoUrl=null,equipmentSampleFrameUrls=[],equipmentActiveClass=null;
 const equipmentVideo=$("#equipment-annotation-video-preview"),equipmentCanvas=$("#equipment-annotation-canvas"),equipmentContext=equipmentCanvas?.getContext("2d");
 function equipmentFramePoint(event){
@@ -1548,7 +1548,7 @@ function loadEquipmentAnnotationForEdit(annotation){
  if(!asset){$("#equipment-annotation-status").textContent="Esta anotación no contiene la imagen original y no se puede abrir para edición.";return;}
  const image=new Image();
  image.onload=()=>{
-  equipmentEditingAnnotation=annotation;equipmentFrameImage=image;equipmentFrameReady=true;
+  equipmentEditingAnnotation=annotation;equipmentEditUnlocked=false;equipmentFrameImage=image;equipmentFrameReady=true;
   equipmentCanvas.width=image.naturalWidth;equipmentCanvas.height=image.naturalHeight;
   const object=annotation.objects?.[0];equipmentKeypoints=(object?.keypoints||[]).map(point=>({...point}));
   equipmentDragStart=equipmentDragCurrent=null;equipmentVideo.pause();
@@ -1598,7 +1598,7 @@ $("#equipment-annotation-use-sequence")?.addEventListener("click",async()=>{
   if(!sequence||!record?.blob||sequence.athleteId!==selectedAthlete.id||sequence.bow!==selectedAthlete.bow){$("#equipment-annotation-status").textContent="No se encontró un video válido asociado a esa secuencia del perfil activo.";return;}
   if(equipmentSourceVideoUrl)URL.revokeObjectURL(equipmentSourceVideoUrl);
   equipmentSourceVideoUrl=URL.createObjectURL(record.blob);equipmentSourceSequence=sequence;
-  equipmentEditingAnnotation=null;equipmentFrameImage=null;equipmentKeypoints=[];equipmentDragStart=equipmentDragCurrent=null;
+  equipmentEditingAnnotation=null;equipmentEditUnlocked=false;equipmentFrameImage=null;equipmentKeypoints=[];equipmentDragStart=equipmentDragCurrent=null;
   equipmentVideo.src=equipmentSourceVideoUrl;equipmentVideo.load();
   $("#equipment-annotation-view").value=sequence.cameraView||"lateral-left";
   $("#equipment-annotation-status").textContent="Secuencia vinculada. Pausa el video en el frame que deseas etiquetar.";
@@ -1775,10 +1775,10 @@ equipmentCanvas?.addEventListener("pointerdown",event=>{
  }
  if(equipmentEditingAnnotation){
   const radius=Math.max(14,equipmentCanvas.width/45),nearPoint=equipmentKeypoints.map((item,index)=>({item,index,distance:Math.hypot(item.x*equipmentCanvas.width-point.x,item.y*equipmentCanvas.height-point.y)})).sort((a,b)=>a.distance-b.distance)[0];
-  if(nearPoint&&nearPoint.distance<=radius){equipmentEditGesture={type:"point",index:nearPoint.index};return;}
+  if(equipmentEditUnlocked&&nearPoint&&nearPoint.distance<=radius){equipmentEditGesture={type:"point",index:nearPoint.index};return;}
   const b=equipmentEditingAnnotation.objects[0].box,px=point.x/equipmentCanvas.width,py=point.y/equipmentCanvas.height;
   const corners=[["x1","y1"],["x2","y1"],["x1","y2"],["x2","y2"]].map(([x,y])=>({x,y,distance:Math.hypot((b[x]-px)*equipmentCanvas.width,(b[y]-py)*equipmentCanvas.height)})).sort((a,z)=>a.distance-z.distance);
-  if(corners[0].distance<=radius){equipmentEditGesture={type:"resize",corner:corners[0].x+":"+corners[0].y,origin:{...b}};return;}
+  if(equipmentEditUnlocked&&corners[0].distance<=radius){equipmentEditGesture={type:"resize",corner:corners[0].x+":"+corners[0].y,origin:{...b}};return;}
   // En modo edición, el interior y el exterior de la caja están bloqueados.
   // Evita que un toque o arrastre accidental (incluido S Pen) cree otra caja.
   equipmentEditGesture=null;
@@ -1797,10 +1797,11 @@ equipmentCanvas?.addEventListener("pointermove",event=>{
  }
  if(!equipmentDragStart)return;equipmentDragCurrent=point;redrawEquipmentFrame();
 });
-const finishGesture=()=>{if(equipmentEditGesture){equipmentEditGesture=null;$("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos de referencia";return;}if(equipmentDragStart){redrawEquipmentFrame();const box=equipmentBoxNormalized();if(box&&box.x2-box.x1>.008&&box.y2-box.y1>.008){equipmentPointMode=true;$("#equipment-annotation-point-mode").textContent="Modo puntos activo · terminar";$("#equipment-annotation-instructions").textContent="Ahora marca al menos dos puntos de referencia del componente. Selecciona cada punto en la lista y toca su ubicación en la imagen. Después guarda.";$("#equipment-annotation-status").textContent="Caja creada. Añade al menos dos puntos de referencia para completar la etiqueta.";}}};
+const finishGesture=()=>{if(equipmentEditGesture){equipmentEditGesture=null;equipmentEditUnlocked=false;const unlock=$("#equipment-annotation-unlock-edit");if(unlock)unlock.textContent="Habilitar ajuste de caja / puntos";$("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos de referencia";return;}if(equipmentDragStart){redrawEquipmentFrame();const box=equipmentBoxNormalized();if(box&&box.x2-box.x1>.008&&box.y2-box.y1>.008){equipmentPointMode=true;$("#equipment-annotation-point-mode").textContent="Modo puntos activo · terminar";$("#equipment-annotation-instructions").textContent="Ahora marca al menos dos puntos de referencia del componente. Selecciona cada punto en la lista y toca su ubicación en la imagen. Después guarda.";$("#equipment-annotation-status").textContent="Caja creada. Añade al menos dos puntos de referencia para completar la etiqueta.";}}};
 equipmentCanvas?.addEventListener("pointerup",finishGesture);
 equipmentCanvas?.addEventListener("pointercancel",finishGesture);
-$("#equipment-annotation-clear")?.addEventListener("click",()=>{if(equipmentEditingAnnotation){equipmentEditingAnnotation.objects[0].box={x1:0,y1:0,x2:0,y2:0};equipmentEditingAnnotation.objects[0].box=null;}equipmentDragStart=equipmentDragCurrent=null;redrawEquipmentFrame();});
+$("#equipment-annotation-unlock-edit")?.addEventListener("click",event=>{equipmentEditUnlocked=!equipmentEditUnlocked;event.currentTarget.textContent=equipmentEditUnlocked?"Bloquear edición de caja / puntos":"Habilitar ajuste de caja / puntos";$("#equipment-annotation-status").textContent=equipmentEditUnlocked?"Ajuste habilitado: solo arrastra una esquina o un punto. Se bloqueará al terminar el gesto.":"Caja y puntos bloqueados.";});
+$("#equipment-annotation-clear")?.addEventListener("click",()=>{equipmentEditUnlocked=false;const unlock=$("#equipment-annotation-unlock-edit");if(unlock)unlock.textContent="Habilitar ajuste de caja / puntos";if(equipmentEditingAnnotation){equipmentEditingAnnotation.objects[0].box={x1:0,y1:0,x2:0,y2:0};equipmentEditingAnnotation.objects[0].box=null;}equipmentDragStart=equipmentDragCurrent=null;redrawEquipmentFrame();});
 $("#equipment-annotation-point-mode")?.addEventListener("click",event=>{equipmentPointMode=!equipmentPointMode;event.currentTarget.textContent=equipmentPointMode?"Modo puntos activo · terminar":"Añadir puntos clave";$("#equipment-annotation-instructions").textContent=equipmentPointMode?"Toca la imagen para colocar el punto seleccionado. Cambia el nombre para añadir otro punto.":"Arrastra para dibujar la caja delimitadora del componente.";});
 $("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();});
 $("#equipment-annotation-remove-point")?.addEventListener("click",()=>{const name=$("#equipment-annotation-keypoint").value;const before=equipmentKeypoints.length;equipmentKeypoints=equipmentKeypoints.filter(point=>point.name!==name);$("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";$("#equipment-annotation-status").textContent=before===equipmentKeypoints.length?"El punto seleccionado no existe en esta anotación.":"Se eliminó el punto "+name+".";redrawEquipmentFrame();});
@@ -1874,7 +1875,7 @@ $("#equipment-annotation-save")?.addEventListener("click",async()=>{
     objects:[{id:crypto.randomUUID(),class:$("#equipment-annotation-class").value,box,keypoints:equipmentKeypoints.map(point=>({...point}))}]});
    annotation.datasetPartition=$("#equipment-annotation-partition").value;
   }
-  await equipmentStore.put(annotation);equipmentEditingAnnotation=null;equipmentFrameImage=null;equipmentDragStart=equipmentDragCurrent=null;equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();await renderEquipmentAnnotations();
+  await equipmentStore.put(annotation);equipmentEditingAnnotation=null;equipmentEditUnlocked=false;equipmentFrameImage=null;equipmentDragStart=equipmentDragCurrent=null;equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();await renderEquipmentAnnotations();
   status.textContent="Anotación guardada como borrador. La versión editada debe aprobarse nuevamente.";
  }catch(error){status.textContent="No se pudo guardar: "+error.message;}
 });
