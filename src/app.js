@@ -1618,6 +1618,17 @@ async function renderEquipmentAnnotations(){
  const trackingNote=document.createElement("p");trackingNote.className="muted";trackingNote.textContent=(tracking.tracks.length?"Seguimiento construido con etiquetas aprobadas, ordenadas por secuencia y tiempo. No inventa posiciones en fotogramas sin anotación. ":"Aún no hay etiquetas aprobadas para construir seguimientos. ")+"El seguimiento automático por IA requiere pesos entrenados y runtime de inferencia; no hay un modelo instalado para esta modalidad, por lo que no se mostrarán detecciones simuladas.";trackingPanel.append(trackingNote);
  tracking.tracks.forEach(track=>{const row=document.createElement("p");row.className="muted";const label=EQUIPMENT_CLASS_LABELS[track.class]||track.class;const continuity=track.continuity==="reviewed-continuous"?"muestras revisadas continuas":track.continuity==="gapped"?"hay saltos temporales":track.continuity==="ambiguous"?"tiempos duplicados: revisar identidad":"una sola muestra";row.textContent=label+" · "+track.sampleCount+" muestras · "+(track.firstTimestampMs/1000).toFixed(2)+"–"+(track.lastTimestampMs/1000).toFixed(2)+" s · "+continuity;trackingPanel.append(row);});
  root.append(trackingPanel);
+ const targetPerClass=50,progressRoot=$("#equipment-learning-progress"),progressSummary=$("#equipment-learning-summary"),classRoot=$("#equipment-learning-classes");
+ if(progressRoot&&progressSummary&&classRoot){
+  const stats=Object.fromEntries(allowedClasses.map(key=>[key,0]));
+  equipmentAnnotations.forEach(annotation=>{if(annotation.review?.status!=="approved")return;for(const object of annotation.objects||[])if(Object.hasOwn(stats,object.class))stats[object.class]++;});
+  const total=Object.values(stats).reduce((sum,count)=>sum+count,0),target=allowedClasses.length*targetPerClass,percent=target?Math.min(100,Math.round(total/target*100)):0;
+  progressRoot.value=percent;progressSummary.textContent=total+" de "+target+" etiquetas aprobadas para el objetivo inicial ("+percent+"%). Los borradores no cuentan.";
+  classRoot.replaceChildren();for(const key of allowedClasses){const row=document.createElement("p");row.className="muted";const count=stats[key],bar=document.createElement("progress");bar.max=targetPerClass;bar.value=Math.min(targetPerClass,count);bar.setAttribute("aria-label",(EQUIPMENT_CLASS_LABELS[key]||key)+" "+count+" de "+targetPerClass);const label=document.createElement("span");label.textContent=(EQUIPMENT_CLASS_LABELS[key]||key)+": "+count+"/"+targetPerClass;row.append(label,bar);classRoot.append(row);}
+ }
+ const testStatus=$("#equipment-model-tests-status"),testQueue=$("#equipment-model-tests-queue");
+ if(testStatus)testStatus.textContent="Estado: sin pesos de detector ni runtime de inferencia instalados para "+selectedAthlete.bow+". Esta sección quedará disponible para revisar predicciones cuando se incorpore un modelo real.";
+ if(testQueue){testQueue.replaceChildren();const empty=document.createElement("p");empty.className="muted";empty.textContent="No hay predicciones automáticas que calificar. Las anotaciones manuales se mantienen separadas del resultado del modelo.";testQueue.append(empty);}
  if(!equipmentAnnotations.length){const p=document.createElement("p");p.className="muted";p.textContent="No hay anotaciones para este arquero y modalidad.";root.append(p);return;}
  equipmentAnnotations.forEach(annotation=>{
   const item=document.createElement("article");item.className="equipment-annotation-item";
