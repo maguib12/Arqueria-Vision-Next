@@ -23,6 +23,14 @@ export function summarizeEquipmentModelProgress(annotations, bow, { weightsInsta
       viewCoverage: stat.viewCoverage
     };
   });
+  const recommendations = [];
+  for (const item of classes) {
+    const missing = Math.max(0, item.target - item.approvedSamples);
+    if (!item.approvedSamples) recommendations.push({ key:item.key, priority:"alta", message:"Aún no hay muestras aprobadas de este componente." });
+    else if (missing > 0) recommendations.push({ key:item.key, priority:missing > item.target * 0.75 ? "alta" : "media", message:"Faltan " + missing + " muestras aprobadas para alcanzar la meta orientativa." });
+    if (item.athleteCount < 5 && item.approvedSamples > 0) recommendations.push({ key:item.key, priority:"media", message:"Ampliar diversidad: actualmente hay " + item.athleteCount + " arqueros; objetivo orientativo: 5." });
+    if (item.viewCoverage.length < 3 && item.approvedSamples > 0) recommendations.push({ key:item.key, priority:"media", message:"Ampliar perspectivas: actualmente " + item.viewCoverage.length + " vista(s); procurar lateral izquierda, lateral derecha y frontal." });
+  }
   const totalTarget = classes.reduce((sum, item) => sum + item.target, 0);
   const totalApproved = classes.reduce((sum, item) => sum + item.approvedSamples, 0);
   const dataPreparationPercent = totalTarget ? Math.min(100, Math.round(totalApproved / totalTarget * 100)) : 0;
