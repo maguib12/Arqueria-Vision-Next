@@ -457,3 +457,14 @@ El panel de equipamiento muestra explícitamente el estado del detector: **no ha
 Para activar la detección real faltan: capturas etiquetadas y aprobadas con diversidad de arqueros, fondos, luces, distancias y perspectivas; entrenamiento y evaluación separados para recurvo y compuesto; exportación de pesos ONNX/TFLite y manifiestos de clases; e integración del runtime de inferencia en navegador. Hasta superar esa validación, el sistema debe informar componente ocluido/no detectado y nunca inventar su posición.
 
 El service worker ahora incluye los módulos de anotación, tracking, validación de detector, carga de modelo y calibración para que la estructura de equipamiento esté disponible en la caché de la PWA.
+
+
+## Auditoría del conjunto de implementos (v37)
+
+El módulo de anotación incorpora el botón **Auditar conjunto** para la modalidad y el arquero seleccionados. El informe resume, por clase, objetos y anotaciones aprobadas, número de arqueros y secuencias, y perspectivas de cámara observadas. También muestra las particiones train/validation/test, anotaciones aprobadas sin partición, clases sin muestras aprobadas, anotaciones estructuralmente inválidas y posibles cruces de un mismo arquero entre particiones.
+
+El auditor corrige el conteo de anotaciones por clase: varios objetos de la misma clase dentro de una imagen cuentan como varios objetos, pero como una sola anotación. Los estados del informe son descriptivos: bloqueado ante errores o fuga entre particiones; necesita curación si faltan asignaciones o clases; y requiere revisar volumen/diversidad antes de cualquier entrenamiento cuando la estructura básica está completa.
+
+Para este proyecto se mantiene la separación por arquero y se recomienda conservar juntos todos los frames de una misma secuencia. La división debe reflejar la generalización que se espera al desplegar el detector; los frames vecinos de un mismo video no deben repartirse al azar entre entrenamiento y validación. La auditoría no detecta duplicados visuales ni certifica calidad de cajas, keypoints, diversidad, precisión o suficiencia estadística. Referencia metodológica: Ultralytics, [Split the Dataset Correctly](https://academy.ultralytics.com/courses/dataset-readiness-for-yolo/split-the-dataset-correctly).
+
+El botón de auditoría no ejecuta entrenamiento ni inferencia y no cambia las etiquetas existentes. La detección automática de arco, cuerda, levas y demás implementos sigue pendiente de pesos entrenados y runtime de inferencia real.
