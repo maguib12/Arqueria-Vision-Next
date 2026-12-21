@@ -1801,6 +1801,19 @@ $("#equipment-video-sample")?.addEventListener("click",async()=>{
  }catch(error){status.textContent="No se pudieron extraer los fotogramas: "+error.message;}
  finally{button.disabled=false;}
 });
+equipmentVideo?.addEventListener("loadedmetadata",async()=>{
+ if(!selectedAthlete||!equipmentStore||!equipmentActiveClass)return;
+ try{
+  const draft=await equipmentStore.getDraft({athleteId:selectedAthlete.id,sequenceId:equipmentDraftSequenceId(),className:equipmentActiveClass});
+  if(!draft)return;
+  equipmentClassDrafts.set(equipmentActiveClass,draft);
+  if(Number.isFinite(draft.timestampMs)&&draft.timestampMs>=0&&draft.timestampMs/1000<equipmentVideo.duration-.05)equipmentVideo.currentTime=draft.timestampMs/1000;
+  equipmentEditingAnnotation=draft.annotation||null;equipmentWorkingBox=draft.box?{...draft.box}:null;
+  equipmentKeypoints=(draft.keypoints||[]).map(point=>({...point}));
+  $("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos de referencia";
+  $("#equipment-annotation-status").textContent="Borrador persistido recuperado. Se restauraron los puntos de "+(EQUIPMENT_CLASS_LABELS[equipmentActiveClass]||equipmentActiveClass)+".";
+ }catch(error){$("#equipment-annotation-status").textContent="No se pudo recuperar el borrador: "+error.message;}
+});
 equipmentVideo?.addEventListener("loadeddata",()=>{
  if(!equipmentVideo.videoWidth)return;
  equipmentCanvas.width=equipmentVideo.videoWidth;equipmentCanvas.height=equipmentVideo.videoHeight;equipmentFrameReady=true;redrawEquipmentFrame();$("#equipment-annotation-save").disabled=false;
@@ -1814,7 +1827,7 @@ equipmentCanvas?.addEventListener("pointerdown",event=>{
   const name=$("#equipment-annotation-keypoint").value;
   equipmentKeypoints=equipmentKeypoints.filter(item=>item.name!==name);
   equipmentKeypoints.push({name,x:point.x/equipmentCanvas.width,y:point.y/equipmentCanvas.height,visibility:"visible"});updateEquipmentKeypointOptions(equipmentActiveClass,false);
-  $("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";redrawEquipmentFrame();return;
+  $("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";redrawEquipmentFrame();persistEquipmentClassDraft().catch(error=>{$("#equipment-annotation-status").textContent="No se pudo guardar el borrador: "+error.message;});return;
  }
  if(equipmentEditingAnnotation){
   const radius=Math.max(14,equipmentCanvas.width/45),nearPoint=equipmentKeypoints.map((item,index)=>({item,index,distance:Math.hypot(item.x*equipmentCanvas.width-point.x,item.y*equipmentCanvas.height-point.y)})).sort((a,b)=>a.distance-b.distance)[0];
@@ -1840,14 +1853,14 @@ equipmentCanvas?.addEventListener("pointermove",event=>{
  }
  if(!equipmentDragStart)return;equipmentDragCurrent=point;redrawEquipmentFrame();
 });
-const finishGesture=()=>{if(equipmentEditGesture){equipmentEditGesture=null;equipmentEditUnlocked=false;const unlock=$("#equipment-annotation-unlock-edit");if(unlock)unlock.textContent="Habilitar ajuste de caja / puntos";$("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos de referencia";return;}if(equipmentDragStart){redrawEquipmentFrame();const box=equipmentBoxNormalized();if(box&&box.x2-box.x1>.008&&box.y2-box.y1>.008){equipmentWorkingBox=box;equipmentPointMode=true;$("#equipment-annotation-point-mode").textContent="Modo puntos activo · terminar";$("#equipment-annotation-instructions").textContent="Ahora marca al menos dos puntos de referencia del componente. Selecciona cada punto en la lista y toca su ubicación en la imagen. Después guarda.";$("#equipment-annotation-status").textContent="Caja creada. Añade al menos dos puntos de referencia para completar la etiqueta.";}}};
+const finishGesture=()=>{if(equipmentEditGesture){equipmentEditGesture=null;equipmentEditUnlocked=false;const unlock=$("#equipment-annotation-unlock-edit");if(unlock)unlock.textContent="Habilitar ajuste de caja / puntos";$("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos de referencia";return;}if(equipmentDragStart){redrawEquipmentFrame();const box=equipmentBoxNormalized();if(box&&box.x2-box.x1>.008&&box.y2-box.y1>.008){equipmentWorkingBox=box;equipmentPointMode=true;$("#equipment-annotation-point-mode").textContent="Modo puntos activo · terminar";$("#equipment-annotation-instructions").textContent="Ahora marca al menos dos puntos de referencia del componente. Selecciona cada punto en la lista y toca su ubicación en la imagen. Después guarda.";$("#equipment-annotation-status").textContent="Caja creada. Añade al menos dos puntos de referencia para completar la etiqueta.";persistEquipmentClassDraft().catch(error=>{$("#equipment-annotation-status").textContent="No se pudo guardar el borrador: "+error.message;});}}};
 equipmentCanvas?.addEventListener("pointerup",finishGesture);
 equipmentCanvas?.addEventListener("pointercancel",finishGesture);
 $("#equipment-annotation-unlock-edit")?.addEventListener("click",event=>{equipmentEditUnlocked=!equipmentEditUnlocked;event.currentTarget.textContent=equipmentEditUnlocked?"Bloquear edición de caja / puntos":"Habilitar ajuste de caja / puntos";$("#equipment-annotation-status").textContent=equipmentEditUnlocked?"Ajuste habilitado: solo arrastra una esquina o un punto. Se bloqueará al terminar el gesto.":"Caja y puntos bloqueados.";});
 $("#equipment-annotation-clear")?.addEventListener("click",()=>{equipmentEditUnlocked=false;const unlock=$("#equipment-annotation-unlock-edit");if(unlock)unlock.textContent="Habilitar ajuste de caja / puntos";if(equipmentEditingAnnotation){equipmentEditingAnnotation.objects[0].box={x1:0,y1:0,x2:0,y2:0};equipmentEditingAnnotation.objects[0].box=null;}equipmentDragStart=equipmentDragCurrent=null;redrawEquipmentFrame();});
 $("#equipment-annotation-point-mode")?.addEventListener("click",event=>{equipmentPointMode=!equipmentPointMode;event.currentTarget.textContent=equipmentPointMode?"Modo puntos activo · terminar":"Añadir puntos clave";$("#equipment-annotation-instructions").textContent=equipmentPointMode?"Toca la imagen para colocar el punto seleccionado. Cambia el nombre para añadir otro punto.":"Arrastra para dibujar la caja delimitadora del componente.";});
-$("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();});
-$("#equipment-annotation-remove-point")?.addEventListener("click",()=>{const name=$("#equipment-annotation-keypoint").value;const before=equipmentKeypoints.length;equipmentKeypoints=equipmentKeypoints.filter(point=>point.name!==name);updateEquipmentKeypointOptions(equipmentActiveClass,false);$("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";$("#equipment-annotation-status").textContent=before===equipmentKeypoints.length?"El punto seleccionado no existe en esta anotación.":"Se eliminó el punto "+name+".";redrawEquipmentFrame();});
+$("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();persistEquipmentClassDraft().catch(error=>{$("#equipment-annotation-status").textContent=error.message;});});
+$("#equipment-annotation-remove-point")?.addEventListener("click",()=>{const name=$("#equipment-annotation-keypoint").value;const before=equipmentKeypoints.length;equipmentKeypoints=equipmentKeypoints.filter(point=>point.name!==name);updateEquipmentKeypointOptions(equipmentActiveClass,false);$("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";$("#equipment-annotation-status").textContent=before===equipmentKeypoints.length?"El punto seleccionado no existe en esta anotación.":"Se eliminó el punto "+name+".";redrawEquipmentFrame();persistEquipmentClassDraft().catch(error=>{$("#equipment-annotation-status").textContent=error.message;});});
 $("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();});
 $("#equipment-auto-track")?.addEventListener("click",async()=>{
  const status=$("#equipment-annotation-status"),button=$("#equipment-auto-track"),className=$("#equipment-annotation-class").value;
