@@ -14,7 +14,7 @@ export function calculatePoseMetrics(points,view="lateral-left",{bowSide=null}={
  // Image-plane pelvic and shoulder references are emitted only when the required landmarks are visible.
  if(shoulders.every(valid)){
   add("shoulderLineTilt",lineTilt(...shoulders),"deg",[11,12]);
-  add("shoulderHeightDifference",Math.abs(get(11).y-get(12).y),"normalized-image-height",[11,12]);
+  add("shoulderHeightDifference",Math.abs(get(11).y-get(12).y)/dist(...shoulders),"shoulder-widths",[11,12]);
  }
  if(hips.every(valid)){
   add("pelvicLineTilt",lineTilt(...hips),"deg",[23,24]);
@@ -73,8 +73,8 @@ export function calculatePoseMetrics(points,view="lateral-left",{bowSide=null}={
   }
   add("shoulderLineTilt",lineTilt(...shoulders),"deg",[11,12]);
   add("shoulderHeightDifference",Math.abs(get(11).y-get(12).y),"normalized-image-height",[11,12]);
-  add("leftShoulderRelativeHeight",get(11).y-midpoint(...hips).y,"normalized-image-height",[11,23,24]);
-  add("rightShoulderRelativeHeight",get(12).y-midpoint(...hips).y,"normalized-image-height",[12,23,24]);
+  add("leftShoulderRelativeHeight",(get(11).y-midpoint(...hips).y)/dist(...shoulders),"shoulder-widths",[11,23,24]);
+  add("rightShoulderRelativeHeight",(get(12).y-midpoint(...hips).y)/dist(...shoulders),"shoulder-widths",[12,23,24]);
   add("wristHeightDifference",Math.abs(get(15).y-get(16).y),"normalized-image-height",[15,16]);
   add("eyeHeight",midpoint(...eyes).y,"normalized-y",[2,5]);
  }else{
