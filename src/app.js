@@ -1682,6 +1682,11 @@ async function renderEquipmentAnnotations(){
  const accuracy=document.createElement("p");accuracy.className="muted";accuracy.textContent="Precisión del detector: todavía no evaluada. No hay resultados de entrenamiento ni métricas de validación.";progressPanel.append(accuracy);
  const classDetails=document.createElement("details");classDetails.className="equipment-model-class-details";const classSummary=document.createElement("summary");classSummary.textContent="Ver avance por componente";classDetails.append(classSummary);
  const classList=document.createElement("ul");for(const item of progress.classes){const row=document.createElement("li");row.textContent=(EQUIPMENT_CLASS_LABELS[item.key]||item.key)+": "+item.approvedSamples+" / "+item.target+" muestras aprobadas ("+item.progressPercent+"%)";classList.append(row);}classDetails.append(classList);progressPanel.append(classDetails);
+ const recommendationsTitle=document.createElement("strong");recommendationsTitle.textContent="Qué falta para mejorar el conjunto";progressPanel.append(recommendationsTitle);
+ const recommendationsList=document.createElement("ul");recommendationsList.className="equipment-model-recommendations";
+ for(const item of progress.recommendations.slice(0,18)){const row=document.createElement("li");row.textContent=(EQUIPMENT_CLASS_LABELS[item.key]||item.key)+": "+item.message;recommendationsList.append(row);}
+ if(!progress.recommendations.length){const row=document.createElement("li");row.textContent="Las metas orientativas por clase y la diversidad básica están cubiertas. Aún falta validar visualmente el conjunto y entrenar el modelo.";recommendationsList.append(row);}
+ progressPanel.append(recommendationsList);
  const note=document.createElement("p");note.className="muted";note.textContent="El porcentaje de preparación compara etiquetas aprobadas con metas iniciales orientativas: 200 muestras por componente general y 500 para piezas finas. No equivale a precisión, aprendizaje ni disponibilidad del modelo.";progressPanel.append(note);
  root.append(progressPanel);
  const tracking=buildEquipmentTracks(equipmentAnnotations,{bow:selectedAthlete.bow});
