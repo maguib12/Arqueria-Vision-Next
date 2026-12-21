@@ -223,3 +223,4 @@ footer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 .equipment-sampled-frame:hover,.equipment-sampled-frame:focus-visible{outline:2px solid var(--accent,#36d6b0);outline-offset:2px}
 .equipment-sampled-frame img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#111827;border-radius:5px}
 .equipment-sampled-frame span{font-size:.78rem;text-align:center}
+\n.equipment-video-deduplicate-option{display:flex!important;grid-template-columns:none!important;align-items:center;gap:.55rem;color:var(--muted);font-size:.82rem}.equipment-video-deduplicate-option input{width:auto;min-height:0;accent-color:var(--accent,#36d6b0)}\n
