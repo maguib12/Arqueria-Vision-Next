@@ -4,8 +4,8 @@
  * not generate detections and does not certify label accuracy.
  */
 export const EQUIPMENT_CLASSES=Object.freeze({
- recurvo:Object.freeze(["string","upperLimb","lowerLimb","riser","grip","arrow","arrowRest","nockingPoint","stabilizer","longStabilizer","sideStabilizer","sight","clicker","plunger"]),
- compuesto:Object.freeze(["string","upperLimb","lowerLimb","riser","grip","arrow","arrowRest","nockingPoint","stabilizer","longStabilizer","sideStabilizer","upperCable","lowerCable","upperCam","lowerCam","sight","peepSight","dLoop","releaseAid","cableGuard"])
+ recurvo:Object.freeze(["string","upperLimb","lowerLimb","riser","grip","arrow","arrowRest","nockingPoint","stabilizer","longStabilizer","sideStabilizer","sight","clicker","plunger","fingerTab","stringServing"]),
+ compuesto:Object.freeze(["string","upperLimb","lowerLimb","riser","grip","arrow","arrowRest","nockingPoint","stabilizer","longStabilizer","sideStabilizer","upperCable","lowerCable","upperCam","lowerCam","sight","peepSight","dLoop","releaseAid","cableGuard","cableSlide","idlerWheel","limbBolt","stringServing"])
 });
 const point=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1;
 const box=b=>b&&[b.x1,b.y1,b.x2,b.y2].every(Number.isFinite)&&b.x1>=0&&b.y1>=0&&b.x2<=1&&b.y2<=1&&b.x2>b.x1&&b.y2>b.y1;
