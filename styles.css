@@ -224,3 +224,11 @@ footer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 .equipment-sampled-frame img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#111827;border-radius:5px}
 .equipment-sampled-frame span{font-size:.78rem;text-align:center}
 \n.equipment-video-deduplicate-option{display:flex!important;grid-template-columns:none!important;align-items:center;gap:.55rem;color:var(--muted);font-size:.82rem}.equipment-video-deduplicate-option input{width:auto;min-height:0;accent-color:var(--accent,#36d6b0)}\n
+
+/* Reproductor editable y recorte de exportación */
+.video-trim-controls{display:grid;gap:.65rem;margin:.85rem 0;padding:.85rem;border:1px solid var(--border,#334155);border-radius:12px;background:var(--surface-soft,rgba(127,127,127,.06))}
+.video-trim-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+.video-trim-grid label{display:grid;gap:.35rem;font-size:.9rem}
+.video-trim-grid input{width:100%;min-width:0}
+.video-trim-controls .button{justify-self:start}
+@media(max-width:520px){.video-trim-grid{grid-template-columns:1fr}.video-trim-controls .button{width:100%}}
