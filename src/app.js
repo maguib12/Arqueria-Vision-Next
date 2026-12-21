@@ -425,8 +425,9 @@ async function renderPhaseReview(){
     const stream=output.captureStream(30);
     let sourceStream=null;
     try{sourceStream=recordedVideo.captureStream?.()||recordedVideo.mozCaptureStream?.();sourceStream?.getAudioTracks?.().forEach(track=>{try{stream.addTrack(track);}catch{}});}catch{}
-    const types=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm","video/mp4;codecs=avc1.42E01E","video/mp4"];
-    const mime=types.find(type=>MediaRecorder.isTypeSupported?.(type))||"";
+    const types=["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4;codecs=avc1.42E01E","video/mp4"];
+    const mime=types.find(type=>typeof MediaRecorder.isTypeSupported==="function"&&MediaRecorder.isTypeSupported(type))||"";
+    if(!mime){toast("Este navegador no admite exportación MP4 con pose. Abre Arquería Visión en Safari o en un navegador compatible con MediaRecorder MP4.");return;}
     let recorder=null,chunks=[],paintRaf=null,monitorTimer=null,videoFrameId=null,stopRequested=false,failed=false;
     const cancelPaint=()=>{
      if(videoFrameId!==null&&typeof recordedVideo.cancelVideoFrameCallback==="function"){recordedVideo.cancelVideoFrameCallback(videoFrameId);videoFrameId=null;}
@@ -478,7 +479,9 @@ async function renderPhaseReview(){
      cancelPaint();
      if(monitorTimer!==null){clearInterval(monitorTimer);monitorTimer=null;}
      if(failed||!chunks.length)throw new Error("El navegador no generó datos de video.");
-     const blob=new Blob(chunks,{type:recorder.mimeType||chunks[0]?.type||"video/webm"});
+     const actualMime=(recorder.mimeType||chunks[0]?.type||"").toLowerCase();
+     if(!actualMime.includes("video/mp4"))throw new Error("El navegador no generó un archivo MP4. No se descargó un formato alternativo.");
+     const blob=new Blob(chunks,{type:"video/mp4"});
      if(blob.size<10000)throw new Error("El archivo exportado quedó incompleto o vacío.");
      const verificationUrl=URL.createObjectURL(blob);
      const exportedDuration=await new Promise((resolve,reject)=>{
@@ -492,8 +495,8 @@ async function renderPhaseReview(){
      if(!Number.isFinite(exportedDuration)||exportedDuration<duration-allowedDifference){
       throw new Error("La verificación detectó un video incompleto: "+(Number.isFinite(exportedDuration)?exportedDuration.toFixed(2):"duración desconocida")+" s de "+duration.toFixed(2)+" s. No se descargó para evitar entregarte otro archivo cortado.");
      }
-     const url=URL.createObjectURL(blob),link=document.createElement("a"),format=blob.type.toLowerCase().includes("mp4")?"mp4":"webm";
-     link.href=url;link.download="arqueria-video-completo-con-pose."+format;document.body.append(link);link.click();link.remove();
+     const url=URL.createObjectURL(blob),link=document.createElement("a");
+     link.href=url;link.download="arqueria-video-completo-con-pose.mp4";document.body.append(link);link.click();link.remove();
      window.setTimeout(()=>URL.revokeObjectURL(url),120000);
      exportStatus.textContent="Descarga verificada: "+exportedDuration.toFixed(2)+" s de "+duration.toFixed(2)+" s · "+(blob.size/1024/1024).toFixed(1)+" MB.";
      toast("Video completo con pose descargado.");
