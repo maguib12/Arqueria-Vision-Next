@@ -22,7 +22,9 @@ export const BOW_EQUIPMENT = Object.freeze({
       sideStabilizer: { label: "Estabilizadores laterales", minAnchors: 2 },
       sight: { label: "Mira", minAnchors: 2 },
       clicker: { label: "Clicker", minAnchors: 2 },
-      plunger: { label: "Button / plunger", minAnchors: 2 }
+      plunger: { label: "Button / plunger", minAnchors: 2 },
+      fingerTab: { label: "Protector de dedos / tab", minAnchors: 2 },
+      stringServing: { label: "Forro de cuerda", minAnchors: 2 }
     })
   }),
   compuesto: Object.freeze({
@@ -47,7 +49,11 @@ export const BOW_EQUIPMENT = Object.freeze({
       peepSight: { label: "Peep sight", minAnchors: 2 },
       dLoop: { label: "D-loop", minAnchors: 2 },
       releaseAid: { label: "Disparador mecánico", minAnchors: 2 },
-      cableGuard: { label: "Guía de cables", minAnchors: 2 }
+      cableGuard: { label: "Guía de cables", minAnchors: 2 },
+      cableSlide: { label: "Deslizador de cables", minAnchors: 2 },
+      idlerWheel: { label: "Rueda guía superior", minAnchors: 2 },
+      limbBolt: { label: "Perno de pala", minAnchors: 2 },
+      stringServing: { label: "Forro de cuerda", minAnchors: 2 }
     })
   })
 });
