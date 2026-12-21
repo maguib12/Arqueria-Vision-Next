@@ -39,3 +39,21 @@ test("excluye del resumen por video métricas con unidades inconsistentes",()=>{
  const result=buildSectionComparison([a,b]);
  assert.equal(result.status,"insufficient-data");
 });
+
+test("integra métricas de manos y dedos sin mezclar unidades",()=>{
+ const make=(id,offset)=>({id,athleteId:"a",bow:"recurvo",cameraView:"lateral-left",captureSetup:{distanceCm:300,cameraHeightCm:120,downTiltDeg:0,framing:"full-body"},phaseIntervals:{phases:{during:{frameStart:0,frameEnd:2}}},frames:[0,1,2].map(()=>({hands:[{handedness:"Right",confidence:.9,metrics:{fingerJointAngles:{index:145+offset},thumbIndexTipDistance:.12+offset/100,indexMiddleTipDistance:.08,wristToMiddleMcpDistance:.2}}]}))});
+ const result=buildSectionComparison([make("a",0),make("b",5)],{phase:"during"});
+ assert.equal(result.status,"ready");
+ const flex=result.groups[0].metrics.find(item=>item.name==="rightHand.indexFlexionAngle");
+ const distance=result.groups[0].metrics.find(item=>item.name==="rightHand.thumbIndexTipDistance");
+ assert.equal(flex.unit,"deg");
+ assert.equal(distance.unit,"normalized-3d-distance");
+ assert.equal(flex.videoCount,2);
+});
+test("genera trayectorias de dedos solo con dos secuencias y muestras confiables",()=>{
+ const make=(id,offset)=>({id,bow:"recurvo",cameraView:"lateral-left",phaseIntervals:{phases:{during:{frameStart:0,frameEnd:2}}},frames:[0,1,2].map(()=>({hands:[{handedness:"Left",confidence:.9,metrics:{fingerJointAngles:{middle:140+offset}}}]}))});
+ const result=buildPhaseTrajectories([make("a",0),make("b",5)],{phase:"during",points:5});
+ assert.equal(result.status,"ready");
+ assert.equal(result.groups[0].metrics[0].name,"leftHand.middleFlexionAngle");
+ assert.equal(result.groups[0].metrics[0].unit,"deg");
+});
