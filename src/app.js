@@ -19,6 +19,7 @@ import { createEquipmentAnnotation, findNearestSequenceFrameIndex, buildEquipmen
 import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS, EQUIPMENT_CLASSES } from "./equipment-annotation-store.js";
 import { sampleLocalVideoFrames } from "./equipment-video-ingest.js";
 import { buildEquipmentTracks } from "./equipment-tracking.js";
+import { EquipmentTemplateTracker } from "./equipment-template-tracker.js";
 import { buildSectionComparison, buildPhaseTrajectories, buildPhaseReferenceDeviation, SECTION_METRIC_LABELS } from "./section-comparison.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -1709,6 +1710,50 @@ $("#equipment-annotation-point-mode")?.addEventListener("click",event=>{equipmen
 $("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();});
 $("#equipment-annotation-remove-point")?.addEventListener("click",()=>{const name=$("#equipment-annotation-keypoint").value;const before=equipmentKeypoints.length;equipmentKeypoints=equipmentKeypoints.filter(point=>point.name!==name);$("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos clave";$("#equipment-annotation-status").textContent=before===equipmentKeypoints.length?"El punto seleccionado no existe en esta anotación.":"Se eliminó el punto "+name+".";redrawEquipmentFrame();});
 $("#equipment-annotation-clear-points")?.addEventListener("click",()=>{equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();});
+$("#equipment-auto-track")?.addEventListener("click",async()=>{
+ const status=$("#equipment-annotation-status"),button=$("#equipment-auto-track"),className=$("#equipment-annotation-class").value;
+ const seedBox=equipmentBoxNormalized()||(equipmentEditingAnnotation?equipmentEditingAnnotation.objects[0].box:null);
+ if(!equipmentFrameReady||!equipmentVideo||!Number.isFinite(equipmentVideo.duration)||equipmentVideo.duration<=0||!seedBox||!equipmentKeypoints.length){
+  status.textContent="Primero carga el video, pausa en un fotograma, dibuja la caja del componente y coloca al menos dos puntos clave.";return;
+ }
+ if(equipmentEditingAnnotation){status.textContent="Guarda o cancela la edición actual antes de iniciar el seguimiento automático.";return;}
+ const annotatorId=$("#equipment-annotation-name").value.trim();
+ if(!annotatorId){status.textContent="Indica el ID del anotador antes de iniciar el seguimiento.";return;}
+ const interval=Math.max(.1,Number($("#equipment-video-sample-interval").value)||.5),startTime=equipmentVideo.currentTime,duration=equipmentVideo.duration;
+ const seedCanvas=document.createElement("canvas");seedCanvas.width=equipmentCanvas.width;seedCanvas.height=equipmentCanvas.height;
+ seedCanvas.getContext("2d").drawImage(equipmentFrameImage||equipmentVideo,0,0,seedCanvas.width,seedCanvas.height);
+ let tracker;
+ try{tracker=new EquipmentTemplateTracker({templateCanvas:seedCanvas,box:seedBox});}
+ catch(error){status.textContent="No se pudo iniciar el seguimiento: "+error.message;return;}
+ const seedPoints=equipmentKeypoints.map(point=>({...point})),view=$("#equipment-annotation-view").value,partition=$("#equipment-annotation-partition").value;
+ const sourceSequence=equipmentSourceSequence,sequenceId=sourceSequence?.id||"manual-video-"+selectedAthlete.id,frames=sourceSequence?.frames||[];
+ const originalTime=startTime,created=[];button.disabled=true;
+ const seekTo=time=>new Promise((resolve,reject)=>{
+  const done=()=>{cleanup();resolve();},fail=()=>{cleanup();reject(new Error("No se pudo leer el fotograma en "+time.toFixed(2)+" s."));};
+  const cleanup=()=>{equipmentVideo.removeEventListener("seeked",done);equipmentVideo.removeEventListener("error",fail);};
+  equipmentVideo.addEventListener("seeked",done,{once:true});equipmentVideo.addEventListener("error",fail,{once:true});equipmentVideo.currentTime=time;
+ });
+ try{
+  for(let time=startTime+interval;time<duration;time+=interval){
+   await seekTo(Math.min(time,duration-.04));
+   const frameCanvas=document.createElement("canvas");frameCanvas.width=equipmentVideo.videoWidth;frameCanvas.height=equipmentVideo.videoHeight;
+   frameCanvas.getContext("2d").drawImage(equipmentVideo,0,0,frameCanvas.width,frameCanvas.height);
+   const result=tracker.track(frameCanvas);
+   if(!result.tracked){status.textContent="Seguimiento detenido en "+time.toFixed(2)+" s: similitud insuficiente ("+Math.round(result.confidence*100)+"%). Se guardaron "+created.length+" muestras como borrador.";break;}
+   const translated=seedPoints.map(point=>({...point,x:Math.max(0,Math.min(1,point.x+result.translation.x)),y:Math.max(0,Math.min(1,point.y+result.translation.y))}));
+   const timestampMs=Math.round(equipmentVideo.currentTime*1000),frameIndex=sourceSequence?findNearestSequenceFrameIndex(frames,timestampMs):null;
+   const annotation=createEquipmentAnnotation({bow:selectedAthlete.bow,athleteId:selectedAthlete.id,sequenceId,frameIndex,timestampMs,view,
+    image:{id:crypto.randomUUID(),width:frameCanvas.width,height:frameCanvas.height,assetDataUrl:frameCanvas.toDataURL("image/jpeg",.86)},
+    annotatorId,status:"draft",objects:[{id:crypto.randomUUID(),class:className,box:result.box,keypoints:translated}]});
+   annotation.datasetPartition=partition;annotation.tracking={method:result.method,confidence:result.confidence,seededFromHumanAnnotation:true};
+   await equipmentStore.put(annotation);created.push(annotation);
+   status.textContent="Seguimiento automático de "+(EQUIPMENT_CLASS_LABELS[className]||className)+": "+created.length+" fotogramas rastreados · confianza "+Math.round(result.confidence*100)+"%. Etiquetas en borrador, requieren revisión.";
+  }
+  if(created.length){await renderEquipmentAnnotations();status.textContent="Seguimiento terminado: "+created.length+" muestras añadidas como borrador para "+(EQUIPMENT_CLASS_LABELS[className]||className)+". Revisa y aprueba cada una antes de entrenar.";}
+  else if(equipmentVideo.currentTime>=duration-.1)status.textContent="El video no contiene más fotogramas para rastrear.";
+ }catch(error){status.textContent="El seguimiento se detuvo: "+error.message+" · "+created.length+" muestras guardadas como borrador.";}
+ finally{try{await seekTo(originalTime);}catch{}button.disabled=false;equipmentFrameImage=null;equipmentFrameReady=true;equipmentCanvas.width=equipmentVideo.videoWidth;equipmentCanvas.height=equipmentVideo.videoHeight;redrawEquipmentFrame();}
+});
 $("#equipment-annotation-save")?.addEventListener("click",async()=>{
  if(!selectedAthlete||!equipmentFrameReady||(!equipmentFrameImage&&!equipmentVideo.paused)||!equipmentStore)return;
  const box=equipmentBoxNormalized()||(equipmentEditingAnnotation?equipmentEditingAnnotation.objects[0].box:null),status=$("#equipment-annotation-status");
