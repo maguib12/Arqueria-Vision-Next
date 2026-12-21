@@ -40,8 +40,23 @@ export function calculatePoseMetrics(points,view="lateral-left",{bowSide=null}={
  if(hips.every(valid)){
   add("pelvicLineTilt",lineTilt(...hips),"deg",[23,24]);
   add("pelvicHeightDifference",Math.abs(hips[0].y-hips[1].y),"normalized-image-height",[23,24]);
+  add("pelvisCenterHeight",midpoint(...hips).y,"normalized-y",[23,24]);
   const shoulderWidth=shoulders.every(valid)?dist(...shoulders):NaN;
+  const torsoHeight=shoulders.every(valid)?dist(midpoint(...shoulders),midpoint(...hips)):NaN;
+  if(shoulderWidth>0&&shoulders.every(valid)){
+   add("leftShoulderRelativeHeight",((get(11).y-midpoint(...hips).y)/shoulderWidth),"shoulder-widths",[11,23,24]);
+   add("rightShoulderRelativeHeight",((get(12).y-midpoint(...hips).y)/shoulderWidth),"shoulder-widths",[12,23,24]);
+   add("shoulderHeightDifference",Math.abs(get(11).y-get(12).y)/shoulderWidth,"shoulder-widths",[11,12]);
+  }
+  if(torsoHeight>0&&shoulders.every(valid)){
+   add("shoulderMidpointToPelvisHeight",((midpoint(...shoulders).y-midpoint(...hips).y)/torsoHeight),"torso-lengths",[11,12,23,24]);
+  }
   if(shoulderWidth>0)add("pelvicTiltRelativeToShoulders",lineTilt(...hips)-lineTilt(...shoulders),"deg",[11,12,23,24]);
+  if((bowSide==="left"||bowSide==="right")&&shoulders.every(valid)){
+   const bowId=bowSide==="left"?11:12,otherId=bowSide==="left"?12:11;
+   add("bowShoulderElevationVsStringShoulder",(get(otherId).y-get(bowId).y)/shoulderWidth,"shoulder-widths",[bowId,otherId]);
+   if(torsoHeight>0)add("bowShoulderHeightRelativeToPelvis",(get(bowId).y-midpoint(...hips).y)/torsoHeight,"torso-lengths",[bowId,23,24,11,12]);
+  }
  }
  if(view==="lateral-left"||view==="lateral-right"){
   const side=view==="lateral-left"?"left":"right",s=SIDES[side];
