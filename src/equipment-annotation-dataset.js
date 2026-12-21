@@ -132,6 +132,38 @@ export function auditEquipmentDataset(annotations, { bow } = {}) {
  return {format:"arqueria-vision-dataset-audit",version:2,bow,annotationCount:selected.length,approvedAnnotationCount,invalidAnnotationCount:invalid.length,partitionCounts,unassignedApprovedAnnotations:unassignedApproved,classes:classStats,missingTrainingClasses,partitionLeakage:leakage,invalidAnnotations:invalid,trainingReadiness,limitations:["This report audits local human annotations only.","Counts do not establish visual diversity, label correctness, or model performance.","Related frames must remain grouped by athlete and recording session; test data must remain untouched until final evaluation."]};
 }
 /**
+ * Summarizes reviewed annotation coverage without implying that labels train a model by themselves.
+ * Counts distinct athletes, recordings and views per component to expose dataset diversity.
+ */
+export function summarizeEquipmentLearningProgress(annotations,{bow,targetPerClass=50}={}){
+ if(!EQUIPMENT_CLASSES[bow])throw new TypeError("Modalidad de arco no válida.");
+ if(!Number.isInteger(targetPerClass)||targetPerClass<1)throw new RangeError("La meta por clase debe ser un entero positivo.");
+ const classes=Object.fromEntries(EQUIPMENT_CLASSES[bow].map(component=>[component,{approvedObjects:0,athletes:new Set(),sequences:new Set(),views:new Set()}]));
+ let approvedAnnotationCount=0,draftAnnotationCount=0,invalidAnnotationCount=0;
+ for(const annotation of annotations||[]){
+  if(annotation?.bow!==bow)continue;
+  const validation=validateEquipmentAnnotation(annotation);
+  if(validation.status==="blocked"){invalidAnnotationCount++;continue;}
+  if(annotation.review?.status!=="approved"||validation.status!=="ready"){draftAnnotationCount++;continue;}
+  approvedAnnotationCount++;
+  for(const object of annotation.objects||[]){
+   const stat=classes[object.class];if(!stat)continue;
+   stat.approvedObjects++;stat.athletes.add(annotation.athleteId);stat.sequences.add(annotation.sequenceId);stat.views.add(annotation.view);
+  }
+ }
+ const result=Object.fromEntries(Object.entries(classes).map(([component,stat])=>[component,{
+  approvedObjects:stat.approvedObjects,athleteCount:stat.athletes.size,sequenceCount:stat.sequences.size,views:[...stat.views].sort(),
+  target:targetPerClass,progressPercent:Math.min(100,Math.round(stat.approvedObjects/targetPerClass*100)),
+  targetReached:stat.approvedObjects>=targetPerClass
+ }]));
+ const totalApprovedObjects=Object.values(result).reduce((sum,stat)=>sum+stat.approvedObjects,0);
+ const totalTarget=Object.keys(result).length*targetPerClass;
+ return {bow,targetPerClass,approvedAnnotationCount,draftAnnotationCount,invalidAnnotationCount,totalApprovedObjects,totalTarget,
+  progressPercent:totalTarget?Math.min(100,Math.round(totalApprovedObjects/totalTarget*100)):0,classes:result,
+  limitations:["Progress measures reviewed label counts and diversity coverage only; it does not measure model accuracy or guarantee training readiness.","A larger number of near-identical frames does not replace variation across athletes, recordings and views."]};
+}
+
+/**
  * Builds a self-contained JSON package for model-training handoff.
  * Original frame data URLs are moved into an assets collection and referenced
  * by stable image IDs. Missing frame bytes are reported, never fabricated.
