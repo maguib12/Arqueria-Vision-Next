@@ -1581,15 +1581,19 @@ $("#equipment-annotation-class")?.addEventListener("change",event=>{
  const nextClass=event.target.value;
  if(!nextClass||nextClass===equipmentActiveClass)return;
  const previousClass=equipmentActiveClass;
+ const currentBox=equipmentBoxNormalized()||equipmentWorkingBox||(equipmentEditingAnnotation?.objects?.[0]?.box?{...equipmentEditingAnnotation.objects[0].box}:null);
+ equipmentClassDrafts.set(previousClass,{box:currentBox?{...currentBox}:null,keypoints:equipmentKeypoints.map(point=>({...point})),annotation:equipmentEditingAnnotation});
  equipmentActiveClass=nextClass;
- equipmentEditingAnnotation=null;
- equipmentDragStart=equipmentDragCurrent=null;
- equipmentEditGesture=null;
- equipmentKeypoints=[];
- $("#equipment-annotation-point-count").textContent="0 puntos clave";
+ const draft=equipmentClassDrafts.get(nextClass);
+ equipmentEditingAnnotation=draft?.annotation||null;
+ equipmentWorkingBox=draft?.box?{...draft.box}:null;
+ equipmentDragStart=equipmentDragCurrent=null;equipmentEditGesture=null;equipmentEditUnlocked=false;
+ equipmentKeypoints=draft?.keypoints?.map(point=>({...point}))||[];
+ $("#equipment-annotation-unlock-edit").textContent="Habilitar ajuste de caja / puntos";
+ $("#equipment-annotation-point-count").textContent=equipmentKeypoints.length+" puntos de referencia";
  $("#equipment-annotation-save").disabled=!equipmentFrameReady;
  redrawEquipmentFrame();
- $("#equipment-annotation-status").textContent="Componente cambiado de "+(EQUIPMENT_CLASS_LABELS[previousClass]||previousClass||"ninguno")+" a "+(EQUIPMENT_CLASS_LABELS[nextClass]||nextClass)+". Se inició una anotación independiente; la etiqueta anterior no se modificará. Se recuperó el borrador independiente de este componente. Si no existe, dibuja su caja y coloca sus propios puntos.";
+ $("#equipment-annotation-status").textContent="Componente: "+(EQUIPMENT_CLASS_LABELS[nextClass]||nextClass)+". Sus puntos y caja se mantienen separados; al volver a un componente se recupera su borrador.";
 });
 $("#equipment-annotation-use-sequence")?.addEventListener("click",async()=>{
  const sequenceId=$("#equipment-annotation-sequence")?.value;
