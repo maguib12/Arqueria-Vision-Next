@@ -74,7 +74,7 @@ export function buildPhaseTrajectories(sequences, options={}) {
   if(!groups.has(key))groups.set(key,{bow:seq.bow,cameraView:view,setupKnown:!!seq.captureSetup,videos:[]});
   const interval=seq.phaseIntervals?.phases?.[phase],start=phase==="all"?0:(interval?.frameStart??interval?.startFrame),end=phase==="all"?seq.frames.length-1:(interval?.frameEnd??interval?.endFrame);
   if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<start||end>=seq.frames.length)continue;
-  const selected=seq.frames.slice(start,end+1),names=[...new Set(selected.flatMap(f=>Object.keys(f.metrics?.metrics||{})))];
+  const selected=seq.frames.slice(start,end+1),names=[...new Set(selected.flatMap(f=>[...Object.keys(f.metrics?.metrics||{}),...Object.keys(handFrameMetrics(f,minConfidence))]))];
   const curves={};
   const curveUnits={};
   for(const name of names){
