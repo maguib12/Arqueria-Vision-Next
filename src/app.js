@@ -395,6 +395,8 @@ async function renderPhaseReview(){
  const renderFields=()=>{
   stopCurrentPosePlayback();
   const seq=sequences.find(s=>s.id===select.value);fields.replaceChildren();
+  // Keep the video/pose player inside the rebuilt field container so it is never detached or left in an empty sibling host.
+  const playerHost=$("#phase-review-player");if(playerHost)fields.append(playerHost);
   if(!seq){const p=document.createElement("p");p.className="muted";p.textContent="No hay secuencias guardadas para evaluar.";fields.append(p);return;}
   const review=seq.phaseReview?.phases||{},intervals=seq.phaseIntervals?.phases||{};
   const frames=seq.frames||[];
