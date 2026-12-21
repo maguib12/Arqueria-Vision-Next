@@ -17,6 +17,7 @@ import { readDeviceProfile } from "./device-adaptation.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
 import { createEquipmentAnnotation, findNearestSequenceFrameIndex, buildEquipmentTrainingPackage, auditEquipmentDataset } from "./equipment-annotation-dataset.js";
 import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS, EQUIPMENT_CLASSES } from "./equipment-annotation-store.js";
+import { summarizeEquipmentModelProgress } from "./equipment-model-progress.js";
 import { sampleLocalVideoFrames } from "./equipment-video-ingest.js";
 import { buildEquipmentTracks } from "./equipment-tracking.js";
 import { EquipmentTemplateTracker } from "./equipment-template-tracker.js";
@@ -254,7 +255,7 @@ root.append(trace);
   const card=document.createElement("article");card.className="shot-consistency-group";
   const heading=document.createElement("h4");heading.textContent=(CAMERA_VIEWS[group.cameraView]?.label||group.cameraView)+" · "+bowLabel(group.bow)+" · "+group.shotCount+" disparos";card.append(heading);
   const setup=document.createElement("p");setup.className="muted";setup.textContent=group.setupKnown?"Configuración de captura registrada e idéntica dentro de este grupo.":"Advertencia: no hay configuración de cámara completa registrada; la compatibilidad física del encuadre no está confirmada.";card.append(setup);
-  const roles=document.createElement("p");roles.className="muted";roles.textContent="Mano cuerda: "+(group.handRoles.Right==="string"?"Right":group.handRoles.Left==="string"?"Left":"sin asignar")+" · Mano arco: "+(group.handRoles.Right==="bow"?"Right":group.handRoles.Left==="bow"?"Left":"sin asignar")+" · Liberación: "+({fingers:"dedos",trigger:"disparador",unspecified:"sin configurar"}[group.releaseStyle]||group.releaseStyle);card.append(roles);
+  const roles=document.createElement("p");roles.className="muted";roles.textContent="Mano cuerda: "+(group.handRoles.Right==="string"?"Derecha":group.handRoles.Left==="string"?"Izquierda":"sin asignar")+" · Mano arco: "+(group.handRoles.Right==="bow"?"Derecha":group.handRoles.Left==="bow"?"Izquierda":"sin asignar")+" · Liberación: "+({fingers:"dedos",trigger:"disparador",unspecified:"sin configurar"}[group.releaseStyle]||group.releaseStyle);card.append(roles);
   if(!group.eligible){const p=document.createElement("p");p.className="muted";p.textContent="Mínimo requerido: "+consistencyResult.minShots+" disparos compatibles.";card.append(p);}
   group.phases.forEach(phase=>{const title=document.createElement("h5");title.textContent="Fase: "+({before:"Antes del disparo",during:"Durante el disparo",after:"Después del disparo",preparation:"Preparación",elevation:"Elevación",opening:"Apertura",anchor:"Anclaje",aim:"Apuntado",release:"Suelta",followThrough:"Seguimiento"}[phase.phase]||phase.phase);card.append(title);const table=document.createElement("div");table.className="shot-consistency-table";const header=document.createElement("div");header.className="shot-consistency-row shot-consistency-head";["Métrica","Disparos","Mediana","MAD","Rango"].forEach(v=>{const el=document.createElement("strong");el.textContent=v;header.append(el);});table.append(header);
    phase.metrics.forEach(metric=>{const row=document.createElement("div");row.className="shot-consistency-row";const label=metric.key.replaceAll("."," · ").replaceAll(/([A-Z])/g," $1");[label,String(metric.shotCount),metric.median?.toFixed(3)??"—",metric.mad?.toFixed(3)??"—",(metric.min?.toFixed(3)??"—")+" – "+(metric.max?.toFixed(3)??"—")].forEach((v,i)=>{const el=document.createElement(i===0?"span":"strong");el.textContent=v;row.append(el);});table.append(row);});card.append(table);});
@@ -1664,13 +1665,32 @@ async function renderEquipmentAnnotations(){
  equipmentStore=new EquipmentAnnotationStore(selectedAthlete.bow);
  equipmentAnnotations=(await equipmentStore.list(selectedAthlete.id)).sort((a,b)=>(a.timestampMs||0)-(b.timestampMs||0));
  root.replaceChildren();
+ const progressPanel=document.createElement("section");progressPanel.className="equipment-model-progress";
+ const progressHeading=document.createElement("h4");progressHeading.textContent="Avance del detector inteligente · "+bowLabel(selectedAthlete.bow);progressPanel.append(progressHeading);
+ const modalityAthletes=(await db.getAll("athletes")).filter(item=>item.bow===selectedAthlete.bow);
+ const modalityRows=(await Promise.all(modalityAthletes.map(item=>equipmentStore.list(item.id)))).flat();
+ const uniqueRows=[...new Map(modalityRows.map(item=>[item.id,item])).values()];
+ const progress=summarizeEquipmentModelProgress(uniqueRows,selectedAthlete.bow);
+ const modelState=document.createElement("div");modelState.className="equipment-model-state";
+ const modelPercent=document.createElement("strong");modelPercent.textContent=progress.trainingProgressPercent+"% de entrenamiento del detector";
+ const modelDescription=document.createElement("p");modelDescription.className="muted";modelDescription.textContent=progress.modelReady?"Modelo y motor de inferencia instalados.":"Todavía no hay pesos entrenados ni motor de inferencia instalado. El detector autónomo aún no aprende ni reconoce componentes por sí solo.";
+ modelState.append(modelPercent,modelDescription);progressPanel.append(modelState);
+ const dataTitle=document.createElement("strong");dataTitle.textContent="Preparación de datos: "+progress.dataPreparationPercent+"%";progressPanel.append(dataTitle);
+ const dataBar=document.createElement("progress");dataBar.max=100;dataBar.value=progress.dataPreparationPercent;dataBar.setAttribute("aria-label","Preparación de datos aprobados");progressPanel.append(dataBar);
+ const dataSummary=document.createElement("p");dataSummary.className="muted";dataSummary.textContent=progress.approvedSamples+" muestras de componentes aprobadas de una meta orientativa de "+progress.targetSamples+". Se consideran todos los arqueros guardados en este dispositivo para esta modalidad.";progressPanel.append(dataSummary);
+ const partitionSummary=document.createElement("p");partitionSummary.className="muted";partitionSummary.textContent="Etiquetas aprobadas: "+progress.approvedAnnotations+" · Entrenamiento: "+progress.partitions.train+" · Validación: "+progress.partitions.validation+" · Prueba: "+progress.partitions.test+" · Sin asignar: "+progress.partitions.unassigned;progressPanel.append(partitionSummary);
+ const accuracy=document.createElement("p");accuracy.className="muted";accuracy.textContent="Precisión del detector: todavía no evaluada. No hay resultados de entrenamiento ni métricas de validación.";progressPanel.append(accuracy);
+ const classDetails=document.createElement("details");classDetails.className="equipment-model-class-details";const classSummary=document.createElement("summary");classSummary.textContent="Ver avance por componente";classDetails.append(classSummary);
+ const classList=document.createElement("ul");for(const item of progress.classes){const row=document.createElement("li");row.textContent=(EQUIPMENT_CLASS_LABELS[item.key]||item.key)+": "+item.approvedSamples+" / "+item.target+" muestras aprobadas ("+item.progressPercent+"%)";classList.append(row);}classDetails.append(classList);progressPanel.append(classDetails);
+ const note=document.createElement("p");note.className="muted";note.textContent="El porcentaje de preparación compara etiquetas aprobadas con metas iniciales orientativas: 200 muestras por componente general y 500 para piezas finas. No equivale a precisión, aprendizaje ni disponibilidad del modelo.";progressPanel.append(note);
+ root.append(progressPanel);
  const tracking=buildEquipmentTracks(equipmentAnnotations,{bow:selectedAthlete.bow});
  const trackingPanel=document.createElement("section");trackingPanel.className="equipment-tracking-summary";
  const trackingTitle=document.createElement("h4");trackingTitle.textContent="Seguimiento temporal de equipamiento";trackingPanel.append(trackingTitle);
  const trackingNote=document.createElement("p");trackingNote.className="muted";trackingNote.textContent=(tracking.tracks.length?"Seguimiento construido con etiquetas aprobadas, ordenadas por secuencia y tiempo. No inventa posiciones en fotogramas sin anotación. ":"Aún no hay etiquetas aprobadas para construir seguimientos. ")+"El seguimiento automático por IA requiere pesos entrenados y runtime de inferencia; no hay un modelo instalado para esta modalidad, por lo que no se mostrarán detecciones simuladas.";trackingPanel.append(trackingNote);
  tracking.tracks.forEach(track=>{const row=document.createElement("p");row.className="muted";const label=EQUIPMENT_CLASS_LABELS[track.class]||track.class;const continuity=track.continuity==="reviewed-continuous"?"muestras revisadas continuas":track.continuity==="gapped"?"hay saltos temporales":track.continuity==="ambiguous"?"tiempos duplicados: revisar identidad":"una sola muestra";row.textContent=label+" · "+track.sampleCount+" muestras · "+(track.firstTimestampMs/1000).toFixed(2)+"–"+(track.lastTimestampMs/1000).toFixed(2)+" s · "+continuity;trackingPanel.append(row);});
  root.append(trackingPanel);
- if(!equipmentAnnotations.length){const p=document.createElement("p");p.className="muted";p.textContent="No hay anotaciones para este arquero y modalidad.";root.append(p);return;}
+ if(!equipmentAnnotations.length){const p=document.createElement("p");p.className="muted";p.textContent="No hay anotaciones para este arquero y modalidad. El panel superior muestra el avance de todos los arqueros de esta modalidad en este dispositivo.";root.append(p);return;}
  equipmentAnnotations.forEach(annotation=>{
   const item=document.createElement("article");item.className="equipment-annotation-item";
   const detail=document.createElement("p");detail.textContent=(EQUIPMENT_CLASS_LABELS[annotation.objects[0]?.class]||"Componente")+" · "+((annotation.timestampMs||0)/1000).toFixed(2)+" s";
