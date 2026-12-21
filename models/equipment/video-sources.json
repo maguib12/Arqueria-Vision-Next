@@ -1,0 +1,101 @@
+{
+  "schema": "arqueria-vision-video-source-catalog",
+  "version": 1,
+  "purpose": "Registro de referencias audiovisuales aportadas para evaluar material de entrenamiento de detección de implementos.",
+  "important": [
+    "Una URL de YouTube es una referencia, no un archivo de entrenamiento descargado.",
+    "No se han extraído fotogramas ni se ha verificado visualmente el contenido de estos videos.",
+    "El uso para entrenamiento requiere confirmar permiso/licencia del titular y de las personas grabadas cuando corresponda.",
+    "No incorporar automáticamente estos enlaces al dataset ni inferir etiquetas a partir de la modalidad indicada por quien los aporta."
+  ],
+  "sources": [
+    {
+      "id": "compound-01",
+      "bow": "compound",
+      "videoId": "xevMbDUTb5k",
+      "url": "https://youtu.be/xevMbDUTb5k",
+      "sourceType": "youtube",
+      "reviewStatus": "pending_visual_review",
+      "permissionStatus": "unconfirmed",
+      "mediaStatus": "link_only",
+      "notes": ""
+    },
+    {
+      "id": "compound-02",
+      "bow": "compound",
+      "videoId": "mCklfp0CZvU",
+      "url": "https://youtu.be/mCklfp0CZvU",
+      "sourceType": "youtube",
+      "reviewStatus": "pending_visual_review",
+      "permissionStatus": "unconfirmed",
+      "mediaStatus": "link_only",
+      "notes": ""
+    },
+    {
+      "id": "compound-03",
+      "bow": "compound",
+      "videoId": "K9mleK_JBHs",
+      "url": "https://youtu.be/K9mleK_JBHs",
+      "sourceType": "youtube",
+      "reviewStatus": "pending_visual_review",
+      "permissionStatus": "unconfirmed",
+      "mediaStatus": "link_only",
+      "notes": ""
+    },
+    {
+      "id": "compound-04",
+      "bow": "compound",
+      "videoId": "6LMgthbS4lY",
+      "url": "https://youtu.be/6LMgthbS4lY",
+      "sourceType": "youtube",
+      "reviewStatus": "pending_visual_review",
+      "permissionStatus": "unconfirmed",
+      "mediaStatus": "link_only",
+      "notes": ""
+    },
+    {
+      "id": "compound-05",
+      "bow": "compound",
+      "videoId": "03YZ2LNHt1c",
+      "url": "https://youtu.be/03YZ2LNHt1c",
+      "sourceType": "youtube",
+      "reviewStatus": "pending_visual_review",
+      "permissionStatus": "unconfirmed",
+      "mediaStatus": "link_only",
+      "notes": ""
+    },
+    {
+      "id": "recurve-01",
+      "bow": "recurve",
+      "videoId": "GnE2ms6bA24",
+      "url": "https://youtu.be/GnE2ms6bA24",
+      "sourceType": "youtube",
+      "reviewStatus": "pending_visual_review",
+      "permissionStatus": "unconfirmed",
+      "mediaStatus": "link_only",
+      "notes": ""
+    },
+    {
+      "id": "recurve-02",
+      "bow": "recurve",
+      "videoId": "vdiwHIqRnpw",
+      "url": "https://www.youtube.com/live/vdiwHIqRnpw",
+      "sourceType": "youtube_live",
+      "reviewStatus": "pending_visual_review",
+      "permissionStatus": "unconfirmed",
+      "mediaStatus": "link_only",
+      "notes": "Transmisión en vivo archivada; revisar disponibilidad y duración antes de seleccionar segmentos."
+    },
+    {
+      "id": "recurve-03",
+      "bow": "recurve",
+      "videoId": "U26_tmkZteQ",
+      "url": "https://youtu.be/U26_tmkZteQ",
+      "sourceType": "youtube",
+      "reviewStatus": "pending_visual_review",
+      "permissionStatus": "unconfirmed",
+      "mediaStatus": "link_only",
+      "notes": ""
+    }
+  ]
+}
