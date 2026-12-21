@@ -385,12 +385,20 @@ const PHASE_ANNOTATION_GUIDE={preparation:"Desde la postura estable de preparaci
 async function renderPhaseReview(){
  const root=$("#phase-review");if(!root||!selectedAthlete)return;
  const [allSequences,videoRecords]=await Promise.all([db.byIndex("poseSequences","athleteId",selectedAthlete.id),db.byIndex("sequenceVideos","athleteId",selectedAthlete.id)]);
- const videoSequenceIds=new Set(videoRecords.map(record=>record.sequenceId));
- const sequences=allSequences.filter(s=>s.bow===selectedAthlete.bow).sort((a,b)=>new Date(b.capturedAt)-new Date(a.capturedAt));
+ const videoBySequence=new Map(videoRecords.filter(record=>record?.blob instanceof Blob&&record.blob.size>0).map(record=>[record.sequenceId,record]));
+ const videoSequenceIds=new Set(videoBySequence.keys());
+ // Put playable videos first so the review opens on an actual recording, not
+ // on a newer pose-only sequence. Keep the user's current selection on refresh.
+ const sequences=allSequences.filter(s=>s.bow===selectedAthlete.bow).sort((a,b)=>{
+  const videoOrder=Number(videoSequenceIds.has(b.id))-Number(videoSequenceIds.has(a.id));
+  return videoOrder||new Date(b.capturedAt)-new Date(a.capturedAt);
+ });
  const select=$("#phase-review-sequence"),fields=$("#phase-review-fields"),history=$("#phase-review-history");if(!select||!fields||!history)return;
  const previous=select.value;select.replaceChildren();
  let videoNumber=0;sequences.forEach(s=>{const hasVideo=videoSequenceIds.has(s.id);if(hasVideo)videoNumber++;const label=(hasVideo?"🎥 Video "+videoNumber:"📊 Solo datos")+" · "+dateLabel(s.capturedAt)+" · "+(CAMERA_VIEWS[s.cameraView]?.label||s.cameraView||"Vista desconocida")+" · "+(s.sampleCount||s.frames?.length||0)+" muestras";select.add(new Option(label,s.id));});
- if(sequences.some(s=>s.id===previous))select.value=previous;
+ const previousStillExists=sequences.some(s=>s.id===previous);
+ if(previousStillExists)select.value=previous;
+ else if(sequences.length)select.value=(sequences.find(s=>videoSequenceIds.has(s.id))||sequences[0]).id;
  let revealPrimary=false;
  const renderFields=()=>{
   stopCurrentPosePlayback();
