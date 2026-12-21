@@ -10,8 +10,20 @@ export function calculatePoseMetrics(points,view="lateral-left"){
  const get=i=>points[i],metrics={},conf=[];
  const headAlignment=analyzeHeadAlignment(points,view);Object.assign(metrics,headAlignment.metrics);for(const item of Object.values(headAlignment.metrics))conf.push(item.confidence);
  const add=(key,value,unit,ids)=>{const ps=ids.map(get);if(ps.every(valid)&&Number.isFinite(value)){const confidence=+(ps.reduce((s,p)=>s+(p.visibility??p.presence??0),0)/ps.length).toFixed(2);metrics[key]={value,unit,confidence};conf.push(confidence);}};
- const shoulders=[get(11),get(12)],eyes=[get(2),get(5)];
+ const shoulders=[get(11),get(12)],eyes=[get(2),get(5)],hips=[get(23),get(24)];
  const elbow=(side,s)=>angle(get(s.shoulder),get(s.elbow),get(s.wrist));
+ // Shoulder and pelvic lines are image-plane descriptors. Keep each side separate
+ // so the bow-side shoulder can be reviewed without guessing anatomical laterality.
+ add("leftShoulderHeight",valid(get(11))?get(11).y:NaN,"normalized-y",[11]);
+ add("rightShoulderHeight",valid(get(12))?get(12).y:NaN,"normalized-y",[12]);
+ add("leftShoulderToHipDistance",valid(get(11))&&valid(get(23))?dist(get(11),get(23)):NaN,"normalized-image-distance",[11,23]);
+ add("rightShoulderToHipDistance",valid(get(12))&&valid(get(24))?dist(get(12),get(24)):NaN,"normalized-image-distance",[12,24]);
+ if(hips.every(valid)){
+  add("pelvicLineTilt",lineTilt(...hips),"deg",[23,24]);
+  add("pelvicHeightDifference",Math.abs(hips[0].y-hips[1].y),"normalized-image-height",[23,24]);
+  const shoulderWidth=shoulders.every(valid)?dist(...shoulders):NaN;
+  if(shoulderWidth>0)add("pelvicTiltRelativeToShoulders",lineTilt(...hips)-lineTilt(...shoulders),"deg",[11,12,23,24]);
+ }
  if(view==="lateral-left"||view==="lateral-right"){
   const side=view==="lateral-left"?"left":"right",s=SIDES[side];
   add(`${side}ElbowAngle`,elbow(side,s),"deg",[s.shoulder,s.elbow,s.wrist]);
@@ -27,6 +39,8 @@ export function calculatePoseMetrics(points,view="lateral-left"){
   }
   add("shoulderLineTilt",lineTilt(...shoulders),"deg",[11,12]);
   add("shoulderHeightDifference",Math.abs(get(11).y-get(12).y),"normalized-image-height",[11,12]);
+  add("leftShoulderRelativeHeight",get(11).y-midpoint(...hips).y,"normalized-image-height",[11,23,24]);
+  add("rightShoulderRelativeHeight",get(12).y-midpoint(...hips).y,"normalized-image-height",[12,23,24]);
   add("wristHeightDifference",Math.abs(get(15).y-get(16).y),"normalized-image-height",[15,16]);
   add("eyeHeight",midpoint(...eyes).y,"normalized-y",[2,5]);
  }else{
