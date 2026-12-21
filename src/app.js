@@ -439,9 +439,8 @@ async function renderPhaseReview(){
     let recorder,chunks=[],raf=null,failed=false,finishResolve;
     const waitForEvent=(target,event)=>new Promise((resolve,reject)=>{const done=()=>{cleanup();resolve();},bad=()=>{cleanup();reject(new Error("El navegador no pudo preparar el video."));},cleanup=()=>{target.removeEventListener(event,done);target.removeEventListener("error",bad);};target.addEventListener(event,done,{once:true});target.addEventListener("error",bad,{once:true});});
     try{
-     recordedVideo.pause();recordedVideo.currentTime=startSeconds;
-     if(recordedVideo.readyState<2)await waitForEvent(recordedVideo,"seeked");
-     else await new Promise(resolve=>recordedVideo.addEventListener("seeked",resolve,{once:true}));
+     recordedVideo.pause();
+     if(Math.abs(recordedVideo.currentTime-startSeconds)>0.02){const seeked=waitForEvent(recordedVideo,"seeked");recordedVideo.currentTime=startSeconds;await seeked;}
      recorder=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:6000000});
      recorder.ondataavailable=event=>{if(event.data?.size)chunks.push(event.data);};
      recorder.onerror=()=>{failed=true;};
