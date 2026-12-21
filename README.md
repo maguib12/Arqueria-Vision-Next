@@ -468,3 +468,8 @@ El auditor corrige el conteo de anotaciones por clase: varios objetos de la mism
 Para este proyecto se mantiene la separación por arquero y se recomienda conservar juntos todos los frames de una misma secuencia. La división debe reflejar la generalización que se espera al desplegar el detector; los frames vecinos de un mismo video no deben repartirse al azar entre entrenamiento y validación. La auditoría no detecta duplicados visuales ni certifica calidad de cajas, keypoints, diversidad, precisión o suficiencia estadística. Referencia metodológica: Ultralytics, [Split the Dataset Correctly](https://academy.ultralytics.com/courses/dataset-readiness-for-yolo/split-the-dataset-correctly).
 
 El botón de auditoría no ejecuta entrenamiento ni inferencia y no cambia las etiquetas existentes. La detección automática de arco, cuerda, levas y demás implementos sigue pendiente de pesos entrenados y runtime de inferencia real.
+
+
+## Captura de datos para el detector de implementos
+
+Se añadió [DATA-COLLECTION-GUIDE.md](models/equipment/DATA-COLLECTION-GUIDE.md) con el material que se debe recopilar, vistas, diversidad, protocolo de anotación, privacidad y flujo de entrenamiento/integración. Las cantidades propuestas son metas orientativas para un piloto, no garantías de precisión. Se recomienda separar arqueros y secuencias completas entre train/validation/test y revisar métricas por clase, especialmente para componentes finos.
