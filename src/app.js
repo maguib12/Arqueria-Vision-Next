@@ -1522,7 +1522,7 @@ $("#video-import-save")?.addEventListener("click",async()=>{
 
 
 let equipmentVideoUrl=null,equipmentFrameReady=false,equipmentDragStart=null,equipmentDragCurrent=null,equipmentStore=null,equipmentAnnotations=[],equipmentKeypoints=[],equipmentPointMode=false,equipmentEditingAnnotation=null,equipmentFrameImage=null,equipmentEditGesture=null;
-let equipmentSourceSequence=null,equipmentSourceVideoUrl=null,equipmentSampleFrameUrls=[];
+let equipmentSourceSequence=null,equipmentSourceVideoUrl=null,equipmentSampleFrameUrls=[],equipmentActiveClass=null;
 const equipmentVideo=$("#equipment-annotation-video-preview"),equipmentCanvas=$("#equipment-annotation-canvas"),equipmentContext=equipmentCanvas?.getContext("2d");
 function equipmentFramePoint(event){
  const rect=equipmentCanvas.getBoundingClientRect();
@@ -1574,6 +1574,20 @@ async function renderEquipmentSequenceOptions(){
  });
  if([...select.options].some(option=>option.value===previous))select.value=previous;
 }
+$("#equipment-annotation-class")?.addEventListener("change",event=>{
+ const nextClass=event.target.value;
+ if(!nextClass||nextClass===equipmentActiveClass)return;
+ const previousClass=equipmentActiveClass;
+ equipmentActiveClass=nextClass;
+ equipmentEditingAnnotation=null;
+ equipmentDragStart=equipmentDragCurrent=null;
+ equipmentEditGesture=null;
+ equipmentKeypoints=[];
+ $("#equipment-annotation-point-count").textContent="0 puntos clave";
+ $("#equipment-annotation-save").disabled=!equipmentFrameReady;
+ redrawEquipmentFrame();
+ $("#equipment-annotation-status").textContent="Componente cambiado de "+(EQUIPMENT_CLASS_LABELS[previousClass]||previousClass||"ninguno")+" a "+(EQUIPMENT_CLASS_LABELS[nextClass]||nextClass)+". Se inició una anotación independiente; la etiqueta anterior no se modificará. Dibuja una caja nueva y coloca sus puntos clave.";
+});
 $("#equipment-annotation-use-sequence")?.addEventListener("click",async()=>{
  const sequenceId=$("#equipment-annotation-sequence")?.value;
  if(!sequenceId||!selectedAthlete)return;
@@ -1593,7 +1607,7 @@ async function renderEquipmentAnnotations(){
  const root=$("#equipment-annotation-list");if(!root||!selectedAthlete)return;
  await renderEquipmentSequenceOptions();
  const classSelect=$("#equipment-annotation-class"),allowedClasses=EQUIPMENT_CLASSES[selectedAthlete.bow]||[];
- if(classSelect){const previous=classSelect.value;classSelect.replaceChildren(...allowedClasses.map(key=>{const option=document.createElement("option");option.value=key;option.textContent=EQUIPMENT_CLASS_LABELS[key]||key;return option;}));classSelect.value=allowedClasses.includes(previous)?previous:allowedClasses[0];}
+ if(classSelect){const previous=classSelect.value;classSelect.replaceChildren(...allowedClasses.map(key=>{const option=document.createElement("option");option.value=key;option.textContent=EQUIPMENT_CLASS_LABELS[key]||key;return option;}));classSelect.value=allowedClasses.includes(previous)?previous:allowedClasses[0];equipmentActiveClass=classSelect.value;}
  equipmentStore=new EquipmentAnnotationStore(selectedAthlete.bow);
  equipmentAnnotations=(await equipmentStore.list(selectedAthlete.id)).sort((a,b)=>(a.timestampMs||0)-(b.timestampMs||0));
  root.replaceChildren();
@@ -1709,7 +1723,7 @@ $("#equipment-annotation-save")?.addEventListener("click",async()=>{
     objects:original.objects.map((item,index)=>index===0?{...item,class:$("#equipment-annotation-class").value,box,keypoints:equipmentKeypoints.map(point=>({...point}))}:item),
     review:{...original.review,annotatorId,status:"draft",updatedAt:new Date().toISOString(),revision:(original.review.revision||0)+1}};
   }else{
-   const imageCanvas=document.createElement("canvas");imageCanvas.width=equipmentCanvas.width;imageCanvas.height=equipmentCanvas.height;imageCanvas.getContext("2d").drawImage(equipmentVideo,0,0,imageCanvas.width,imageCanvas.height);
+   const imageCanvas=document.createElement("canvas");imageCanvas.width=equipmentCanvas.width;imageCanvas.height=equipmentCanvas.height;imageCanvas.getContext("2d").drawImage(equipmentFrameImage||equipmentVideo,0,0,imageCanvas.width,imageCanvas.height);
    const timestampMs=Math.round(equipmentVideo.currentTime*1000);
    const sequenceFrames=equipmentSourceSequence?.frames||[];
    const frameIndex=equipmentSourceSequence?findNearestSequenceFrameIndex(sequenceFrames,timestampMs):null;
