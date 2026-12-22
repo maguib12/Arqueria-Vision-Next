@@ -31,3 +31,8 @@ test("rejects an incremental video with an incorrect SHA-256",async()=>{
 test("rejects a malformed SHA-256 value",async()=>{
  await assert.rejects(()=>decodeSyncDeltaVideos(delta(Uint8Array.from([1,2,3]),{videoSha256:"invalid"})),/huella SHA-256/);
 });
+test("computes and stores a SHA-256 fingerprint when an incoming video has none",async()=>{
+ const bytes=Uint8Array.from([9,8,7,6]);
+ const result=await decodeSyncDeltaVideos(delta(bytes));
+ assert.equal(result[0].record.videoSha256,await hash(bytes));
+});
