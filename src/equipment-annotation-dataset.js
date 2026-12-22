@@ -70,7 +70,7 @@ export function createEquipmentAnnotation({bow,athleteId,sequenceId,frameIndex,t
 }
 export function buildEquipmentTrainingExport(annotations,{bow,partition,exportedAt=new Date().toISOString()}={}){
  if(!EQUIPMENT_CLASSES[bow])throw new TypeError("Modalidad de arco no válida.");
- if(!["train","validation","test"].includes(partition))throw new TypeError("Partición inválida.");
+ if(!["train","validation","test","quarantine"].includes(partition))throw new TypeError("Partición inválida.");
  const selected=(annotations||[]).filter(a=>a?.bow===bow);
  const reports=selected.map(annotation=>({id:annotation.id,...validateEquipmentAnnotation(annotation)}));
  const blocked=reports.filter(r=>r.status==="blocked");
@@ -78,7 +78,7 @@ export function buildEquipmentTrainingExport(annotations,{bow,partition,exported
  if(blocked.length)throw new Error("Exportación bloqueada: hay "+blocked.length+" anotación(es) inválida(s).");
  const approved=selected.filter(a=>a.review?.status==="approved");
  return{format:"arqueria-vision-equipment-annotations",formatVersion:2,schemaVersion:2,exportedAt,bow,partition,
-  splitUnit:"athlete",classes:[...EQUIPMENT_CLASSES[bow]],annotations:approved,
+  splitUnit:partition==="quarantine"?"external-video-session":"athlete",classes:[...EQUIPMENT_CLASSES[bow]],annotations:approved,
   manifest:{annotationCount:approved.length,reviewRequiredCount:pending.length,sequenceCount:new Set(approved.map(a=>a.sequenceId)).size,athleteCount:new Set(approved.map(a=>a.athleteId)).size},
   limitations:["Only human-approved annotations are included as training labels.","Boxes and keypoints are normalized 2D image coordinates; they are not physical measurements.","Recurvo and compound datasets must be exported and trained separately.","This export does not include images; image assets must be packaged separately with stable IDs."]};
 }
@@ -138,17 +138,21 @@ export function auditEquipmentDataset(annotations, { bow } = {}) {
  */
 export function buildEquipmentTrainingPackage(annotations,{bow,partition,exportedAt=new Date().toISOString(),sourceVideos=[]}={}){
  const base=buildEquipmentTrainingExport(annotations,{bow,partition,exportedAt});
- const assets=[],assetIds=new Set(),missing=[],sourceVideoBySequence=new Map();
+ const assets=[],assetIds=new Set(),missing=[],sourceVideoBySequenceAndAthlete=new Map();
  for(const video of sourceVideos||[]){
   if(!video?.sequenceId||!video?.athleteId||typeof video.videoSha256!=="string"||!/^[a-f0-9]{64}$/i.test(video.videoSha256))continue;
-  sourceVideoBySequence.set(video.sequenceId,video);
+  const key=JSON.stringify([video.sequenceId,video.athleteId]);
+  const hash=video.videoSha256.toLowerCase();
+  const existing=sourceVideoBySequenceAndAthlete.get(key);
+  if(existing&&existing.videoSha256.toLowerCase()!==hash){sourceVideoBySequenceAndAthlete.set(key,{conflict:true});continue;}
+  if(!existing)sourceVideoBySequenceAndAthlete.set(key,video);
  }
  const linkedSourceIds=new Set(),missingSource=[];
  const packaged=base.annotations.map(annotation=>{
   const dataUrl=annotation.image?.assetDataUrl;
-  const video=sourceVideoBySequence.get(annotation.sequenceId);
-  const sourceMatches=video&&video.athleteId===annotation.athleteId;
-  const sourceVideo=sourceMatches?{id:"sha256:"+video.videoSha256.toLowerCase(),sha256:video.videoSha256.toLowerCase(),mimeType:video.mimeType||null,size:Number.isFinite(video.size)?video.size:null,durationMs:Number.isFinite(video.durationMs)?video.durationMs:null}:null;
+  const sourceRecord=sourceVideoBySequenceAndAthlete.get(JSON.stringify([annotation.sequenceId,annotation.athleteId]));
+  const video=sourceRecord&&!sourceRecord.conflict?sourceRecord:null;
+  const sourceVideo=video?{id:"sha256:"+video.videoSha256.toLowerCase(),sha256:video.videoSha256.toLowerCase(),mimeType:video.mimeType||null,size:Number.isFinite(video.size)?video.size:null,durationMs:Number.isFinite(video.durationMs)?video.durationMs:null}:null;
   if(sourceVideo)linkedSourceIds.add(sourceVideo.id);else missingSource.push(annotation.id);
   if(typeof dataUrl!=="string"||!/^data:image\/(jpeg|png|webp);base64,/i.test(dataUrl)){
    missing.push(annotation.image?.id||annotation.id);
@@ -170,7 +174,5 @@ export function buildEquipmentTrainingPackage(annotations,{bow,partition,exporte
  * after grouping by source video and recording session.
  */
 export function buildEquipmentQuarantinePackage(annotations,{bow,exportedAt=new Date().toISOString(),sourceVideos=[]}={}){
- const payload=buildEquipmentTrainingPackage(annotations,{bow,partition:"train",exportedAt,sourceVideos});
- const {partition:discardedPartition,splitUnit:discardedSplitUnit,...rest}=payload;
- return {...rest,partition:"quarantine",splitUnit:"external-video-session"};
+ return buildEquipmentTrainingPackage(annotations,{bow,partition:"quarantine",exportedAt,sourceVideos});
 }
