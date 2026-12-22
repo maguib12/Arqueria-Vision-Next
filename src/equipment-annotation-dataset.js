@@ -163,3 +163,14 @@ export function buildEquipmentTrainingPackage(annotations,{bow,partition,exporte
  return {...base,annotations:packaged,assets,manifest:{...base.manifest,assetCount:assets.length,missingAssetCount:missing.length,sourceVideoCount:linkedSourceIds.size,missingSourceVideoCount:missingSource.length},missingAssets:missing,missingSourceVideos:missingSource,
   limitations:[...base.limitations.filter(item=>!item.startsWith("This export does not include images")), "Image bytes are embedded as base64 data URLs in the assets array; convert them to files before training if required by the training pipeline.", "Annotations without stored image bytes remain listed in missingAssets and must be reacquired before training.", "Source-video provenance contains only a SHA-256 fingerprint and technical metadata; original videos and local file paths are never embedded.", "Annotations without a verified matching source-video record remain listed in missingSourceVideos and are not assigned fabricated provenance."]};
 }
+
+/**
+ * Exports approved equipment annotations to quarantine.
+ * The external pipeline, not the app, assigns train/validation/test splits
+ * after grouping by source video and recording session.
+ */
+export function buildEquipmentQuarantinePackage(annotations,{bow,exportedAt=new Date().toISOString(),sourceVideos=[]}={}){
+ const payload=buildEquipmentTrainingPackage(annotations,{bow,partition:"train",exportedAt,sourceVideos});
+ const {partition:discardedPartition,splitUnit:discardedSplitUnit,...rest}=payload;
+ return {...rest,partition:"quarantine",splitUnit:"external-video-session"};
+}
