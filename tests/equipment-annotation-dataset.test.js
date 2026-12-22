@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,buildEquipmentTrainingPackage,findNearestSequenceFrameIndex,auditEquipmentDataset,EQUIPMENT_CLASSES} from "../src/equipment-annotation-dataset.js";
+import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,buildEquipmentTrainingPackage,buildEquipmentQuarantinePackage,findNearestSequenceFrameIndex,auditEquipmentDataset,EQUIPMENT_CLASSES} from "../src/equipment-annotation-dataset.js";
 const make=(bow="recurvo",status="approved")=>createEquipmentAnnotation({bow,athleteId:"ath-1",sequenceId:"seq-1",frameIndex:12,timestampMs:400,view:"lateral-left",
  image:{id:"frame-12",width:1920,height:1080},annotatorId:"coach-1",status,
  objects:[{id:"obj-1",class:"string",box:{x1:.2,y1:.1,x2:.8,y2:.9},keypoints:[{name:"nock",x:.3,y:.4,visibility:"visible"},{name:"tip",x:.7,y:.6,visibility:"visible"}]}]});
@@ -154,4 +154,15 @@ test("training package refuses source-video provenance with wrong athlete or inv
  assert.equal(payload.manifest.sourceVideoCount,0);assert.equal(payload.manifest.missingSourceVideoCount,1);
  assert.deepEqual(payload.missingSourceVideos,[annotation.id]);
  assert.equal(payload.annotations[0].sourceVideo,null);
+});
+
+test("quarantine package defers train validation and test split to external video-session pipeline",()=>{
+ const annotation=make("recurvo");annotation.image.assetDataUrl="data:image/jpeg;base64,/9j/4AAQ";
+ const hash="b".repeat(64);
+ const payload=buildEquipmentQuarantinePackage([annotation],{bow:"recurvo",sourceVideos:[{sequenceId:"seq-1",athleteId:"ath-1",videoSha256:hash,mimeType:"video/mp4",size:4096,durationMs:12000}]});
+ assert.equal(payload.partition,"quarantine");
+ assert.equal(payload.splitUnit,"external-video-session");
+ assert.equal(payload.annotations.length,1);
+ assert.equal(payload.manifest.sourceVideoCount,1);
+ assert.equal(Object.hasOwn(payload,"splitUnit")&&payload.splitUnit==="athlete",false);
 });
