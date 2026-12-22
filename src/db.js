@@ -196,6 +196,9 @@ export class ArcheryDB{
   });
  }
 
+ async getSyncConflict(conflictId){
+  return this.get("syncConflicts",conflictId);
+ }
  async listSyncConflicts(){
   const rows=await this.getAll("syncConflicts");
   return rows.filter(row=>row.status!=="resolved").sort((a,b)=>Date.parse(b.detectedAt)-Date.parse(a.detectedAt));
