@@ -1927,7 +1927,7 @@ $("#equipment-annotation-export")?.addEventListener("click",async()=>{
   const payload=buildEquipmentTrainingPackage(rows,{bow:selectedAthlete.bow,partition,sourceVideos});
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
   link.href=url;link.download="arqueria-equipment-"+selectedAthlete.bow+"-"+partition+".json";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
-  $("#equipment-annotation-status").textContent="Paquete preparado: "+payload.manifest.annotationCount+" etiquetas aprobadas, "+payload.manifest.assetCount+" imágenes incluidas y "+payload.manifest.missingAssetCount+" imágenes faltantes.";
+  $("#equipment-annotation-status").textContent="Paquete preparado: "+payload.manifest.annotationCount+" etiquetas aprobadas, "+payload.manifest.assetCount+" imágenes incluidas, "+payload.manifest.sourceVideoCount+" videos fuente verificados y "+payload.manifest.missingSourceVideoCount+" anotaciones sin trazabilidad de video.";
  }catch(error){$("#equipment-annotation-status").textContent="No se pudo exportar: "+error.message;}
 });
 
