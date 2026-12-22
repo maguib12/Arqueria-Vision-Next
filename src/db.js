@@ -173,10 +173,15 @@ export class ArcheryDB{
       t.objectStore(name).put(row);
       recordSyncChange(t,name,entityId(name,row),"upsert");
      }
-     for(const conflict of plan.conflicts)t.objectStore("syncConflicts").add({
-      sourceDeviceId,sourceChangeId:conflict.incoming.changeId,store:conflict.store,entityId:conflict.id,
-      operation:conflict.operation,reason:conflict.reason,incoming:conflict.incoming,detectedAt:new Date().toISOString()
-     });
+     for(const conflict of plan.conflicts){
+      const row={sourceDeviceId,sourceChangeId:conflict.incoming.changeId,store:conflict.store,entityId:conflict.id,
+       operation:conflict.operation,reason:conflict.reason,incoming:conflict.incoming,detectedAt:new Date().toISOString()};
+      if(conflict.store==="sequenceVideos"){
+       const local=(localData.sequenceVideos||[]).find(video=>video.sequenceId===conflict.id);
+       if(local)row.localSnapshot=local;
+      }
+      t.objectStore("syncConflicts").add(row);
+     }
      t.objectStore("syncCursors").put({deviceId:sourceDeviceId,lastChangeId:plan.nextCursor,lastSyncAt:new Date().toISOString()});
      result={...plan.summary,conflicts:plan.conflicts,alreadyApplied:false,lastChangeId:plan.nextCursor};
     }catch(error){fail(error);}
