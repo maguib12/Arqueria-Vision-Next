@@ -203,6 +203,10 @@ export class ArcheryDB{
   const rows=await this.getAll("syncConflicts");
   return rows.filter(row=>row.status!=="resolved").sort((a,b)=>Date.parse(b.detectedAt)-Date.parse(a.detectedAt));
  }
+ async listSyncConflictHistory(){
+  const rows=await this.getAll("syncConflicts");
+  return rows.sort((a,b)=>Date.parse(b.resolvedAt||b.detectedAt)-Date.parse(a.resolvedAt||a.detectedAt));
+ }
  async resolveSyncConflict(conflictId,resolution){
   if(!Number.isSafeInteger(conflictId)||conflictId<1)throw new TypeError("Identificador de conflicto inválido.");
   if(!["keep-local","accept-remote"].includes(resolution))throw new TypeError("Resolución de conflicto no válida.");
