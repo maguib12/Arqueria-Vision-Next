@@ -166,3 +166,33 @@ test("quarantine package defers train validation and test split to external vide
  assert.equal(payload.manifest.sourceVideoCount,1);
  assert.equal(Object.hasOwn(payload,"splitUnit")&&payload.splitUnit==="athlete",false);
 });
+
+test("source video lookup is isolated by sequence and athlete",()=>{
+ const first=make("recurvo");first.athleteId="ath-1";
+ const second=make("recurvo");second.id="ann-ath-2";second.athleteId="ath-2";second.objects[0].id="obj-ath-2";
+ const hash1="c".repeat(64),hash2="d".repeat(64);
+ const payload=buildEquipmentQuarantinePackage([first,second],{bow:"recurvo",sourceVideos:[
+  {sequenceId:"seq-1",athleteId:"ath-1",videoSha256:hash1},
+  {sequenceId:"seq-1",athleteId:"ath-2",videoSha256:hash2}
+ ]});
+ assert.equal(payload.manifest.sourceVideoCount,2);
+ assert.equal(payload.annotations[0].sourceVideo.sha256,hash1);
+ assert.equal(payload.annotations[1].sourceVideo.sha256,hash2);
+});
+test("conflicting hashes for the same sequence and athlete remain unlinked",()=>{
+ const annotation=make("compuesto"),hash1="e".repeat(64),hash2="f".repeat(64);
+ const payload=buildEquipmentQuarantinePackage([annotation],{bow:"compuesto",sourceVideos:[
+  {sequenceId:"seq-1",athleteId:"ath-1",videoSha256:hash1},
+  {sequenceId:"seq-1",athleteId:"ath-1",videoSha256:hash2}
+ ]});
+ assert.equal(payload.manifest.sourceVideoCount,0);
+ assert.equal(payload.manifest.missingSourceVideoCount,1);
+ assert.equal(payload.annotations[0].sourceVideo,null);
+});
+test("quarantine export is generated directly without assigning a training split",()=>{
+ const annotation=make("recurvo");
+ const payload=buildEquipmentQuarantinePackage([annotation],{bow:"recurvo"});
+ assert.equal(payload.partition,"quarantine");
+ assert.equal(payload.splitUnit,"external-video-session");
+ assert.equal(payload.manifest.annotationCount,1);
+});
