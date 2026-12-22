@@ -150,7 +150,7 @@ export function buildEquipmentTrainingPackage(annotations,{bow,partition,exporte
   const sourceMatches=video&&video.athleteId===annotation.athleteId;
   const sourceVideo=sourceMatches?{id:"sha256:"+video.videoSha256.toLowerCase(),sha256:video.videoSha256.toLowerCase(),mimeType:video.mimeType||null,size:Number.isFinite(video.size)?video.size:null,durationMs:Number.isFinite(video.durationMs)?video.durationMs:null}:null;
   if(sourceVideo)linkedSourceIds.add(sourceVideo.id);else missingSource.push(annotation.id);
-  if(typeof dataUrl!=="string"||!/^data:image\\/(jpeg|png|webp);base64,/i.test(dataUrl)){
+  if(typeof dataUrl!=="string"||!/^data:image\/(jpeg|png|webp);base64,/i.test(dataUrl)){
    missing.push(annotation.image?.id||annotation.id);
    return {...annotation,sourceVideo,image:{...annotation.image,assetId:annotation.image?.id||annotation.id,assetIncluded:false,assetDataUrl:undefined}};
   }
