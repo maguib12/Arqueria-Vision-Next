@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,buildEquipmentTrainingPackage,findNearestSequenceFrameIndex,auditEquipmentDataset,EQUIPMENT_CLASSES} from "../src/equipment-annotation-dataset.js";
+import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,buildEquipmentTrainingPackage,buildEquipmentQuarantinePackage,findNearestSequenceFrameIndex,auditEquipmentDataset,EQUIPMENT_CLASSES} from "../src/equipment-annotation-dataset.js";
 const make=(bow="recurvo",status="approved")=>createEquipmentAnnotation({bow,athleteId:"ath-1",sequenceId:"seq-1",frameIndex:12,timestampMs:400,view:"lateral-left",
  image:{id:"frame-12",width:1920,height:1080},annotatorId:"coach-1",status,
  objects:[{id:"obj-1",class:"string",box:{x1:.2,y1:.1,x2:.8,y2:.9},keypoints:[{name:"nock",x:.3,y:.4,visibility:"visible"},{name:"tip",x:.7,y:.6,visibility:"visible"}]}]});
@@ -136,4 +136,71 @@ test("auditor no cuenta dos objetos de la misma clase como dos anotaciones",()=>
  const report=auditEquipmentDataset([first],{bow:"compuesto"});
  assert.equal(report.classes.string.approvedObjects,2);
  assert.equal(report.classes.string.approvedAnnotations,1);
+});
+
+
+test("training package links annotation to verified source-video fingerprint without embedding video",()=>{
+ const annotation=make("recurvo");annotation.image.assetDataUrl="data:image/jpeg;base64,/9j/4AAQ";
+ const hash="a".repeat(64);
+ const payload=buildEquipmentTrainingPackage([annotation],{bow:"recurvo",partition:"train",sourceVideos:[{sequenceId:"seq-1",athleteId:"ath-1",videoSha256:hash,mimeType:"video/mp4",size:4096,durationMs:12000}]});
+ assert.equal(payload.manifest.sourceVideoCount,1);assert.equal(payload.manifest.missingSourceVideoCount,0);
+ assert.deepEqual(payload.annotations[0].sourceVideo,{id:"sha256:"+hash,sha256:hash,mimeType:"video/mp4",size:4096,durationMs:12000});
+ assert.equal(JSON.stringify(payload).includes("blobDataUrl"),false);
+ assert.equal(JSON.stringify(payload).includes("filePath"),false);
+});
+test("training package refuses source-video provenance with wrong athlete or invalid hash",()=>{
+ const annotation=make("compuesto");
+ const payload=buildEquipmentTrainingPackage([annotation],{bow:"compuesto",partition:"test",sourceVideos:[{sequenceId:"seq-1",athleteId:"ath-other",videoSha256:"not-a-hash"}]});
+ assert.equal(payload.manifest.sourceVideoCount,0);assert.equal(payload.manifest.missingSourceVideoCount,1);
+ assert.deepEqual(payload.missingSourceVideos,[annotation.id]);
+ assert.equal(payload.annotations[0].sourceVideo,null);
+});
+
+test("quarantine package defers train validation and test split to external video-session pipeline",()=>{
+ const annotation=make("recurvo");annotation.image.assetDataUrl="data:image/jpeg;base64,/9j/4AAQ";
+ const hash="b".repeat(64);
+ const payload=buildEquipmentQuarantinePackage([annotation],{bow:"recurvo",sourceVideos:[{sequenceId:"seq-1",athleteId:"ath-1",videoSha256:hash,mimeType:"video/mp4",size:4096,durationMs:12000}]});
+ assert.equal(payload.partition,"quarantine");
+ assert.equal(payload.splitUnit,"external-video-session");
+ assert.equal(payload.annotations.length,1);
+ assert.equal(payload.manifest.sourceVideoCount,1);
+ assert.equal(Object.hasOwn(payload,"splitUnit")&&payload.splitUnit==="athlete",false);
+});
+
+test("source video lookup is isolated by sequence and athlete",()=>{
+ const first=make("recurvo");first.athleteId="ath-1";
+ const second=make("recurvo");second.id="ann-ath-2";second.athleteId="ath-2";second.objects[0].id="obj-ath-2";
+ const hash1="c".repeat(64),hash2="d".repeat(64);
+ const payload=buildEquipmentQuarantinePackage([first,second],{bow:"recurvo",sourceVideos:[
+  {sequenceId:"seq-1",athleteId:"ath-1",videoSha256:hash1},
+  {sequenceId:"seq-1",athleteId:"ath-2",videoSha256:hash2}
+ ]});
+ assert.equal(payload.manifest.sourceVideoCount,2);
+ assert.equal(payload.annotations[0].sourceVideo.sha256,hash1);
+ assert.equal(payload.annotations[1].sourceVideo.sha256,hash2);
+});
+test("three or more conflicting source-video records do not throw and remain unlinked",()=>{
+ const annotation=make("compuesto"),hashes=["1","2","3"].map(char=>char.repeat(64));
+ const payload=buildEquipmentQuarantinePackage([annotation],{bow:"compuesto",sourceVideos:hashes.map(videoSha256=>({sequenceId:"seq-1",athleteId:"ath-1",videoSha256}))});
+ assert.equal(payload.manifest.sourceVideoCount,0);
+ assert.equal(payload.manifest.missingSourceVideoCount,1);
+ assert.equal(payload.annotations[0].sourceVideo,null);
+});
+
+test("conflicting hashes for the same sequence and athlete remain unlinked",()=>{
+ const annotation=make("compuesto"),hash1="e".repeat(64),hash2="f".repeat(64);
+ const payload=buildEquipmentQuarantinePackage([annotation],{bow:"compuesto",sourceVideos:[
+  {sequenceId:"seq-1",athleteId:"ath-1",videoSha256:hash1},
+  {sequenceId:"seq-1",athleteId:"ath-1",videoSha256:hash2}
+ ]});
+ assert.equal(payload.manifest.sourceVideoCount,0);
+ assert.equal(payload.manifest.missingSourceVideoCount,1);
+ assert.equal(payload.annotations[0].sourceVideo,null);
+});
+test("quarantine export is generated directly without assigning a training split",()=>{
+ const annotation=make("recurvo");
+ const payload=buildEquipmentQuarantinePackage([annotation],{bow:"recurvo"});
+ assert.equal(payload.partition,"quarantine");
+ assert.equal(payload.splitUnit,"external-video-session");
+ assert.equal(payload.manifest.annotationCount,1);
 });

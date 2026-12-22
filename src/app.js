@@ -15,7 +15,7 @@ import { compareShotConsistency } from "./shot-consistency.js";
 import { analyzeAthleteProgression } from "./athlete-progression.js";
 import { readDeviceProfile } from "./device-adaptation.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
-import { createEquipmentAnnotation, findNearestSequenceFrameIndex, buildEquipmentTrainingPackage, auditEquipmentDataset } from "./equipment-annotation-dataset.js";
+import { createEquipmentAnnotation, findNearestSequenceFrameIndex, buildEquipmentTrainingPackage, buildEquipmentQuarantinePackage, auditEquipmentDataset } from "./equipment-annotation-dataset.js";
 import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS, EQUIPMENT_CLASSES } from "./equipment-annotation-store.js";
 import { summarizeEquipmentModelProgress } from "./equipment-model-progress.js";
 import { sampleLocalVideoFrames } from "./equipment-video-ingest.js";
@@ -1912,13 +1912,22 @@ $("#equipment-annotation-audit")?.addEventListener("click",async()=>{
 });
 $("#equipment-annotation-export")?.addEventListener("click",async()=>{
  if(!selectedAthlete||!equipmentStore)return;
- const partition=$("#equipment-annotation-partition").value;
  try{
-  const rows=(await equipmentStore.list(selectedAthlete.id)).filter(a=>a.datasetPartition===partition);
-  const payload=buildEquipmentTrainingPackage(rows,{bow:selectedAthlete.bow,partition});
+  const rows=await equipmentStore.list(selectedAthlete.id);
+  const sequenceIds=[...new Set(rows.map(row=>row.sequenceId).filter(Boolean))];
+  const sourceVideos=[];
+  for(const sequenceId of sequenceIds){
+   const [sequence,video]=await Promise.all([db.get("poseSequences",sequenceId),db.get("sequenceVideos",sequenceId)]);
+   if(!sequence||!video||sequence.athleteId!==selectedAthlete.id||video.athleteId!==selectedAthlete.id)continue;
+   const videoHash=video.videoSha256;
+   if(typeof videoHash!=="string"||!/^[a-f0-9]{64}$/i.test(videoHash))continue;
+   if(sequence.videoSha256!=null&&(typeof sequence.videoSha256!=="string"||!/^[a-f0-9]{64}$/i.test(sequence.videoSha256)||sequence.videoSha256.toLowerCase()!==videoHash.toLowerCase()))continue;
+   sourceVideos.push({sequenceId,athleteId:video.athleteId,videoSha256:videoHash,mimeType:video.mimeType||null,size:video.size,durationMs:video.durationMs});
+  }
+  const payload=buildEquipmentQuarantinePackage(rows,{bow:selectedAthlete.bow,sourceVideos});
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
-  link.href=url;link.download="arqueria-equipment-"+selectedAthlete.bow+"-"+partition+".json";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
-  $("#equipment-annotation-status").textContent="Paquete preparado: "+payload.manifest.annotationCount+" etiquetas aprobadas, "+payload.manifest.assetCount+" imágenes incluidas y "+payload.manifest.missingAssetCount+" imágenes faltantes.";
+  link.href=url;link.download="arqueria-equipment-"+selectedAthlete.bow+"-quarantine.json";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  $("#equipment-annotation-status").textContent="Paquete de cuarentena preparado: "+payload.manifest.annotationCount+" etiquetas aprobadas, "+payload.manifest.assetCount+" imágenes incluidas, "+payload.manifest.sourceVideoCount+" videos fuente verificados y "+payload.manifest.missingSourceVideoCount+" anotaciones sin trazabilidad de video.";
  }catch(error){$("#equipment-annotation-status").textContent="No se pudo exportar: "+error.message;}
 });
 
