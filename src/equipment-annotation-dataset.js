@@ -144,6 +144,7 @@ export function buildEquipmentTrainingPackage(annotations,{bow,partition,exporte
   const key=JSON.stringify([video.sequenceId,video.athleteId]);
   const hash=video.videoSha256.toLowerCase();
   const existing=sourceVideoBySequenceAndAthlete.get(key);
+  if(existing?.conflict)continue;
   if(existing&&existing.videoSha256.toLowerCase()!==hash){sourceVideoBySequenceAndAthlete.set(key,{conflict:true});continue;}
   if(!existing)sourceVideoBySequenceAndAthlete.set(key,video);
  }
