@@ -1922,7 +1922,7 @@ $("#equipment-annotation-export")?.addEventListener("click",async()=>{
    if(!sequence||!video||sequence.athleteId!==selectedAthlete.id||video.athleteId!==selectedAthlete.id)continue;
    const videoHash=video.videoSha256;
    if(typeof videoHash!=="string"||!/^[a-f0-9]{64}$/i.test(videoHash))continue;
-   if(sequence.videoSha256&&sequence.videoSha256.toLowerCase()!==videoHash.toLowerCase())continue;
+   if(sequence.videoSha256!=null&&(typeof sequence.videoSha256!=="string"||!/^[a-f0-9]{64}$/i.test(sequence.videoSha256)||sequence.videoSha256.toLowerCase()!==videoHash.toLowerCase()))continue;
    sourceVideos.push({sequenceId,athleteId:video.athleteId,videoSha256:videoHash,mimeType:video.mimeType||null,size:video.size,durationMs:video.durationMs});
   }
   const payload=buildEquipmentTrainingPackage(rows,{bow:selectedAthlete.bow,partition,sourceVideos});
