@@ -1915,7 +1915,16 @@ $("#equipment-annotation-export")?.addEventListener("click",async()=>{
  const partition=$("#equipment-annotation-partition").value;
  try{
   const rows=(await equipmentStore.list(selectedAthlete.id)).filter(a=>a.datasetPartition===partition);
-  const payload=buildEquipmentTrainingPackage(rows,{bow:selectedAthlete.bow,partition});
+  const sequenceIds=[...new Set(rows.map(row=>row.sequenceId).filter(Boolean))];
+  const sourceVideos=[];
+  for(const sequenceId of sequenceIds){
+   const [sequence,video]=await Promise.all([db.get("poseSequences",sequenceId),db.get("sequenceVideos",sequenceId)]);
+   if(!sequence||!video||sequence.athleteId!==selectedAthlete.id||video.athleteId!==selectedAthlete.id)continue;
+   const sequenceHash=sequence.videoSha256,videoHash=video.videoSha256;
+   if(typeof sequenceHash!=="string"||!/^[a-f0-9]{64}$/i.test(sequenceHash)||typeof videoHash!=="string"||sequenceHash.toLowerCase()!==videoHash.toLowerCase())continue;
+   sourceVideos.push({sequenceId,athleteId:video.athleteId,videoSha256:videoHash,mimeType:video.mimeType||null,size:video.size,durationMs:video.durationMs});
+  }
+  const payload=buildEquipmentTrainingPackage(rows,{bow:selectedAthlete.bow,partition,sourceVideos});
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
   link.href=url;link.download="arqueria-equipment-"+selectedAthlete.bow+"-"+partition+".json";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
   $("#equipment-annotation-status").textContent="Paquete preparado: "+payload.manifest.annotationCount+" etiquetas aprobadas, "+payload.manifest.assetCount+" imágenes incluidas y "+payload.manifest.missingAssetCount+" imágenes faltantes.";
