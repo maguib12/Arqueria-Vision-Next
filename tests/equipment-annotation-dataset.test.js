@@ -137,3 +137,21 @@ test("auditor no cuenta dos objetos de la misma clase como dos anotaciones",()=>
  assert.equal(report.classes.string.approvedObjects,2);
  assert.equal(report.classes.string.approvedAnnotations,1);
 });
+
+
+test("training package links annotation to verified source-video fingerprint without embedding video",()=>{
+ const annotation=make("recurvo");annotation.image.assetDataUrl="data:image/jpeg;base64,/9j/4AAQ";
+ const hash="a".repeat(64);
+ const payload=buildEquipmentTrainingPackage([annotation],{bow:"recurvo",partition:"train",sourceVideos:[{sequenceId:"seq-1",athleteId:"ath-1",videoSha256:hash,mimeType:"video/mp4",size:4096,durationMs:12000}]});
+ assert.equal(payload.manifest.sourceVideoCount,1);assert.equal(payload.manifest.missingSourceVideoCount,0);
+ assert.deepEqual(payload.annotations[0].sourceVideo,{id:"sha256:"+hash,sha256:hash,mimeType:"video/mp4",size:4096,durationMs:12000});
+ assert.equal(JSON.stringify(payload).includes("blobDataUrl"),false);
+ assert.equal(JSON.stringify(payload).includes("filePath"),false);
+});
+test("training package refuses source-video provenance with wrong athlete or invalid hash",()=>{
+ const annotation=make("compuesto");
+ const payload=buildEquipmentTrainingPackage([annotation],{bow:"compuesto",partition:"test",sourceVideos:[{sequenceId:"seq-1",athleteId:"ath-other",videoSha256:"not-a-hash"}]});
+ assert.equal(payload.manifest.sourceVideoCount,0);assert.equal(payload.manifest.missingSourceVideoCount,1);
+ assert.deepEqual(payload.missingSourceVideos,[annotation.id]);
+ assert.equal(payload.annotations[0].sourceVideo,null);
+});
