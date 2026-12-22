@@ -1920,8 +1920,9 @@ $("#equipment-annotation-export")?.addEventListener("click",async()=>{
   for(const sequenceId of sequenceIds){
    const [sequence,video]=await Promise.all([db.get("poseSequences",sequenceId),db.get("sequenceVideos",sequenceId)]);
    if(!sequence||!video||sequence.athleteId!==selectedAthlete.id||video.athleteId!==selectedAthlete.id)continue;
-   const sequenceHash=sequence.videoSha256,videoHash=video.videoSha256;
-   if(typeof sequenceHash!=="string"||!/^[a-f0-9]{64}$/i.test(sequenceHash)||typeof videoHash!=="string"||sequenceHash.toLowerCase()!==videoHash.toLowerCase())continue;
+   const videoHash=video.videoSha256;
+   if(typeof videoHash!=="string"||!/^[a-f0-9]{64}$/i.test(videoHash))continue;
+   if(sequence.videoSha256&&sequence.videoSha256.toLowerCase()!==videoHash.toLowerCase())continue;
    sourceVideos.push({sequenceId,athleteId:video.athleteId,videoSha256:videoHash,mimeType:video.mimeType||null,size:video.size,durationMs:video.durationMs});
   }
   const payload=buildEquipmentTrainingPackage(rows,{bow:selectedAthlete.bow,partition,sourceVideos});
