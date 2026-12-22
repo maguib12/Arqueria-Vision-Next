@@ -1967,12 +1967,32 @@ async function renderSyncConflicts(){
   const details=document.createElement("p");details.textContent="Registro: "+conflict.entityId+" · Dispositivo origen: "+conflict.sourceDeviceId+" · Motivo: "+(conflict.reason==="local-record-exists"?"el registro local existe": "el registro local tiene contenido diferente")+".";
   const incoming=document.createElement("p");const record=conflict.incoming?.record;const preview=record?(record.name||record.title||record.athleteName||"Registro recibido"):"El origen solicita eliminar este registro.";incoming.textContent="Versión recibida: "+preview;
   const actions=document.createElement("div");actions.className="sync-conflict-actions";
+  if(conflict.store==="sequenceVideos"&&conflict.localSnapshot?.blob instanceof Blob&&record?.blob instanceof Blob){
+   const note=document.createElement("p");note.className="muted";note.textContent="Las dos versiones del video están preservadas. Descarga cualquiera antes de resolver el conflicto.";
+   const localDownload=document.createElement("button");localDownload.type="button";localDownload.className="button button-secondary";localDownload.textContent="Descargar video local";localDownload.dataset.downloadConflict=String(conflict.conflictId);localDownload.dataset.videoVersion="local";
+   const remoteDownload=document.createElement("button");remoteDownload.type="button";remoteDownload.className="button button-secondary";remoteDownload.textContent="Descargar video recibido";remoteDownload.dataset.downloadConflict=String(conflict.conflictId);remoteDownload.dataset.videoVersion="remote";
+   actions.append(note,localDownload,remoteDownload);
+  }
   const keep=document.createElement("button");keep.type="button";keep.className="button button-secondary";keep.textContent="Conservar versión local";keep.dataset.conflictId=String(conflict.conflictId);keep.dataset.resolution="keep-local";
   const accept=document.createElement("button");accept.type="button";accept.className="button button-primary";accept.textContent=conflict.operation==="delete"?"Aceptar eliminación":"Aceptar versión recibida";accept.dataset.conflictId=String(conflict.conflictId);accept.dataset.resolution="accept-remote";
   actions.append(keep,accept);card.append(heading,details,incoming,actions);list.append(card);
  }
 }
 $("#sync-conflicts-list")?.addEventListener("click",async event=>{
+ const downloadButton=event.target.closest("button[data-download-conflict]");
+ if(downloadButton){
+  downloadButton.disabled=true;
+  try{
+   const conflict=await db.getSyncConflict(Number(downloadButton.dataset.downloadConflict));
+   const blob=downloadButton.dataset.videoVersion==="local"?conflict?.localSnapshot?.blob:conflict?.incoming?.record?.blob;
+   if(!(blob instanceof Blob)||!blob.size)throw new Error("La versión de video no está disponible.");
+   const url=URL.createObjectURL(blob),link=document.createElement("a");
+   link.href=url;link.download="arqueria-conflicto-"+conflict.entityId+"-"+downloadButton.dataset.videoVersion+".mp4";
+   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }catch(error){toast("No se pudo descargar el video: "+error.message);}
+  finally{downloadButton.disabled=false;}
+  return;
+ }
  const button=event.target.closest("button[data-conflict-id]");if(!button)return;
  const id=Number(button.dataset.conflictId),resolution=button.dataset.resolution;
  if(resolution==="accept-remote"&&!confirm("Esta acción reemplazará o eliminará el registro local en conflicto. ¿Confirmas?"))return;
