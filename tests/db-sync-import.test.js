@@ -129,3 +129,31 @@ test("concurrent duplicate imports are serialized and applied only once",async()
  assert.equal(database.data.syncChanges.length,1);
  assert.equal(database.calls.length,2);
 });
+
+
+test("preserves local and incoming Blob snapshots when a video sync conflict is detected",async()=>{
+ const localBlob=new Blob(["video-local"],{type:"video/mp4"});
+ const remoteBlob=new Blob(["video-remoto"],{type:"video/mp4"});
+ const hash=async blob=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",await blob.arrayBuffer()))].map(x=>x.toString(16).padStart(2,"0")).join("");
+ const localVideo={sequenceId:"sequence-1",athleteId:"athlete-1",blob:localBlob,size:localBlob.size,mimeType:"video/mp4",videoSha256:await hash(localBlob)};
+ const database=makeSerializedDatabase({
+  athletes:[{id:"athlete-1",name:"Arquero"}],
+  poseSequences:[{id:"sequence-1",athleteId:"athlete-1",frames:[]}],
+  sequenceVideos:[localVideo]
+ });
+ const event={changeId:1,store:"sequenceVideos",entityId:"sequence-1",operation:"upsert",changedAt:"2026-12-21T12:00:00.000Z",deviceId:"device-source"};
+ const dataUrl="data:video/mp4;base64,"+Buffer.from(await remoteBlob.arrayBuffer()).toString("base64");
+ const delta={format:"arqueria-vision-sync-delta",version:1,deviceId:"device-source",
+  cursor:{after:0,through:1,changes:[event]},
+  upserts:{athletes:[],sessions:[],shots:[],poseSequences:[],sequenceVideos:[{...event,record:{sequenceId:"sequence-1",athleteId:"athlete-1",size:remoteBlob.size,mimeType:"video/mp4",videoSha256:await hash(remoteBlob),blobDataUrl:dataUrl}}]},
+  deletes:[]};
+ const db=new ArcheryDB();db.promise=Promise.resolve(database);
+ const result=await db.importSyncDelta(delta);
+ assert.equal(result.conflictCount,1);
+ const conflict=database.data.syncConflicts[0];
+ assert.ok(conflict.localSnapshot.blob instanceof Blob);
+ assert.equal(await conflict.localSnapshot.blob.text(),"video-local");
+ assert.ok(conflict.incoming.record.blob instanceof Blob);
+ assert.equal(await conflict.incoming.record.blob.text(),"video-remoto");
+ assert.equal(database.data.sequenceVideos[0].videoSha256,localVideo.videoSha256);
+});
