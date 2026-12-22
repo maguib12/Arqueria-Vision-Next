@@ -179,6 +179,14 @@ test("source video lookup is isolated by sequence and athlete",()=>{
  assert.equal(payload.annotations[0].sourceVideo.sha256,hash1);
  assert.equal(payload.annotations[1].sourceVideo.sha256,hash2);
 });
+test("three or more conflicting source-video records do not throw and remain unlinked",()=>{
+ const annotation=make("compuesto"),hashes=["1","2","3"].map(char=>char.repeat(64));
+ const payload=buildEquipmentQuarantinePackage([annotation],{bow:"compuesto",sourceVideos:hashes.map(videoSha256=>({sequenceId:"seq-1",athleteId:"ath-1",videoSha256}))});
+ assert.equal(payload.manifest.sourceVideoCount,0);
+ assert.equal(payload.manifest.missingSourceVideoCount,1);
+ assert.equal(payload.annotations[0].sourceVideo,null);
+});
+
 test("conflicting hashes for the same sequence and athlete remain unlinked",()=>{
  const annotation=make("compuesto"),hash1="e".repeat(64),hash2="f".repeat(64);
  const payload=buildEquipmentQuarantinePackage([annotation],{bow:"compuesto",sourceVideos:[
