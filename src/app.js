@@ -1958,9 +1958,33 @@ $("#refresh-sync-status")?.addEventListener("click",async event=>{
  try{await renderSyncStatus();}catch(error){toast("No se pudo actualizar el estado: "+error.message);}
  finally{button.disabled=false;}
 });
+async function renderSyncConflictHistory(){
+ const list=$("#sync-conflict-history-list"),empty=$("#sync-conflict-history-empty");if(!list||!empty)return;
+ const rows=(await db.listSyncConflictHistory()).filter(row=>row.status==="resolved");
+ list.replaceChildren();empty.hidden=rows.length>0;
+ for(const conflict of rows){
+  const card=document.createElement("article");card.className="sync-conflict-card";
+  const heading=document.createElement("h4");heading.textContent="Resuelto · "+conflict.store+" · "+conflict.entityId;
+  const details=document.createElement("p");details.className="muted";
+  details.textContent=(conflict.resolution==="accept-remote"?"Se aceptó la versión recibida":"Se conservó la versión local")+" · "+new Date(conflict.resolvedAt||conflict.detectedAt).toLocaleString();
+  card.append(heading,details);
+  if(conflict.store==="sequenceVideos"){
+   const actions=document.createElement("div");actions.className="sync-conflict-actions";
+   for(const [version,label] of [["local","Descargar versión local"],["remote","Descargar versión recibida"]]){
+    const blob=version==="local"?conflict.localSnapshot?.blob:conflict.incoming?.record?.blob;
+    if(!(blob instanceof Blob)||!blob.size)continue;
+    const button=document.createElement("button");button.type="button";button.className="button button-secondary";
+    button.textContent=label;button.dataset.downloadConflict=String(conflict.conflictId);button.dataset.videoVersion=version;actions.append(button);
+   }
+   if(actions.childElementCount)card.append(actions);
+  }
+  list.append(card);
+ }
+}
 async function renderSyncConflicts(){
  const list=$("#sync-conflicts-list"),empty=$("#sync-conflicts-empty");if(!list||!empty)return;
- const conflicts=await db.listSyncConflicts();list.replaceChildren();empty.hidden=conflicts.length>0;
+ const conflicts=await db.listSyncConflicts();
+ await renderSyncConflictHistory();list.replaceChildren();empty.hidden=conflicts.length>0;
  for(const conflict of conflicts){
   const card=document.createElement("article");card.className="sync-conflict-card";
   const heading=document.createElement("h4");heading.textContent=(conflict.operation==="delete"?"Eliminación recibida":"Versiones diferentes")+" · "+conflict.store;
