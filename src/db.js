@@ -116,6 +116,25 @@ export class ArcheryDB{
   return{format:"arqueria-vision-sync-delta",version:1,deviceId:currentDeviceId(),generatedAt:new Date().toISOString(),cursor:compact,upserts,deletes};
  }
 
+ async backfillLegacyVideoFingerprints(){
+  const videos=await this.getAll("sequenceVideos");
+  const updates=[];
+  for(const video of videos){
+   if(typeof video.videoSha256==="string"&&/^[a-f0-9]{64}$/i.test(video.videoSha256))continue;
+   if(!(video.blob instanceof Blob)||video.blob.size<=0)continue;
+   updates.push({...video,size:video.blob.size,mimeType:video.mimeType||video.blob.type||"video/mp4",videoSha256:await sha256Blob(video.blob)});
+  }
+  if(!updates.length)return 0;
+  const d=await this.open();
+  await new Promise((resolve,reject)=>{
+   const t=d.transaction("sequenceVideos","readwrite");
+   for(const video of updates)t.objectStore("sequenceVideos").put(video);
+   t.oncomplete=resolve;
+   t.onerror=()=>reject(t.error||new Error("No se pudieron actualizar las huellas de videos antiguos."));
+   t.onabort=()=>reject(t.error||new Error("La actualización de huellas fue cancelada."));
+  });
+  return updates.length;
+ }
  async importSyncDelta(delta){
   const sourceDeviceId=delta?.deviceId;
   const prepared={...delta,upserts:{...delta?.upserts}};
