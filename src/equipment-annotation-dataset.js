@@ -116,7 +116,7 @@ export function auditEquipmentDataset(annotations, { bow } = {}) {
  if (!EQUIPMENT_CLASSES[bow]) throw new TypeError("Modalidad de arco no válida.");
  const selected = (annotations || []).filter(item => item?.bow === bow);
  const median=values=>values.length?(values.length%2?values[(values.length-1)/2]:(values[values.length/2-1]+values[values.length/2])/2):null;
- const classStats = Object.fromEntries(EQUIPMENT_CLASSES[bow].map(component => [component, { totalObjects:0, approvedObjects:0, approvedAnnotations:0, athletes:[], sequences:[], views:[], viewCounts:{} }]));
+ const classStats = Object.fromEntries(EQUIPMENT_CLASSES[bow].map(component => [component, { totalObjects:0, approvedObjects:0, approvedAnnotations:0, athletes:[], sequences:[], views:[], viewCounts:{}, athleteObjectCounts:{}, sequenceObjectCounts:{} }]));
  const athletePartitions = new Map(), invalid = [], unassignedApproved = [];
  const partitionCounts = { train:0, validation:0, test:0, unassigned:0 };
  let approvedAnnotationCount = 0;
@@ -142,6 +142,8 @@ export function auditEquipmentDataset(annotations, { bow } = {}) {
     if(!stat.sequences.includes(annotation.sequenceId)) stat.sequences.push(annotation.sequenceId);
     if(!stat.views.includes(annotation.view)) stat.views.push(annotation.view);
     stat.viewCounts[annotation.view]=(stat.viewCounts[annotation.view]||0)+1;
+    stat.athleteObjectCounts[annotation.athleteId]=(stat.athleteObjectCounts[annotation.athleteId]||0)+1;
+    stat.sequenceObjectCounts[annotation.sequenceId]=(stat.sequenceObjectCounts[annotation.sequenceId]||0)+1;
    }
   }
  }
@@ -153,6 +155,8 @@ export function auditEquipmentDataset(annotations, { bow } = {}) {
  for(const stat of Object.values(classStats)) {
   stat.athleteCount=stat.athletes.length; stat.sequenceCount=stat.sequences.length; stat.viewCoverage=[...stat.views].sort();
   stat.viewCounts=Object.fromEntries(Object.entries(stat.viewCounts).sort(([a],[b])=>a.localeCompare(b)));
+  stat.athleteObjectCounts=Object.fromEntries(Object.entries(stat.athleteObjectCounts).sort((a,b)=>b[1]-a[1]));
+  stat.sequenceObjectCounts=Object.fromEntries(Object.entries(stat.sequenceObjectCounts).sort((a,b)=>b[1]-a[1]));
   delete stat.athletes; delete stat.sequences; delete stat.views;
  }
  const approvedClassCounts=Object.values(classStats).map(stat=>stat.approvedObjects).sort((a,b)=>a-b);
