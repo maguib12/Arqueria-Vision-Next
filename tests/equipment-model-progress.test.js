@@ -9,7 +9,7 @@ const annotation = (component, status = "approved", athleteId = "archer-1") => c
   annotatorId: "coach", status,
   objects: [{ id: "object-" + component + "-" + athleteId, class: component,
     box: { x1: .1, y1: .1, x2: .8, y2: .8 },
-    keypoints: [{ name: "inicio", x: .2, y: .2, visibility: "visible" }, { name: "fin", x: .7, y: .7, visibility: "visible" }] }]
+    keypoints: [{ name: "upper-tip", x: .2, y: .2, visibility: "visible" }, { name: "lower-tip", x: .7, y: .7, visibility: "visible" }] }]
 });
 
 test("inicia en cero sin etiquetas aprobadas y nunca afirma entrenamiento sin pesos y runtime", () => {
