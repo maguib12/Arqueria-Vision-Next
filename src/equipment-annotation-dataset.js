@@ -3,6 +3,7 @@
  * Annotations are ground-truth candidates only after review; this module does
  * not generate detections and does not certify label accuracy.
  */
+import { validateEquipmentEndpoints } from "./equipment-annotation-editor.js";
 export const EQUIPMENT_CLASSES=Object.freeze({
  recurvo:Object.freeze(["string","upperLimb","lowerLimb","riser","grip","arrow","arrowRest","nockingPoint","stabilizer","longStabilizer","sideStabilizer","sight","clicker","plunger","fingerTab","stringServing"]),
  compuesto:Object.freeze(["string","upperLimb","lowerLimb","riser","grip","arrow","arrowRest","nockingPoint","stabilizer","longStabilizer","sideStabilizer","upperCable","lowerCable","upperCam","lowerCam","sight","peepSight","dLoop","releaseAid","cableGuard","cableSlide","idlerWheel","limbBolt","stringServing"])
@@ -26,11 +27,14 @@ export function validateEquipmentAnnotation(annotation){
   if(!box(object?.box))errors.push("invalid-normalized-box:"+String(object?.id));
   if(!Array.isArray(object?.keypoints)||object.keypoints.length<2)errors.push("insufficient-keypoints:"+String(object?.id));
   else {
+   const endpointReport=validateEquipmentEndpoints(object?.class,object.keypoints);
+   if(!endpointReport.valid)warnings.push("missing-required-equipment-endpoints:"+String(object?.id)+":"+endpointReport.missing.join("|"));
    const keypointNames=new Set();
    for(const keypoint of object.keypoints){
     if(!keypoint||typeof keypoint.name!=="string"||!keypoint.name.trim()||!point(keypoint)||!["visible","occluded","not-visible"].includes(keypoint.visibility))errors.push("invalid-keypoint:"+String(object?.id));
     if(keypoint?.name&&keypointNames.has(keypoint.name))errors.push("duplicate-keypoint-name:"+String(object?.id)+":"+keypoint.name);
     if(point(keypoint)&&box(object?.box)&&(keypoint.x<object.box.x1||keypoint.x>object.box.x2||keypoint.y<object.box.y1||keypoint.y>object.box.y2))warnings.push("keypoint-outside-object-box:"+String(object.id)+":"+String(keypoint.name));
+    if(keypoint?.visibility==="not-visible"&&point(keypoint))warnings.push("not-visible-keypoint-has-coordinate:"+String(object.id)+":"+String(keypoint.name));
     keypointNames.add(keypoint?.name);
    }
   }
