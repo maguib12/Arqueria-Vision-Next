@@ -252,3 +252,12 @@ test("sparse temporal frame mapping requires human confirmation before quarantin
  payload=buildEquipmentQuarantinePackage([annotation],{bow:"recurvo"});
  assert.equal(payload.annotations.length,1);
 });
+
+test("keypoints outside the normalized object box require review without being treated as invalid coordinates",()=>{
+ const annotation=make("recurvo");
+ annotation.objects[0].keypoints[0].x=0.1;
+ const report=validateEquipmentAnnotation(annotation);
+ assert.equal(report.status,"review");
+ assert.ok(report.warnings.includes("keypoint-outside-object-box:obj-1:nock"));
+ assert.equal(report.errors.length,0);
+});
