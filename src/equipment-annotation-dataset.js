@@ -163,6 +163,33 @@ export function auditEquipmentDataset(annotations, { bow } = {}) {
  * Original frame data URLs are moved into an assets collection and referenced
  * by stable image IDs. Missing frame bytes are reported, never fabricated.
  */
+
+/**
+ * Descriptive integrity check for a pose sequence and its optional source video.
+ * The gap threshold is configurable and is not a universal quality criterion.
+ */
+export function auditSequenceIntegrity(sequence,{videoRecord=null,gapThresholdMs=null}={}){
+ const frames=Array.isArray(sequence?.frames)?sequence.frames:[];
+ const timestamps=frames.map(frame=>frame?.timestampMs);
+ const finite=timestamps.filter(Number.isFinite);
+ let nonIncreasingCount=0,duplicateTimestampCount=0,largeGapCount=0;
+ const gaps=[];
+ for(let index=1;index<timestamps.length;index++){
+  const previous=timestamps[index-1],current=timestamps[index];
+  if(!Number.isFinite(previous)||!Number.isFinite(current))continue;
+  const delta=current-previous;
+  if(delta===0)duplicateTimestampCount++;
+  if(delta<=0)nonIncreasingCount++;
+  if(delta>0){gaps.push(delta);if(Number.isFinite(gapThresholdMs)&&delta>gapThresholdMs)largeGapCount++;}
+ }
+ const expectedHash=sequence?.videoSha256,actualHash=videoRecord?.videoSha256;
+ const validHash=value=>typeof value==="string"&&/^[a-f0-9]{64}$/i.test(value);
+ const hashStatus=!validHash(expectedHash)||!validHash(actualHash)?"unverified":expectedHash.toLowerCase()===actualHash.toLowerCase()?"match":"mismatch";
+ const duration=Number.isFinite(sequence?.videoDurationMs)?sequence.videoDurationMs:(Number.isFinite(videoRecord?.durationMs)?videoRecord.durationMs:null);
+ const lastRelative=finite.length&&Number.isFinite(timestamps[0])?finite.at(-1)-timestamps[0]:null;
+ return {sequenceId:sequence?.id||null,frameCount:frames.length,invalidTimestampCount:timestamps.length-finite.length,nonIncreasingCount,duplicateTimestampCount,largeGapCount,gapThresholdMs:Number.isFinite(gapThresholdMs)?gapThresholdMs:null,gapMaxMs:gaps.length?Math.max(...gaps):null,videoDurationMs:duration,lastFrameRelativeMs:lastRelative,videoRecordPresent:!!videoRecord,videoBlobPresent:typeof Blob!=="undefined"&&videoRecord?.blob instanceof Blob&&videoRecord.blob.size>0,hashStatus,issues:[...(timestamps.length-finite.length?["invalid-timestamps"]:[]),...(nonIncreasingCount?["non-increasing-timestamps"]:[]),...(largeGapCount?["large-timestamp-gaps"]:[]),...(hashStatus==="mismatch"?["video-hash-mismatch"]:[]),...(!videoRecord?["missing-video-record"]:[]) ]};
+}
+
 export function buildEquipmentTrainingPackage(annotations,{bow,partition,exportedAt=new Date().toISOString(),sourceVideos=[]}={}){
  const base=buildEquipmentTrainingExport(annotations,{bow,partition,exportedAt});
  const assets=[],assetById=new Map(),missing=[],sourceVideoBySequenceAndAthlete=new Map();
