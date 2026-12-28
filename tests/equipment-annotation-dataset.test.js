@@ -238,3 +238,17 @@ test("nearest pose-frame mapping exposes temporal offset without hiding sparse m
  assert.deepEqual(findNearestSequenceFrame(frames,900),{index:2,deltaMs:700,relativeTimestampMs:200});
  assert.equal(findNearestSequenceFrame(frames,-1),null);
 });
+
+test("sparse temporal frame mapping requires human confirmation before quarantine export",()=>{
+ const annotation=make("recurvo");
+ annotation.frameMapping={method:"nearest-pose-sample",deltaMs:700,relativePoseTimestampMs:200,reviewRequired:true};
+ assert.equal(validateEquipmentAnnotation(annotation).status,"review");
+ let payload=buildEquipmentQuarantinePackage([annotation],{bow:"recurvo"});
+ assert.equal(payload.annotations.length,0);
+ assert.equal(payload.manifest.reviewRequiredCount,1);
+ annotation.frameMapping.reviewedAt="2026-12-28T00:00:00.000Z";
+ annotation.frameMapping.reviewedBy="coach-1";
+ assert.equal(validateEquipmentAnnotation(annotation).status,"ready");
+ payload=buildEquipmentQuarantinePackage([annotation],{bow:"recurvo"});
+ assert.equal(payload.annotations.length,1);
+});
