@@ -1913,6 +1913,11 @@ $("#equipment-annotation-audit")?.addEventListener("click",async()=>{
   const table=document.createElement("ul");
   for(const [key,stat] of Object.entries(report.classes)){if(!stat.totalObjects)continue;const item=document.createElement("li");item.textContent=(EQUIPMENT_CLASS_LABELS[key]||key)+": "+stat.approvedObjects+" objetos aprobados en "+stat.approvedAnnotations+" anotaciones · "+stat.athleteCount+" arqueros · vistas: "+(stat.viewCoverage.join(", ")||"sin dato");table.append(item);}
   reportRoot.append(table);
+  const quality=report.imageQuality,area=quality.boxAreaSummary;
+  const qualityTitle=document.createElement("strong");qualityTitle.textContent="Calidad de imágenes y cajas (estadística descriptiva)";reportRoot.append(qualityTitle);
+  const qualitySummary=document.createElement("p");qualitySummary.textContent="Imágenes con dimensiones válidas: "+quality.dimensionCount+" · Imágenes sin bytes exportables: "+quality.missingImageBytesCount+" · Grupos de contenido idéntico: "+quality.exactDuplicateContentGroups.length;reportRoot.append(qualitySummary);
+  const areaSummary=document.createElement("p");areaSummary.textContent="Área de cajas normalizada: "+area.count+" · mínima: "+(area.min??"sin dato")+" · mediana: "+(area.median??"sin dato")+" · máxima: "+(area.max??"sin dato")+". Bandas: <1% "+area.distribution.under1Percent+", 1–5% "+area.distribution.oneToFivePercent+", 5–20% "+area.distribution.fiveToTwentyPercent+", ≥20% "+area.distribution.twentyPercentOrMore+".";reportRoot.append(areaSummary);
+  const qualityNote=document.createElement("p");qualityNote.className="muted";qualityNote.textContent="Las bandas de área son descriptivas, no umbrales de descarte. Los duplicados detectados son bytes idénticos; imágenes visualmente parecidas requieren revisión perceptual.";reportRoot.append(qualityNote);
   status.textContent="Auditoría local terminada. No certifica calidad visual ni rendimiento del futuro detector.";
  }catch(error){status.textContent="No se pudo auditar el conjunto: "+error.message;}
 });
