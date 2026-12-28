@@ -368,3 +368,17 @@ test("dataset audit reports class balance and camera-view coverage descriptively
  assert.equal(report.viewCoverage.counts["lateral-left"],1);
  assert.equal(report.viewCoverage.counts["lateral-right"],1);
 });
+
+test("dataset audit reports per-class view gaps, athlete-session coverage and small-object pixel bands",()=>{
+ const first=make("recurvo");first.image.width=1000;first.image.height=800;first.datasetPartition="train";
+ const second=make("recurvo");second.id="ann-small";second.sequenceId="seq-2";second.view="lateral-right";second.image.width=1000;second.image.height=800;
+ second.objects[0].id="obj-small";second.objects[0].box={x1:.1,y1:.1,x2:.11,y2:.11};
+ const report=auditEquipmentDataset([first,second],{bow:"recurvo"});
+ assert.equal(report.version,4);
+ assert.deepEqual(report.perClassViewCoverage.string.presentViews,["lateral-left","lateral-right"]);
+ assert.deepEqual(report.perClassViewCoverage.string.missingViews,["frontal","superior"]);
+ assert.equal(report.athleteSessionStats.length,2);
+ assert.equal(report.imageQuality.smallObjectAudit.measuredObjectCount,2);
+ assert.equal(report.imageQuality.smallObjectAudit.bands.under8px,1);
+ assert.equal(report.imageQuality.smallObjectAudit.examples[0].objectId,"obj-small");
+});
