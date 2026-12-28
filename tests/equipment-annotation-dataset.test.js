@@ -284,7 +284,7 @@ test("dataset audit summarizes temporal mapping gaps and human confirmations",()
  const reviewed=make("recurvo");reviewed.id="ann-reviewed";reviewed.sequenceId="seq-reviewed";reviewed.frameMapping={method:"nearest-pose-sample",deltaMs:40,relativePoseTimestampMs:600,reviewRequired:true,reviewedAt:"2026-12-28T00:00:00.000Z"};
  const unavailable=make("recurvo");unavailable.id="ann-unavailable";unavailable.sequenceId="seq-unavailable";unavailable.frameMapping={method:"unavailable",deltaMs:null,relativePoseTimestampMs:null,reviewRequired:true};
  const report=auditEquipmentDataset([pending,reviewed,unavailable],{bow:"recurvo"});
- assert.deepEqual(report.temporalMappingAudit,{mappedCount:3,unavailableCount:1,reviewPendingCount:1,reviewedCount:1,deltaCount:2,deltaMedianMs:130,deltaMaxMs:220});
+ assert.deepEqual(report.temporalMappingAudit,{mappedCount:3,unavailableCount:1,reviewPendingCount:2,reviewedCount:1,deltaCount:2,deltaMedianMs:130,deltaMaxMs:220});
 });
 
 test("sequence integrity audit detects timestamp disorder, gaps and video hash mismatch",()=>{
@@ -351,7 +351,7 @@ test("dataset audit reports class balance and camera-view coverage descriptively
  const second=make("recurvo");second.id="ann-lateral-right";second.sequenceId="seq-2";second.view="lateral-right";second.objects[0].id="obj-right";
  second.objects.push({...second.objects[0],id:"obj-riser",class:"riser"});
  const report=auditEquipmentDataset([first,second],{bow:"recurvo"});
- assert.equal(report.version,3);
+ assert.equal(report.version,4);
  assert.equal(report.classBalance.classCount,16);
  assert.equal(report.classBalance.classesWithApprovedObjects,2);
  assert.equal(report.classBalance.classesWithoutApprovedObjects,14);
@@ -372,7 +372,7 @@ test("dataset audit reports class balance and camera-view coverage descriptively
 test("dataset audit reports per-class view gaps, athlete-session coverage and small-object pixel bands",()=>{
  const first=make("recurvo");first.image.width=1000;first.image.height=800;first.datasetPartition="train";
  const second=make("recurvo");second.id="ann-small";second.sequenceId="seq-2";second.view="lateral-right";second.image.width=1000;second.image.height=800;
- second.objects[0].id="obj-small";second.objects[0].box={x1:.1,y1:.1,x2:.105,y2:.10625};
+ second.objects[0].id="obj-small";second.objects[0].box={x1:.1,y1:.1,x2:.105,y2:.10625};second.objects[0].keypoints=[{name:"upper-tip",x:.101,y:.101,visibility:"visible"},{name:"lower-tip",x:.104,y:.105,visibility:"visible"}];
  const report=auditEquipmentDataset([first,second],{bow:"recurvo"});
  assert.equal(report.version,4);
  assert.deepEqual(report.perClassViewCoverage.string.presentViews,["lateral-left","lateral-right"]);
