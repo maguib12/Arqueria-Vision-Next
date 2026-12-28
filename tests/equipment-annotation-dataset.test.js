@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,buildEquipmentTrainingPackage,buildEquipmentQuarantinePackage,findNearestSequenceFrameIndex,auditEquipmentDataset,EQUIPMENT_CLASSES} from "../src/equipment-annotation-dataset.js";
+import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,buildEquipmentTrainingPackage,buildEquipmentQuarantinePackage,findNearestSequenceFrameIndex,findNearestSequenceFrame,auditEquipmentDataset,EQUIPMENT_CLASSES} from "../src/equipment-annotation-dataset.js";
 const make=(bow="recurvo",status="approved")=>createEquipmentAnnotation({bow,athleteId:"ath-1",sequenceId:"seq-1",frameIndex:12,timestampMs:400,view:"lateral-left",
  image:{id:"frame-12",width:1920,height:1080},annotatorId:"coach-1",status,
  objects:[{id:"obj-1",class:"string",box:{x1:.2,y1:.1,x2:.8,y2:.9},keypoints:[{name:"nock",x:.3,y:.4,visibility:"visible"},{name:"tip",x:.7,y:.6,visibility:"visible"}]}]});
@@ -230,4 +230,11 @@ test("training package deduplicates a repeated image asset ID only when bytes ma
  const payload=buildEquipmentTrainingPackage([first,second],{bow:"recurvo",partition:"quarantine"});
  assert.equal(payload.manifest.assetCount,1);
  assert.equal(payload.annotations.length,2);
+});
+
+test("nearest pose-frame mapping exposes temporal offset without hiding sparse matches",()=>{
+ const frames=[{timestampMs:82000},{timestampMs:82100},{timestampMs:82200}];
+ assert.deepEqual(findNearestSequenceFrame(frames,145),{index:1,deltaMs:45,relativeTimestampMs:100});
+ assert.deepEqual(findNearestSequenceFrame(frames,900),{index:2,deltaMs:700,relativeTimestampMs:200});
+ assert.equal(findNearestSequenceFrame(frames,-1),null);
 });
