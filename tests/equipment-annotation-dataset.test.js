@@ -204,3 +204,13 @@ test("quarantine export is generated directly without assigning a training split
  assert.equal(payload.splitUnit,"external-video-session");
  assert.equal(payload.manifest.annotationCount,1);
 });
+
+test("quarantine export excludes approved annotations that still carry validation warnings",()=>{
+ const annotation=make("recurvo");
+ annotation.objects[0].occluded=true;
+ const payload=buildEquipmentQuarantinePackage([annotation],{bow:"recurvo"});
+ assert.equal(validateEquipmentAnnotation(annotation).status,"review");
+ assert.equal(payload.annotations.length,0);
+ assert.equal(payload.manifest.annotationCount,0);
+ assert.equal(payload.manifest.reviewRequiredCount,1);
+});
