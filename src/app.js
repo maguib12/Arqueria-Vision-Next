@@ -1921,7 +1921,15 @@ $("#equipment-annotation-audit")?.addEventListener("click",async()=>{
     const [sequence,video]=await Promise.all([db.get("poseSequences",sequenceId),db.get("sequenceVideos",sequenceId)]);
     if(!sequence){sequenceAudits.push({sequenceId,missingSequence:true});continue;}
     const interval=Number.isFinite(sequence.sampleIntervalMs)&&sequence.sampleIntervalMs>0?sequence.sampleIntervalMs:100;
-    sequenceAudits.push(auditSequenceIntegrity(sequence,{videoRecord:video||null,gapThresholdMs:interval*2.5}));
+    let verifiedVideo=video||null;
+    if(video?.blob instanceof Blob&&video.blob.size>0&&globalThis.crypto?.subtle){
+     try{
+      const digest=await crypto.subtle.digest("SHA-256",await video.blob.arrayBuffer());
+      const actualHash=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
+      verifiedVideo={...video,videoSha256:actualHash};
+     }catch(error){console.warn("No se pudo verificar SHA-256 del video "+sequenceId,error);}
+    }
+    sequenceAudits.push(auditSequenceIntegrity(sequence,{videoRecord:verifiedVideo,gapThresholdMs:interval*2.5}));
    }
    const sequenceTitle=document.createElement("strong");sequenceTitle.textContent="Integridad de secuencias de video y pose";reportRoot.append(sequenceTitle);
    const sequenceSummary=document.createElement("p");sequenceSummary.textContent="Secuencias auditadas: "+sequenceAudits.length+" · Sin registro de secuencia: "+sequenceAudits.filter(item=>item.missingSequence).length+" · Tiempos inválidos: "+sequenceAudits.reduce((n,item)=>n+(item.invalidTimestampCount||0),0)+" · Tiempos repetidos: "+sequenceAudits.reduce((n,item)=>n+(item.duplicateTimestampCount||0),0)+" · Orden temporal no creciente: "+sequenceAudits.reduce((n,item)=>n+(item.nonIncreasingCount||0),0)+" · Saltos grandes: "+sequenceAudits.reduce((n,item)=>n+(item.largeGapCount||0),0)+" · Hash discordante: "+sequenceAudits.filter(item=>item.hashStatus==="mismatch").length+" · Video ausente: "+sequenceAudits.filter(item=>item.videoRecordPresent===false).length+".";reportRoot.append(sequenceSummary);
