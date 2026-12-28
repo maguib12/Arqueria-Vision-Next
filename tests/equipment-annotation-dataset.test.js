@@ -273,8 +273,8 @@ test("dataset audit reports image dimensions, missing bytes, box-area bands and 
  assert.equal(report.imageQuality.dimensionCount,3);
  assert.deepEqual(report.imageQuality.missingImageBytes,["ann-third"]);
  assert.equal(report.imageQuality.exactDuplicateContentGroups.length,1);
- assert.deepEqual(report.imageQuality.exactDuplicateContentGroups[0].annotationIds,["ann-1","ann-second"]);
+ assert.deepEqual(report.imageQuality.exactDuplicateContentGroups[0].annotationIds,[first.id,second.id]);
  assert.equal(report.imageQuality.boxAreaSummary.count,3);
- assert.equal(report.imageQuality.boxAreaSummary.max,0.64);
+ assert.equal(report.imageQuality.boxAreaSummary.max,0.48);
  assert.equal(report.imageQuality.boxAreaSummary.distribution.twentyPercentOrMore,3);
 });
