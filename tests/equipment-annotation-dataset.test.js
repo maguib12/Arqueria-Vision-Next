@@ -214,3 +214,20 @@ test("quarantine export excludes approved annotations that still carry validatio
  assert.equal(payload.manifest.annotationCount,0);
  assert.equal(payload.manifest.reviewRequiredCount,1);
 });
+
+
+test("training package rejects reused image asset IDs with different frame bytes",()=>{
+ const first=make("recurvo"),second=make("recurvo");
+ second.id="ann-second";second.sequenceId="seq-2";second.image.assetDataUrl="data:image/jpeg;base64,/9j/DIFFERENT";
+ first.image.assetDataUrl="data:image/jpeg;base64,/9j/4AAQ";
+ assert.throws(()=>buildEquipmentTrainingPackage([first,second],{bow:"recurvo",partition:"quarantine"}),/Conflicto de imagen/);
+});
+test("training package deduplicates a repeated image asset ID only when bytes match",()=>{
+ const first=make("recurvo"),second=make("recurvo");
+ second.id="ann-second";second.sequenceId="seq-2";
+ first.image.assetDataUrl="data:image/jpeg;base64,/9j/4AAQ";
+ second.image.assetDataUrl=first.image.assetDataUrl;
+ const payload=buildEquipmentTrainingPackage([first,second],{bow:"recurvo",partition:"quarantine"});
+ assert.equal(payload.manifest.assetCount,1);
+ assert.equal(payload.annotations.length,2);
+});
