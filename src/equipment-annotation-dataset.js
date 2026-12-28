@@ -138,7 +138,7 @@ export function auditEquipmentDataset(annotations, { bow } = {}) {
  */
 export function buildEquipmentTrainingPackage(annotations,{bow,partition,exportedAt=new Date().toISOString(),sourceVideos=[]}={}){
  const base=buildEquipmentTrainingExport(annotations,{bow,partition,exportedAt});
- const assets=[],assetIds=new Set(),missing=[],sourceVideoBySequenceAndAthlete=new Map();
+ const assets=[],assetById=new Map(),missing=[],sourceVideoBySequenceAndAthlete=new Map();
  for(const video of sourceVideos||[]){
   if(!video?.sequenceId||!video?.athleteId||typeof video.videoSha256!=="string"||!/^[a-f0-9]{64}$/i.test(video.videoSha256))continue;
   const key=JSON.stringify([video.sequenceId,video.athleteId]);
@@ -160,7 +160,9 @@ export function buildEquipmentTrainingPackage(annotations,{bow,partition,exporte
    return {...annotation,sourceVideo,image:{...annotation.image,assetId:annotation.image?.id||annotation.id,assetIncluded:false,assetDataUrl:undefined}};
   }
   const assetId=annotation.image.id;
-  if(!assetIds.has(assetId)){assets.push({id:assetId,mimeType:dataUrl.slice(5,dataUrl.indexOf(";")),dataUrl});assetIds.add(assetId);}
+  const existingAsset=assetById.get(assetId);
+   if(existingAsset&&existingAsset.dataUrl!==dataUrl)throw new Error("Conflicto de imagen: el ID de activo "+assetId+" está asociado a dos contenidos diferentes.");
+   if(!existingAsset){const asset={id:assetId,mimeType:dataUrl.slice(5,dataUrl.indexOf(";")),dataUrl};assets.push(asset);assetById.set(assetId,asset);}
   const image={...annotation.image,assetId,assetIncluded:true};
   delete image.assetDataUrl;
   return {...annotation,sourceVideo,image};
