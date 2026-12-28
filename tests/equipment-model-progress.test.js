@@ -3,14 +3,17 @@ import assert from "node:assert/strict";
 import { summarizeEquipmentModelProgress } from "../src/equipment-model-progress.js";
 import { createEquipmentAnnotation } from "../src/equipment-annotation-dataset.js";
 
-const annotation = (component, status = "approved", athleteId = "archer-1") => createEquipmentAnnotation({
+const annotation = (component, status = "approved", athleteId = "archer-1") => {
+  const endpoints = component === "upperLimb" ? ["upper-tip", "limb-root"] : component === "lowerLimb" ? ["limb-root", "lower-tip"] : component === "arrow" ? ["arrow-nock", "arrow-tip"] : ["upper-tip", "lower-tip"];
+  return createEquipmentAnnotation({
   bow: "recurvo", athleteId, sequenceId: "sequence-" + athleteId, frameIndex: 1, timestampMs: 10,
   view: "lateral-left", image: { id: "image-" + component + "-" + athleteId, width: 1280, height: 720 },
   annotatorId: "coach", status,
   objects: [{ id: "object-" + component + "-" + athleteId, class: component,
     box: { x1: .1, y1: .1, x2: .8, y2: .8 },
-    keypoints: [{ name: "upper-tip", x: .2, y: .2, visibility: "visible" }, { name: "lower-tip", x: .7, y: .7, visibility: "visible" }] }]
-});
+    keypoints: [{ name: endpoints[0], x: .2, y: .2, visibility: "visible" }, { name: endpoints[1], x: .7, y: .7, visibility: "visible" }] }]
+  });
+};
 
 test("inicia en cero sin etiquetas aprobadas y nunca afirma entrenamiento sin pesos y runtime", () => {
   const result = summarizeEquipmentModelProgress([], "recurvo");
