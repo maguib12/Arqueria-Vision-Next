@@ -44,19 +44,22 @@ export function validateEquipmentAnnotation(annotation){
  * Pose timestamps come from performance.now(), so the first pose frame is the
  * sequence-relative origin; comparing raw timestamps would select the wrong frame.
  */
-export function findNearestSequenceFrameIndex(frames, videoTimestampMs){
+export function findNearestSequenceFrame(frames, videoTimestampMs){
  if(!Array.isArray(frames)||!frames.length||!Number.isFinite(videoTimestampMs)||videoTimestampMs<0)return null;
  const origin=frames[0]?.timestampMs;
  if(!Number.isFinite(origin))return null;
- let bestIndex=null,bestDistance=Infinity;
+ let best=null;
  for(let index=0;index<frames.length;index++){
   const timestamp=frames[index]?.timestampMs;
   if(!Number.isFinite(timestamp))continue;
-  const relativeTimestamp=timestamp-origin;
-  const distance=Math.abs(relativeTimestamp-videoTimestampMs);
-  if(distance<bestDistance){bestDistance=distance;bestIndex=index;}
+  const relativeTimestampMs=timestamp-origin;
+  const deltaMs=Math.abs(relativeTimestampMs-videoTimestampMs);
+  if(!best||deltaMs<best.deltaMs)best={index,deltaMs,relativeTimestampMs};
  }
- return bestIndex;
+ return best;
+}
+export function findNearestSequenceFrameIndex(frames, videoTimestampMs){
+ return findNearestSequenceFrame(frames,videoTimestampMs)?.index??null;
 }
 export function createEquipmentAnnotation({bow,athleteId,sequenceId,frameIndex,timestampMs,view,image,objects,annotatorId,protocolVersion="equipment-annotation-v1",status="draft"}){
  if(!EQUIPMENT_CLASSES[bow])throw new TypeError("Modalidad de arco no válida.");
