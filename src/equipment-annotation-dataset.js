@@ -115,6 +115,7 @@ export function buildEquipmentTrainingExport(annotations,{bow,partition,exported
 export function auditEquipmentDataset(annotations, { bow } = {}) {
  if (!EQUIPMENT_CLASSES[bow]) throw new TypeError("Modalidad de arco no válida.");
  const selected = (annotations || []).filter(item => item?.bow === bow);
+ const median=values=>values.length?(values.length%2?values[(values.length-1)/2]:(values[values.length/2-1]+values[values.length/2])/2):null;
  const classStats = Object.fromEntries(EQUIPMENT_CLASSES[bow].map(component => [component, { totalObjects:0, approvedObjects:0, approvedAnnotations:0, athletes:[], sequences:[], views:[], viewCounts:{} }]));
  const athletePartitions = new Map(), invalid = [], unassignedApproved = [];
  const partitionCounts = { train:0, validation:0, test:0, unassigned:0 };
@@ -167,7 +168,6 @@ export function auditEquipmentDataset(annotations, { bow } = {}) {
  const temporalMappings=selected.filter(item=>item?.frameMapping);
  const temporalDeltas=temporalMappings.map(item=>item.frameMapping.deltaMs).filter(Number.isFinite).sort((a,b)=>a-b);
  const temporalMappingAudit={mappedCount:temporalMappings.length,unavailableCount:temporalMappings.filter(item=>item.frameMapping.method==="unavailable").length,reviewPendingCount:temporalMappings.filter(item=>item.frameMapping.reviewRequired===true&&!item.frameMapping.reviewedAt).length,reviewedCount:temporalMappings.filter(item=>item.frameMapping.reviewRequired===true&&!!item.frameMapping.reviewedAt).length,deltaCount:temporalDeltas.length,deltaMedianMs:temporalDeltas.length?(temporalDeltas.length%2?temporalDeltas[(temporalDeltas.length-1)/2]:(temporalDeltas[temporalDeltas.length/2-1]+temporalDeltas[temporalDeltas.length/2])/2):null,deltaMaxMs:temporalDeltas.at(-1)??null};
- const median=values=>values.length?(values.length%2?values[(values.length-1)/2]:(values[values.length/2-1]+values[values.length/2])/2):null;
  const boxAreas=[],imageDimensions=[],missingImageBytes=[],imageContentOwners=new Map(),duplicateImageContentGroups=[];
  for(const annotation of selected){
   const width=annotation?.image?.width,height=annotation?.image?.height;
