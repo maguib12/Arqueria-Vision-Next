@@ -115,7 +115,7 @@ export function buildEquipmentTrainingExport(annotations,{bow,partition,exported
 export function auditEquipmentDataset(annotations, { bow } = {}) {
  if (!EQUIPMENT_CLASSES[bow]) throw new TypeError("Modalidad de arco no válida.");
  const selected = (annotations || []).filter(item => item?.bow === bow);
- const classStats = Object.fromEntries(EQUIPMENT_CLASSES[bow].map(component => [component, { totalObjects:0, approvedObjects:0, approvedAnnotations:0, athletes:[], sequences:[], views:[] }]));
+ const classStats = Object.fromEntries(EQUIPMENT_CLASSES[bow].map(component => [component, { totalObjects:0, approvedObjects:0, approvedAnnotations:0, athletes:[], sequences:[], views:[], viewCounts:{} }]));
  const athletePartitions = new Map(), invalid = [], unassignedApproved = [];
  const partitionCounts = { train:0, validation:0, test:0, unassigned:0 };
  let approvedAnnotationCount = 0;
@@ -140,6 +140,7 @@ export function auditEquipmentDataset(annotations, { bow } = {}) {
     if(!stat.athletes.includes(annotation.athleteId)) stat.athletes.push(annotation.athleteId);
     if(!stat.sequences.includes(annotation.sequenceId)) stat.sequences.push(annotation.sequenceId);
     if(!stat.views.includes(annotation.view)) stat.views.push(annotation.view);
+    stat.viewCounts[annotation.view]=(stat.viewCounts[annotation.view]||0)+1;
    }
   }
  }
@@ -150,8 +151,13 @@ export function auditEquipmentDataset(annotations, { bow } = {}) {
  }
  for(const stat of Object.values(classStats)) {
   stat.athleteCount=stat.athletes.length; stat.sequenceCount=stat.sequences.length; stat.viewCoverage=[...stat.views].sort();
+  stat.viewCounts=Object.fromEntries(Object.entries(stat.viewCounts).sort(([a],[b])=>a.localeCompare(b)));
   delete stat.athletes; delete stat.sequences; delete stat.views;
  }
+ const approvedClassCounts=Object.values(classStats).map(stat=>stat.approvedObjects).sort((a,b)=>a-b);
+ const classBalance={classCount:approvedClassCounts.length,classesWithApprovedObjects:approvedClassCounts.filter(value=>value>0).length,classesWithoutApprovedObjects:approvedClassCounts.filter(value=>value===0).length,minApprovedObjects:approvedClassCounts[0]??0,medianApprovedObjects:median(approvedClassCounts),maxApprovedObjects:approvedClassCounts.at(-1)??0, maxToMinRatio:approvedClassCounts.length&&approvedClassCounts[0]>0?Number((approvedClassCounts.at(-1)/approvedClassCounts[0]).toFixed(3)):null,ratioUnavailableReason:approvedClassCounts.length&&approvedClassCounts[0]===0?"Al menos una clase no tiene objetos aprobados":null};
+ const expectedViews=["frontal","lateral-left","lateral-right","superior"];
+ const viewCoverage={expectedViews,counts:Object.fromEntries(expectedViews.map(view=>[view,selected.filter(annotation=>annotation.review?.status==="approved"&&validateEquipmentAnnotation(annotation).status==="ready"&&annotation.view===view).length])),missingViews:expectedViews.filter(view=>!selected.some(annotation=>annotation.review?.status==="approved"&&validateEquipmentAnnotation(annotation).status==="ready"&&annotation.view===view))};
  const annotationValidationReports=selected.map(annotation=>({id:annotation.id,validation:validateEquipmentAnnotation(annotation)}));
  const warningCounts={};
  for(const item of annotationValidationReports)for(const warning of item.validation.warnings) {const code=warning.split(":")[0];warningCounts[code]=(warningCounts[code]||0)+1;}
@@ -161,6 +167,7 @@ export function auditEquipmentDataset(annotations, { bow } = {}) {
  const temporalMappings=selected.filter(item=>item?.frameMapping);
  const temporalDeltas=temporalMappings.map(item=>item.frameMapping.deltaMs).filter(Number.isFinite).sort((a,b)=>a-b);
  const temporalMappingAudit={mappedCount:temporalMappings.length,unavailableCount:temporalMappings.filter(item=>item.frameMapping.method==="unavailable").length,reviewPendingCount:temporalMappings.filter(item=>item.frameMapping.reviewRequired===true&&!item.frameMapping.reviewedAt).length,reviewedCount:temporalMappings.filter(item=>item.frameMapping.reviewRequired===true&&!!item.frameMapping.reviewedAt).length,deltaCount:temporalDeltas.length,deltaMedianMs:temporalDeltas.length?(temporalDeltas.length%2?temporalDeltas[(temporalDeltas.length-1)/2]:(temporalDeltas[temporalDeltas.length/2-1]+temporalDeltas[temporalDeltas.length/2])/2):null,deltaMaxMs:temporalDeltas.at(-1)??null};
+ const median=values=>values.length?(values.length%2?values[(values.length-1)/2]:(values[values.length/2-1]+values[values.length/2])/2):null;
  const boxAreas=[],imageDimensions=[],missingImageBytes=[],imageContentOwners=new Map(),duplicateImageContentGroups=[];
  for(const annotation of selected){
   const width=annotation?.image?.width,height=annotation?.image?.height;
@@ -177,12 +184,11 @@ export function auditEquipmentDataset(annotations, { bow } = {}) {
  }
  for(const [dataUrl,ids] of imageContentOwners)if(ids.length>1)duplicateImageContentGroups.push({annotationIds:ids,duplicateCount:ids.length,mimeType:dataUrl.slice(5,dataUrl.indexOf(";"))});
  const sortedAreas=boxAreas.map(item=>item.area).sort((a,b)=>a-b);
- const median=values=>values.length?(values.length%2?values[(values.length-1)/2]:(values[values.length/2-1]+values[values.length/2])/2):null;
  const boxAreaSummary={count:sortedAreas.length,min:sortedAreas[0]??null,median:median(sortedAreas),max:sortedAreas.at(-1)??null,distribution:sortedAreas.length?{under1Percent:sortedAreas.filter(value=>value<0.01).length,oneToFivePercent:sortedAreas.filter(value=>value>=0.01&&value<0.05).length,fiveToTwentyPercent:sortedAreas.filter(value=>value>=0.05&&value<0.2).length,twentyPercentOrMore:sortedAreas.filter(value=>value>=0.2).length}:{under1Percent:0,oneToFivePercent:0,fiveToTwentyPercent:0,twentyPercentOrMore:0}};
  const imageQuality={dimensionCount:imageDimensions.length,missingImageBytesCount:missingImageBytes.length,missingImageBytes,dimensions:imageDimensions,exactDuplicateContentGroups:duplicateImageContentGroups,boxAreaSummary};
  const missingTrainingClasses=Object.entries(classStats).filter(([,stat])=>stat.approvedObjects===0).map(([name])=>name);
  const trainingReadiness=leakage.length||invalid.length?"blocked":!approvedAnnotationCount?"empty":unassignedApproved.length||missingTrainingClasses.length?"needs-curation":"needs-data-volume-review";
- return {format:"arqueria-vision-dataset-audit",version:2,bow,annotationCount:selected.length,approvedAnnotationCount,invalidAnnotationCount:invalid.length,partitionCounts,unassignedApprovedAnnotations:unassignedApproved,classes:classStats,missingTrainingClasses,partitionLeakage:leakage,invalidAnnotations:invalid,annotationQualityAudit,temporalMappingAudit,imageQuality,trainingReadiness,limitations:["This report audits local human annotations only.","Counts do not establish visual diversity, label correctness, or model performance.","Box-area bands are descriptive only and do not automatically reject small or large objects.","Exact duplicate image-content groups are byte-identical data URLs; visually similar images require a separate perceptual review.","Related frames must remain grouped by athlete and recording session; test data must remain untouched until final evaluation."]};
+ return {format:"arqueria-vision-dataset-audit",version:3,bow,annotationCount:selected.length,approvedAnnotationCount,invalidAnnotationCount:invalid.length,partitionCounts,unassignedApprovedAnnotations:unassignedApproved,classes:classStats,classBalance,viewCoverage,missingTrainingClasses,partitionLeakage:leakage,invalidAnnotations:invalid,annotationQualityAudit,temporalMappingAudit,imageQuality,trainingReadiness,limitations:["This report audits local human annotations only.","Counts do not establish visual diversity, label correctness, or model performance.","Box-area bands are descriptive only and do not automatically reject small or large objects.","Exact duplicate image-content groups are byte-identical data URLs; visually similar images require a separate perceptual review.","Class-balance ratios and view counts are descriptive and do not establish model accuracy or universal sample sufficiency.","Related frames must remain grouped by athlete and recording session; test data must remain untouched until final evaluation."]};
 }
 /**
  * Builds a self-contained JSON package for model-training handoff.
