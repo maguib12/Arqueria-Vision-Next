@@ -361,6 +361,9 @@ test("dataset audit reports class balance and camera-view coverage descriptively
  assert.equal(report.classBalance.ratioUnavailableReason,"Al menos una clase no tiene objetos aprobados");
  assert.equal(report.classes.string.viewCounts["lateral-left"],1);
  assert.equal(report.classes.string.viewCounts["lateral-right"],1);
+ assert.equal(report.classes.string.athleteObjectCounts["ath-1"],2);
+ assert.equal(report.classes.string.sequenceObjectCounts["seq-1"],1);
+ assert.equal(report.classes.string.sequenceObjectCounts["seq-2"],1);
  assert.deepEqual(report.viewCoverage.missingViews,["frontal","superior"]);
  assert.equal(report.viewCoverage.counts["lateral-left"],1);
  assert.equal(report.viewCoverage.counts["lateral-right"],1);
