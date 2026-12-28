@@ -147,7 +147,7 @@ export function auditEquipmentDataset(annotations, { bow } = {}) {
  }
  const leakage=[...athletePartitions].filter(([,parts])=>parts.size>1).map(([athleteId,parts])=>({athleteId,partitions:[...parts].sort()}));
  for(const annotation of selected) {
-  if(annotation?.review?.status!=="approved"||invalid.some(item=>item.id===annotation.id)) continue;
+  if(annotation?.review?.status!=="approved"||validateEquipmentAnnotation(annotation).status!=="ready"||invalid.some(item=>item.id===annotation.id)) continue;
   for(const component of new Set((annotation.objects||[]).map(object=>object.class))) if(classStats[component]) classStats[component].approvedAnnotations++;
  }
  for(const stat of Object.values(classStats)) {
