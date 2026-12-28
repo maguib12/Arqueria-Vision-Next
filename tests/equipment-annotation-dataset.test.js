@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,buildEquipmentTrainingPackage,buildEquipmentQuarantinePackage,findNearestSequenceFrameIndex,findNearestSequenceFrame,auditEquipmentDataset,auditSequenceIntegrity,EQUIPMENT_CLASSES} from "../src/equipment-annotation-dataset.js";
+import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,buildEquipmentTrainingPackage,buildEquipmentQuarantinePackage,findNearestSequenceFrameIndex,findNearestSequenceFrame,auditEquipmentDataset,auditSequenceIntegrity,auditAnnotationGeometry,EQUIPMENT_CLASSES} from "../src/equipment-annotation-dataset.js";
 const make=(bow="recurvo",status="approved")=>createEquipmentAnnotation({bow,athleteId:"ath-1",sequenceId:"seq-1",frameIndex:12,timestampMs:400,view:"lateral-left",
  image:{id:"frame-12",width:1920,height:1080},annotatorId:"coach-1",status,
  objects:[{id:"obj-1",class:"string",box:{x1:.2,y1:.1,x2:.8,y2:.9},keypoints:[{name:"upper-tip",x:.3,y:.4,visibility:"visible"},{name:"lower-tip",x:.7,y:.6,visibility:"visible"}]}]});
@@ -258,7 +258,7 @@ test("keypoints outside the normalized object box require review without being t
  annotation.objects[0].keypoints[0].x=0.1;
  const report=validateEquipmentAnnotation(annotation);
  assert.equal(report.status,"review");
- assert.ok(report.warnings.includes("keypoint-outside-object-box:obj-1:nock"));
+ assert.ok(report.warnings.includes("keypoint-outside-object-box:obj-1:upper-tip"));
  assert.equal(report.errors.length,0);
 });
 
@@ -328,4 +328,19 @@ test("all required endpoints present keeps annotation ready",()=>{
  const annotation=make();
  const report=validateEquipmentAnnotation(annotation);
  assert.equal(report.status,"ready");
+});
+test("geometry audit flags only near-identical boxes of the same class",()=>{
+ const annotation=make();
+ annotation.objects.push({id:"obj-duplicate",class:"string",box:{x1:.21,y1:.11,x2:.79,y2:.89},keypoints:[{name:"upper-tip",x:.31,y:.41,visibility:"visible"},{name:"lower-tip",x:.69,y:.59,visibility:"visible"}]});
+ const report=auditAnnotationGeometry(annotation);
+ assert.equal(report.duplicateLikeOverlapCount,1);
+ assert.equal(report.duplicateLikeOverlaps[0].reason,"same-class-high-overlap");
+ annotation.objects[1].class="riser";
+ assert.equal(auditAnnotationGeometry(annotation).duplicateLikeOverlapCount,0);
+});
+test("dataset quality audit includes possible duplicate-object overlap summary",()=>{
+ const annotation=make();
+ annotation.objects.push({...annotation.objects[0],id:"obj-near-duplicate",box:{x1:.21,y1:.11,x2:.79,y2:.89}});
+ const report=auditEquipmentDataset([annotation],{bow:"recurvo"});
+ assert.equal(report.annotationQualityAudit.geometryAudit.duplicateLikeOverlapCount,1);
 });
