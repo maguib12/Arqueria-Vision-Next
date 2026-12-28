@@ -1,15 +1,3 @@
-test("required component endpoints are checked and missing endpoints require review",()=>{
- const annotation=make();
- annotation.objects[0].keypoints=[{name:"upper-tip",x:.3,y:.4,visibility:"visible"},{name:"other",x:.7,y:.6,visibility:"visible"}];
- const report=validateEquipmentAnnotation(annotation);
- assert.equal(report.status,"review");
- assert.ok(report.warnings.some(item=>item.startsWith("missing-required-equipment-endpoints:obj-1:lower-tip")));
-});
-test("all required endpoints present keeps annotation ready",()=>{
- const annotation=make();
- const report=validateEquipmentAnnotation(annotation);
- assert.equal(report.status,"ready");
-});
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,buildEquipmentTrainingPackage,buildEquipmentQuarantinePackage,findNearestSequenceFrameIndex,findNearestSequenceFrame,auditEquipmentDataset,auditSequenceIntegrity,EQUIPMENT_CLASSES} from "../src/equipment-annotation-dataset.js";
@@ -328,4 +316,16 @@ test("dataset audit summarizes endpoint warnings separately from blocked annotat
  assert.equal(report.annotationQualityAudit.reviewRequiredCount,1);
  assert.equal(report.annotationQualityAudit.blockedCount,0);
  assert.equal(report.annotationQualityAudit.warningCounts["missing-required-equipment-endpoints"],1);
+});
+test("required component endpoints are checked and missing endpoints require review",()=>{
+ const annotation=make();
+ annotation.objects[0].keypoints=[{name:"upper-tip",x:.3,y:.4,visibility:"visible"},{name:"other",x:.7,y:.6,visibility:"visible"}];
+ const report=validateEquipmentAnnotation(annotation);
+ assert.equal(report.status,"review");
+ assert.ok(report.warnings.some(item=>item.startsWith("missing-required-equipment-endpoints:obj-1:lower-tip")));
+});
+test("all required endpoints present keeps annotation ready",()=>{
+ const annotation=make();
+ const report=validateEquipmentAnnotation(annotation);
+ assert.equal(report.status,"ready");
 });
