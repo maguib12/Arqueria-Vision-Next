@@ -1914,6 +1914,11 @@ $("#equipment-annotation-audit")?.addEventListener("click",async()=>{
   const table=document.createElement("ul");
   for(const [key,stat] of Object.entries(report.classes)){if(!stat.totalObjects)continue;const item=document.createElement("li");item.textContent=(EQUIPMENT_CLASS_LABELS[key]||key)+": "+stat.approvedObjects+" objetos aprobados en "+stat.approvedAnnotations+" anotaciones · "+stat.athleteCount+" arqueros · vistas: "+(stat.viewCoverage.join(", ")||"sin dato");table.append(item);}
   reportRoot.append(table);
+  const annotationQuality=report.annotationQualityAudit;
+  const annotationQualityTitle=document.createElement("strong");annotationQualityTitle.textContent="Calidad estructural de anotaciones";reportRoot.append(annotationQualityTitle);
+  const annotationQualitySummary=document.createElement("p");annotationQualitySummary.textContent="Listas para entrenamiento: "+annotationQuality.readyCount+" · Requieren revisión: "+annotationQuality.reviewRequiredCount+" · Bloqueadas por errores estructurales: "+annotationQuality.blockedCount+".";reportRoot.append(annotationQualitySummary);
+  const warningLabels={"missing-required-equipment-endpoints":"Puntos extremos obligatorios ausentes","keypoint-outside-object-box":"Puntos fuera de la caja","occlusion-with-visible-keypoints":"Oclusión contradictoria"};
+  const warningSummary=document.createElement("p");const warningEntries=Object.entries(annotationQuality.warningCounts);warningSummary.textContent="Alertas: "+(warningEntries.length?warningEntries.map(([key,count])=>(warningLabels[key]||key)+": "+count).join(" · "):"ninguna");reportRoot.append(warningSummary);
   const temporal=report.temporalMappingAudit;
   const temporalSummary=document.createElement("p");temporalSummary.textContent="Correspondencia temporal: "+temporal.mappedCount+" anotaciones vinculadas · "+temporal.reviewPendingCount+" revisiones pendientes · "+temporal.reviewedCount+" confirmadas · "+temporal.unavailableCount+" sin correspondencia · desfase mediano "+(temporal.deltaMedianMs===null?"sin dato":temporal.deltaMedianMs+" ms")+".";reportRoot.append(temporalSummary);
   const sequenceIds=[...new Set(rows.map(row=>row.sequenceId).filter(Boolean))],sequenceAudits=[];
