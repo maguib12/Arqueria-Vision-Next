@@ -261,3 +261,20 @@ test("keypoints outside the normalized object box require review without being t
  assert.ok(report.warnings.includes("keypoint-outside-object-box:obj-1:nock"));
  assert.equal(report.errors.length,0);
 });
+
+test("dataset audit reports image dimensions, missing bytes, box-area bands and exact duplicate frames",()=>{
+ const first=make("recurvo"),second=make("recurvo");
+ second.id="ann-second";second.sequenceId="seq-2";second.image.id="frame-13";
+ const shared="data:image/jpeg;base64,/9j/4AAQ";
+ first.image.assetDataUrl=shared;second.image.assetDataUrl=shared;
+ second.objects[0].id="obj-2";
+ const third=make("recurvo");third.id="ann-third";third.sequenceId="seq-3";third.image.id="frame-14";
+ const report=auditEquipmentDataset([first,second,third],{bow:"recurvo"});
+ assert.equal(report.imageQuality.dimensionCount,3);
+ assert.deepEqual(report.imageQuality.missingImageBytes,["ann-third"]);
+ assert.equal(report.imageQuality.exactDuplicateContentGroups.length,1);
+ assert.deepEqual(report.imageQuality.exactDuplicateContentGroups[0].annotationIds,["ann-1","ann-second"]);
+ assert.equal(report.imageQuality.boxAreaSummary.count,3);
+ assert.equal(report.imageQuality.boxAreaSummary.max,0.64);
+ assert.equal(report.imageQuality.boxAreaSummary.distribution.twentyPercentOrMore,3);
+});
