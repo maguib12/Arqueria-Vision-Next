@@ -137,7 +137,7 @@ export function auditEquipmentDataset(annotations, { bow } = {}) {
   const width=annotation?.image?.width,height=annotation?.image?.height;
   if(Number.isFinite(width)&&Number.isFinite(height)&&width>0&&height>0)imageDimensions.push({annotationId:annotation.id,width,height,pixelCount:width*height,aspectRatio:Number((width/height).toFixed(4))});
   const dataUrl=annotation?.image?.assetDataUrl;
-  if(typeof dataUrl!=="string"||!/^data:image\\/(jpeg|png|webp);base64,/i.test(dataUrl))missingImageBytes.push(annotation?.id||null);
+  if(typeof dataUrl!=="string"||!/^data:image\/(jpeg|png|webp);base64,/i.test(dataUrl))missingImageBytes.push(annotation?.id||null);
   else {
    if(!imageContentOwners.has(dataUrl))imageContentOwners.set(dataUrl,[]);
    imageContentOwners.get(dataUrl).push(annotation?.id||null);
