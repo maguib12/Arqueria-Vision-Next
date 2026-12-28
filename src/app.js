@@ -15,7 +15,7 @@ import { compareShotConsistency } from "./shot-consistency.js";
 import { analyzeAthleteProgression } from "./athlete-progression.js";
 import { readDeviceProfile } from "./device-adaptation.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
-import { createEquipmentAnnotation, findNearestSequenceFrameIndex, findNearestSequenceFrame, buildEquipmentTrainingPackage, buildEquipmentQuarantinePackage, auditEquipmentDataset } from "./equipment-annotation-dataset.js";
+import { createEquipmentAnnotation, findNearestSequenceFrame, buildEquipmentTrainingPackage, buildEquipmentQuarantinePackage, auditEquipmentDataset } from "./equipment-annotation-dataset.js";
 import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS, EQUIPMENT_CLASSES } from "./equipment-annotation-store.js";
 import { summarizeEquipmentModelProgress } from "./equipment-model-progress.js";
 import { sampleLocalVideoFrames } from "./equipment-video-ingest.js";
