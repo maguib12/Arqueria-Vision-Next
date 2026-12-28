@@ -1914,6 +1914,8 @@ $("#equipment-annotation-audit")?.addEventListener("click",async()=>{
   const table=document.createElement("ul");
   for(const [key,stat] of Object.entries(report.classes)){if(!stat.totalObjects)continue;const item=document.createElement("li");item.textContent=(EQUIPMENT_CLASS_LABELS[key]||key)+": "+stat.approvedObjects+" objetos aprobados en "+stat.approvedAnnotations+" anotaciones · "+stat.athleteCount+" arqueros · vistas: "+(stat.viewCoverage.join(", ")||"sin dato");table.append(item);}
   reportRoot.append(table);
+  const temporal=report.temporalMappingAudit;
+  const temporalSummary=document.createElement("p");temporalSummary.textContent="Correspondencia temporal: "+temporal.mappedCount+" anotaciones vinculadas · "+temporal.reviewPendingCount+" revisiones pendientes · "+temporal.reviewedCount+" confirmadas · "+temporal.unavailableCount+" sin correspondencia · desfase mediano "+(temporal.deltaMedianMs===null?"sin dato":temporal.deltaMedianMs+" ms")+".";reportRoot.append(temporalSummary);
   const quality=report.imageQuality,area=quality.boxAreaSummary;
   const qualityTitle=document.createElement("strong");qualityTitle.textContent="Calidad de imágenes y cajas (estadística descriptiva)";reportRoot.append(qualityTitle);
   const qualitySummary=document.createElement("p");qualitySummary.textContent="Imágenes con dimensiones válidas: "+quality.dimensionCount+" · Imágenes sin bytes exportables: "+quality.missingImageBytesCount+" · Grupos de contenido idéntico: "+quality.exactDuplicateContentGroups.length;reportRoot.append(qualitySummary);
