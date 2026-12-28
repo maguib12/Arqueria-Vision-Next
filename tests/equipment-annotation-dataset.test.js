@@ -1,9 +1,21 @@
+test("required component endpoints are checked and missing endpoints require review",()=>{
+ const annotation=make();
+ annotation.objects[0].keypoints=[{name:"upper-tip",x:.3,y:.4,visibility:"visible"},{name:"other",x:.7,y:.6,visibility:"visible"}];
+ const report=validateEquipmentAnnotation(annotation);
+ assert.equal(report.status,"review");
+ assert.ok(report.warnings.some(item=>item.startsWith("missing-required-equipment-endpoints:obj-1:lower-tip")));
+});
+test("all required endpoints present keeps annotation ready",()=>{
+ const annotation=make();
+ const report=validateEquipmentAnnotation(annotation);
+ assert.equal(report.status,"ready");
+});
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,buildEquipmentTrainingPackage,buildEquipmentQuarantinePackage,findNearestSequenceFrameIndex,findNearestSequenceFrame,auditEquipmentDataset,auditSequenceIntegrity,EQUIPMENT_CLASSES} from "../src/equipment-annotation-dataset.js";
 const make=(bow="recurvo",status="approved")=>createEquipmentAnnotation({bow,athleteId:"ath-1",sequenceId:"seq-1",frameIndex:12,timestampMs:400,view:"lateral-left",
  image:{id:"frame-12",width:1920,height:1080},annotatorId:"coach-1",status,
- objects:[{id:"obj-1",class:"string",box:{x1:.2,y1:.1,x2:.8,y2:.9},keypoints:[{name:"nock",x:.3,y:.4,visibility:"visible"},{name:"tip",x:.7,y:.6,visibility:"visible"}]}]});
+ objects:[{id:"obj-1",class:"string",box:{x1:.2,y1:.1,x2:.8,y2:.9},keypoints:[{name:"upper-tip",x:.3,y:.4,visibility:"visible"},{name:"lower-tip",x:.7,y:.6,visibility:"visible"}]}]});
 test("accepts normalized human-reviewed annotation",()=>{
  const a=make();assert.equal(validateEquipmentAnnotation(a).status,"ready");
 });
