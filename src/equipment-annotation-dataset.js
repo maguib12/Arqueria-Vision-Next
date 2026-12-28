@@ -132,9 +132,28 @@ export function auditEquipmentDataset(annotations, { bow } = {}) {
   stat.athleteCount=stat.athletes.length; stat.sequenceCount=stat.sequences.length; stat.viewCoverage=[...stat.views].sort();
   delete stat.athletes; delete stat.sequences; delete stat.views;
  }
+ const boxAreas=[],imageDimensions=[],missingImageBytes=[],imageContentOwners=new Map(),duplicateImageContentGroups=[];
+ for(const annotation of selected){
+  const width=annotation?.image?.width,height=annotation?.image?.height;
+  if(Number.isFinite(width)&&Number.isFinite(height)&&width>0&&height>0)imageDimensions.push({annotationId:annotation.id,width,height,pixelCount:width*height,aspectRatio:Number((width/height).toFixed(4))});
+  const dataUrl=annotation?.image?.assetDataUrl;
+  if(typeof dataUrl!=="string"||!/^data:image\\/(jpeg|png|webp);base64,/i.test(dataUrl))missingImageBytes.push(annotation?.id||null);
+  else {
+   if(!imageContentOwners.has(dataUrl))imageContentOwners.set(dataUrl,[]);
+   imageContentOwners.get(dataUrl).push(annotation?.id||null);
+  }
+  for(const object of annotation?.objects||[]){
+   if(box(object?.box))boxAreas.push({annotationId:annotation.id,objectId:object.id,class:object.class,area:Number(((object.box.x2-object.box.x1)*(object.box.y2-object.box.y1)).toFixed(8))});
+  }
+ }
+ for(const [dataUrl,ids] of imageContentOwners)if(ids.length>1)duplicateImageContentGroups.push({annotationIds:ids,duplicateCount:ids.length,mimeType:dataUrl.slice(5,dataUrl.indexOf(";"))});
+ const sortedAreas=boxAreas.map(item=>item.area).sort((a,b)=>a-b);
+ const median=values=>values.length?(values.length%2?values[(values.length-1)/2]:(values[values.length/2-1]+values[values.length/2])/2):null;
+ const boxAreaSummary={count:sortedAreas.length,min:sortedAreas[0]??null,median:median(sortedAreas),max:sortedAreas.at(-1)??null,distribution:sortedAreas.length?{under1Percent:sortedAreas.filter(value=>value<0.01).length,oneToFivePercent:sortedAreas.filter(value=>value>=0.01&&value<0.05).length,fiveToTwentyPercent:sortedAreas.filter(value=>value>=0.05&&value<0.2).length,twentyPercentOrMore:sortedAreas.filter(value=>value>=0.2).length}:{under1Percent:0,oneToFivePercent:0,fiveToTwentyPercent:0,twentyPercentOrMore:0}};
+ const imageQuality={dimensionCount:imageDimensions.length,missingImageBytesCount:missingImageBytes.length,missingImageBytes,dimensions:imageDimensions,exactDuplicateContentGroups,boxAreaSummary};
  const missingTrainingClasses=Object.entries(classStats).filter(([,stat])=>stat.approvedObjects===0).map(([name])=>name);
  const trainingReadiness=leakage.length||invalid.length?"blocked":!approvedAnnotationCount?"empty":unassignedApproved.length||missingTrainingClasses.length?"needs-curation":"needs-data-volume-review";
- return {format:"arqueria-vision-dataset-audit",version:2,bow,annotationCount:selected.length,approvedAnnotationCount,invalidAnnotationCount:invalid.length,partitionCounts,unassignedApprovedAnnotations:unassignedApproved,classes:classStats,missingTrainingClasses,partitionLeakage:leakage,invalidAnnotations:invalid,trainingReadiness,limitations:["This report audits local human annotations only.","Counts do not establish visual diversity, label correctness, or model performance.","Related frames must remain grouped by athlete and recording session; test data must remain untouched until final evaluation."]};
+ return {format:"arqueria-vision-dataset-audit",version:2,bow,annotationCount:selected.length,approvedAnnotationCount,invalidAnnotationCount:invalid.length,partitionCounts,unassignedApprovedAnnotations:unassignedApproved,classes:classStats,missingTrainingClasses,partitionLeakage:leakage,invalidAnnotations:invalid,imageQuality,trainingReadiness,limitations:["This report audits local human annotations only.","Counts do not establish visual diversity, label correctness, or model performance.","Box-area bands are descriptive only and do not automatically reject small or large objects.","Exact duplicate image-content groups are byte-identical data URLs; visually similar images require a separate perceptual review.","Related frames must remain grouped by athlete and recording session; test data must remain untouched until final evaluation."]};
 }
 /**
  * Builds a self-contained JSON package for model-training handoff.
