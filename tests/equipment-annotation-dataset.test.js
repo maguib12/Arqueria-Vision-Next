@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,buildEquipmentTrainingPackage,buildEquipmentQuarantinePackage,findNearestSequenceFrameIndex,findNearestSequenceFrame,auditEquipmentDataset,EQUIPMENT_CLASSES} from "../src/equipment-annotation-dataset.js";
+import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,buildEquipmentTrainingPackage,buildEquipmentQuarantinePackage,findNearestSequenceFrameIndex,findNearestSequenceFrame,auditEquipmentDataset,auditSequenceIntegrity,EQUIPMENT_CLASSES} from "../src/equipment-annotation-dataset.js";
 const make=(bow="recurvo",status="approved")=>createEquipmentAnnotation({bow,athleteId:"ath-1",sequenceId:"seq-1",frameIndex:12,timestampMs:400,view:"lateral-left",
  image:{id:"frame-12",width:1920,height:1080},annotatorId:"coach-1",status,
  objects:[{id:"obj-1",class:"string",box:{x1:.2,y1:.1,x2:.8,y2:.9},keypoints:[{name:"nock",x:.3,y:.4,visibility:"visible"},{name:"tip",x:.7,y:.6,visibility:"visible"}]}]});
@@ -285,4 +285,22 @@ test("dataset audit summarizes temporal mapping gaps and human confirmations",()
  const unavailable=make("recurvo");unavailable.id="ann-unavailable";unavailable.sequenceId="seq-unavailable";unavailable.frameMapping={method:"unavailable",deltaMs:null,relativePoseTimestampMs:null,reviewRequired:true};
  const report=auditEquipmentDataset([pending,reviewed,unavailable],{bow:"recurvo"});
  assert.deepEqual(report.temporalMappingAudit,{mappedCount:3,unavailableCount:1,reviewPendingCount:1,reviewedCount:1,deltaCount:2,deltaMedianMs:130,deltaMaxMs:220});
+});
+
+test("sequence integrity audit detects timestamp disorder, gaps and video hash mismatch",()=>{
+ const expected="a".repeat(64),actual="b".repeat(64);
+ const report=auditSequenceIntegrity({id:"seq-check",videoSha256:expected,videoDurationMs:1200,frames:[{timestampMs:1000},{timestampMs:1100},{timestampMs:1100},{timestampMs:1600},{timestampMs:NaN}]},{videoRecord:{videoSha256:actual,durationMs:1200,blob:{size:10}},gapThresholdMs:250});
+ assert.equal(report.frameCount,5);
+ assert.equal(report.invalidTimestampCount,1);
+ assert.equal(report.nonIncreasingCount,1);
+ assert.equal(report.duplicateTimestampCount,1);
+ assert.equal(report.largeGapCount,1);
+ assert.equal(report.gapMaxMs,500);
+ assert.equal(report.hashStatus,"mismatch");
+ assert.ok(report.issues.includes("video-hash-mismatch"));
+});
+test("sequence integrity audit reports unverified hash without inventing a match",()=>{
+ const report=auditSequenceIntegrity({id:"seq-no-hash",frames:[{timestampMs:0},{timestampMs:100}]});
+ assert.equal(report.hashStatus,"unverified");
+ assert.ok(report.issues.includes("missing-video-record"));
 });
