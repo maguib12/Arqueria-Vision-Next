@@ -10,6 +10,23 @@ export const EQUIPMENT_CLASSES=Object.freeze({
 });
 const point=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1;
 const box=b=>b&&[b.x1,b.y1,b.x2,b.y2].every(Number.isFinite)&&b.x1>=0&&b.y1>=0&&b.x2<=1&&b.y2<=1&&b.x2>b.x1&&b.y2>b.y1;
+function boxIoU(a,b){
+ if(!box(a)||!box(b))return null;
+ const width=Math.max(0,Math.min(a.x2,b.x2)-Math.max(a.x1,b.x1));
+ const height=Math.max(0,Math.min(a.y2,b.y2)-Math.max(a.y1,b.y1));
+ const intersection=width*height,areaA=(a.x2-a.x1)*(a.y2-a.y1),areaB=(b.x2-b.x1)*(b.y2-b.y1),union=areaA+areaB-intersection;
+ return union>0?intersection/union:0;
+}
+export function auditAnnotationGeometry(annotation,{duplicateIouThreshold=0.9}={}){
+ const objects=Array.isArray(annotation?.objects)?annotation.objects:[],overlaps=[];
+ for(let i=0;i<objects.length;i++)for(let j=i+1;j<objects.length;j++){
+  const first=objects[i],second=objects[j];
+  if(first?.class!==second?.class)continue;
+  const iou=boxIoU(first?.box,second?.box);
+  if(iou!==null&&iou>=duplicateIouThreshold)overlaps.push({firstObjectId:first.id,secondObjectId:second.id,class:first.class,iou:Number(iou.toFixed(4)),reason:"same-class-high-overlap"});
+ }
+ return {objectCount:objects.length,duplicateLikeOverlaps:overlaps,duplicateLikeOverlapCount:overlaps.length,issues:overlaps.map(item=>"possible-duplicate-object:"+item.firstObjectId+":"+item.secondObjectId)};
+}
 export function validateEquipmentAnnotation(annotation){
  const errors=[],warnings=[];
  if(!annotation||!EQUIPMENT_CLASSES[annotation.bow])errors.push("invalid-bow-modality");
