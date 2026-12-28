@@ -15,7 +15,7 @@ import { compareShotConsistency } from "./shot-consistency.js";
 import { analyzeAthleteProgression } from "./athlete-progression.js";
 import { readDeviceProfile } from "./device-adaptation.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
-import { createEquipmentAnnotation, findNearestSequenceFrameIndex, buildEquipmentTrainingPackage, buildEquipmentQuarantinePackage, auditEquipmentDataset } from "./equipment-annotation-dataset.js";
+import { createEquipmentAnnotation, findNearestSequenceFrameIndex, findNearestSequenceFrame, buildEquipmentTrainingPackage, buildEquipmentQuarantinePackage, auditEquipmentDataset } from "./equipment-annotation-dataset.js";
 import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS, EQUIPMENT_CLASSES } from "./equipment-annotation-store.js";
 import { summarizeEquipmentModelProgress } from "./equipment-model-progress.js";
 import { sampleLocalVideoFrames } from "./equipment-video-ingest.js";
@@ -1881,12 +1881,14 @@ $("#equipment-annotation-save")?.addEventListener("click",async()=>{
    const imageCanvas=document.createElement("canvas");imageCanvas.width=equipmentCanvas.width;imageCanvas.height=equipmentCanvas.height;imageCanvas.getContext("2d").drawImage(equipmentFrameImage||equipmentVideo,0,0,imageCanvas.width,imageCanvas.height);
    const timestampMs=Math.round(equipmentVideo.currentTime*1000);
    const sequenceFrames=equipmentSourceSequence?.frames||[];
-   const frameIndex=equipmentSourceSequence?findNearestSequenceFrameIndex(sequenceFrames,timestampMs):null;
+   const frameMapping=equipmentSourceSequence?findNearestSequenceFrame(sequenceFrames,timestampMs):null;
+    const frameIndex=frameMapping?.index??null;
    const linkedSequenceId=equipmentSourceSequence?.id||"manual-video-"+selectedAthlete.id;
    annotation=createEquipmentAnnotation({bow:selectedAthlete.bow,athleteId:selectedAthlete.id,sequenceId:linkedSequenceId,frameIndex,timestampMs,view:$("#equipment-annotation-view").value,
     image:{id:crypto.randomUUID(),width:imageCanvas.width,height:imageCanvas.height,assetDataUrl:imageCanvas.toDataURL("image/jpeg",.92)},annotatorId,status:"draft",
     objects:[{id:crypto.randomUUID(),class:$("#equipment-annotation-class").value,box,keypoints:equipmentKeypoints.map(point=>({...point}))}]});
    annotation.datasetPartition=$("#equipment-annotation-partition").value;
+    if(equipmentSourceSequence)annotation.frameMapping=frameMapping?{method:"nearest-pose-sample",deltaMs:frameMapping.deltaMs,relativePoseTimestampMs:frameMapping.relativeTimestampMs,reviewRequired:frameMapping.deltaMs>Math.max(100,(equipmentSourceSequence.sampleIntervalMs||100)*1.5)}:{method:"unavailable",deltaMs:null,relativePoseTimestampMs:null,reviewRequired:true};
   }
   await equipmentStore.put(annotation);equipmentEditingAnnotation=null;equipmentFrameImage=null;equipmentDragStart=equipmentDragCurrent=null;equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();await renderEquipmentAnnotations();
   status.textContent="Anotación guardada como borrador. La versión editada debe aprobarse nuevamente.";
