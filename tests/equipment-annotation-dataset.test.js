@@ -344,3 +344,24 @@ test("dataset quality audit includes possible duplicate-object overlap summary",
  const report=auditEquipmentDataset([annotation],{bow:"recurvo"});
  assert.equal(report.annotationQualityAudit.geometryAudit.duplicateLikeOverlapCount,1);
 });
+
+
+test("dataset audit reports class balance and camera-view coverage descriptively",()=>{
+ const first=make("recurvo");first.datasetPartition="train";
+ const second=make("recurvo");second.id="ann-lateral-right";second.sequenceId="seq-2";second.view="lateral-right";second.objects[0].id="obj-right";
+ second.objects.push({...second.objects[0],id:"obj-riser",class:"riser"});
+ const report=auditEquipmentDataset([first,second],{bow:"recurvo"});
+ assert.equal(report.version,3);
+ assert.equal(report.classBalance.classCount,16);
+ assert.equal(report.classBalance.classesWithApprovedObjects,2);
+ assert.equal(report.classBalance.classesWithoutApprovedObjects,14);
+ assert.equal(report.classBalance.minApprovedObjects,0);
+ assert.equal(report.classBalance.maxApprovedObjects,2);
+ assert.equal(report.classBalance.maxToMinRatio,null);
+ assert.equal(report.classBalance.ratioUnavailableReason,"Al menos una clase no tiene objetos aprobados");
+ assert.equal(report.classes.string.viewCounts["lateral-left"],1);
+ assert.equal(report.classes.string.viewCounts["lateral-right"],1);
+ assert.deepEqual(report.viewCoverage.missingViews,["frontal","superior"]);
+ assert.equal(report.viewCoverage.counts["lateral-left"],1);
+ assert.equal(report.viewCoverage.counts["lateral-right"],1);
+});
