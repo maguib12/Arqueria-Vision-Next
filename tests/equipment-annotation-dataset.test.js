@@ -320,3 +320,12 @@ test("sequence integrity audit reports unverified hash without inventing a match
  assert.equal(report.hashStatus,"unverified");
  assert.ok(report.issues.includes("missing-video-record"));
 });
+test("dataset audit summarizes endpoint warnings separately from blocked annotations",()=>{
+ const annotation=make();
+ annotation.objects[0].keypoints=[{name:"upper-tip",x:.3,y:.4,visibility:"visible"},{name:"other",x:.7,y:.6,visibility:"visible"}];
+ const report=auditEquipmentDataset([annotation],{bow:"recurvo"});
+ assert.equal(report.annotationQualityAudit.readyCount,0);
+ assert.equal(report.annotationQualityAudit.reviewRequiredCount,1);
+ assert.equal(report.annotationQualityAudit.blockedCount,0);
+ assert.equal(report.annotationQualityAudit.warningCounts["missing-required-equipment-endpoints"],1);
+});
