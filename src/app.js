@@ -1858,6 +1858,7 @@ $("#equipment-auto-track")?.addEventListener("click",async()=>{
     image:{id:crypto.randomUUID(),width:frameCanvas.width,height:frameCanvas.height,assetDataUrl:frameCanvas.toDataURL("image/jpeg",.86)},
     annotatorId,status:"draft",objects:[{id:crypto.randomUUID(),class:className,box:result.box,keypoints:translated}]});
    annotation.datasetPartition=partition;annotation.tracking={method:result.method,confidence:result.confidence,seededFromHumanAnnotation:true};
+   if(sourceSequence){const mapping=findNearestSequenceFrame(frames,timestampMs);annotation.frameMapping=mapping?{method:"nearest-pose-sample",deltaMs:mapping.deltaMs,relativePoseTimestampMs:mapping.relativeTimestampMs,reviewRequired:mapping.deltaMs>Math.max(100,(sourceSequence.sampleIntervalMs||100)*1.5)}:{method:"unavailable",deltaMs:null,relativePoseTimestampMs:null,reviewRequired:true};}
    await equipmentStore.put(annotation);created.push(annotation);
    status.textContent="Seguimiento automático de "+(EQUIPMENT_CLASS_LABELS[className]||className)+": "+created.length+" fotogramas rastreados · confianza "+Math.round(result.confidence*100)+"%. Etiquetas en borrador, requieren revisión.";
   }
