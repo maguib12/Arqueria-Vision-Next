@@ -36,6 +36,7 @@ export function validateEquipmentAnnotation(annotation){
   if(object?.occluded===true&&object?.keypoints?.some(k=>k.visibility==="visible"))warnings.push("occlusion-with-visible-keypoints:"+String(object.id));
  }
  if(!(annotation?.objects||[]).length)warnings.push("image-with-no-equipment-objects");
+ if(annotation?.frameMapping?.reviewRequired===true&&!annotation.frameMapping.reviewedAt)warnings.push("temporal-frame-mapping-review-required");
  if(annotation?.review?.status!=="approved")warnings.push("annotation-not-approved");
  return{status:errors.length?"blocked":warnings.length?"review":"ready",errors,warnings,objectCount:(annotation?.objects||[]).length};
 }
