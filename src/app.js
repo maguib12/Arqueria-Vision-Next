@@ -15,7 +15,7 @@ import { compareShotConsistency } from "./shot-consistency.js";
 import { analyzeAthleteProgression } from "./athlete-progression.js";
 import { readDeviceProfile } from "./device-adaptation.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
-import { createEquipmentAnnotation, findNearestSequenceFrame, buildEquipmentTrainingPackage, buildEquipmentQuarantinePackage, auditEquipmentDataset } from "./equipment-annotation-dataset.js";
+import { createEquipmentAnnotation, findNearestSequenceFrame, buildEquipmentTrainingPackage, buildEquipmentQuarantinePackage, auditEquipmentDataset, auditSequenceIntegrity } from "./equipment-annotation-dataset.js";
 import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS, EQUIPMENT_CLASSES } from "./equipment-annotation-store.js";
 import { summarizeEquipmentModelProgress } from "./equipment-model-progress.js";
 import { sampleLocalVideoFrames } from "./equipment-video-ingest.js";
@@ -1916,7 +1916,17 @@ $("#equipment-annotation-audit")?.addEventListener("click",async()=>{
   reportRoot.append(table);
   const temporal=report.temporalMappingAudit;
   const temporalSummary=document.createElement("p");temporalSummary.textContent="Correspondencia temporal: "+temporal.mappedCount+" anotaciones vinculadas · "+temporal.reviewPendingCount+" revisiones pendientes · "+temporal.reviewedCount+" confirmadas · "+temporal.unavailableCount+" sin correspondencia · desfase mediano "+(temporal.deltaMedianMs===null?"sin dato":temporal.deltaMedianMs+" ms")+".";reportRoot.append(temporalSummary);
-  const quality=report.imageQuality,area=quality.boxAreaSummary;
+  const sequenceIds=[...new Set(rows.map(row=>row.sequenceId).filter(Boolean))],sequenceAudits=[];
+   for(const sequenceId of sequenceIds){
+    const [sequence,video]=await Promise.all([db.get("poseSequences",sequenceId),db.get("sequenceVideos",sequenceId)]);
+    if(!sequence){sequenceAudits.push({sequenceId,missingSequence:true});continue;}
+    const interval=Number.isFinite(sequence.sampleIntervalMs)&&sequence.sampleIntervalMs>0?sequence.sampleIntervalMs:100;
+    sequenceAudits.push(auditSequenceIntegrity(sequence,{videoRecord:video||null,gapThresholdMs:interval*2.5}));
+   }
+   const sequenceTitle=document.createElement("strong");sequenceTitle.textContent="Integridad de secuencias de video y pose";reportRoot.append(sequenceTitle);
+   const sequenceSummary=document.createElement("p");sequenceSummary.textContent="Secuencias auditadas: "+sequenceAudits.length+" · Sin registro de secuencia: "+sequenceAudits.filter(item=>item.missingSequence).length+" · Tiempos inválidos: "+sequenceAudits.reduce((n,item)=>n+(item.invalidTimestampCount||0),0)+" · Tiempos repetidos: "+sequenceAudits.reduce((n,item)=>n+(item.duplicateTimestampCount||0),0)+" · Orden temporal no creciente: "+sequenceAudits.reduce((n,item)=>n+(item.nonIncreasingCount||0),0)+" · Saltos grandes: "+sequenceAudits.reduce((n,item)=>n+(item.largeGapCount||0),0)+" · Hash discordante: "+sequenceAudits.filter(item=>item.hashStatus==="mismatch").length+" · Video ausente: "+sequenceAudits.filter(item=>item.videoRecordPresent===false).length+".";reportRoot.append(sequenceSummary);
+   const sequenceNote=document.createElement("p");sequenceNote.className="muted";sequenceNote.textContent="Un salto grande se define aquí como más de 2,5 veces el intervalo de muestreo declarado (o 100 ms si no está disponible). Es una señal de revisión, no un criterio universal de descarte. La comparación de hash contrasta los metadatos guardados; no vuelve a calcular SHA-256 del archivo en esta auditoría.";reportRoot.append(sequenceNote);
+   const quality=report.imageQuality,area=quality.boxAreaSummary;
   const qualityTitle=document.createElement("strong");qualityTitle.textContent="Calidad de imágenes y cajas (estadística descriptiva)";reportRoot.append(qualityTitle);
   const qualitySummary=document.createElement("p");qualitySummary.textContent="Imágenes con dimensiones válidas: "+quality.dimensionCount+" · Imágenes sin bytes exportables: "+quality.missingImageBytesCount+" · Grupos de contenido idéntico: "+quality.exactDuplicateContentGroups.length;reportRoot.append(qualitySummary);
   const areaSummary=document.createElement("p");areaSummary.textContent="Área de cajas normalizada: "+area.count+" · mínima: "+(area.min??"sin dato")+" · mediana: "+(area.median??"sin dato")+" · máxima: "+(area.max??"sin dato")+". Bandas: <1% "+area.distribution.under1Percent+", 1–5% "+area.distribution.oneToFivePercent+", 5–20% "+area.distribution.fiveToTwentyPercent+", ≥20% "+area.distribution.twentyPercentOrMore+".";reportRoot.append(areaSummary);
