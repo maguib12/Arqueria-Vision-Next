@@ -30,6 +30,7 @@ export function validateEquipmentAnnotation(annotation){
    for(const keypoint of object.keypoints){
     if(!keypoint||typeof keypoint.name!=="string"||!keypoint.name.trim()||!point(keypoint)||!["visible","occluded","not-visible"].includes(keypoint.visibility))errors.push("invalid-keypoint:"+String(object?.id));
     if(keypoint?.name&&keypointNames.has(keypoint.name))errors.push("duplicate-keypoint-name:"+String(object?.id)+":"+keypoint.name);
+    if(point(keypoint)&&box(object?.box)&&(keypoint.x<object.box.x1||keypoint.x>object.box.x2||keypoint.y<object.box.y1||keypoint.y>object.box.y2))warnings.push("keypoint-outside-object-box:"+String(object.id)+":"+String(keypoint.name));
     keypointNames.add(keypoint?.name);
    }
   }
