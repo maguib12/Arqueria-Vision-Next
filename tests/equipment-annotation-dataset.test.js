@@ -289,8 +289,12 @@ test("dataset audit summarizes temporal mapping gaps and human confirmations",()
 
 test("sequence integrity audit detects timestamp disorder, gaps and video hash mismatch",()=>{
  const expected="a".repeat(64),actual="b".repeat(64);
- const report=auditSequenceIntegrity({id:"seq-check",videoSha256:expected,videoDurationMs:1200,frames:[{timestampMs:1000},{timestampMs:1100},{timestampMs:1100},{timestampMs:1600},{timestampMs:NaN}]},{videoRecord:{videoSha256:actual,durationMs:1200,blob:{size:10}},gapThresholdMs:250});
+ const report=auditSequenceIntegrity({id:"seq-check",videoSha256:expected,videoDurationMs:1200,sampleCount:4,frames:[{timestampMs:1000},{timestampMs:1100},{timestampMs:1100},{timestampMs:1600},{timestampMs:NaN}]},{videoRecord:{videoSha256:actual,durationMs:900,blob:{size:10}},gapThresholdMs:250});
  assert.equal(report.frameCount,5);
+ assert.equal(report.sampleCountMismatch,true);
+ assert.equal(report.durationDeltaMs,300);
+ assert.ok(report.issues.includes("video-duration-mismatch"));
+ assert.ok(report.issues.includes("sample-count-mismatch"));
  assert.equal(report.invalidTimestampCount,1);
  assert.equal(report.nonIncreasingCount,1);
  assert.equal(report.duplicateTimestampCount,1);
