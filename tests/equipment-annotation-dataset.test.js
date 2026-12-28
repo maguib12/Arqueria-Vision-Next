@@ -278,3 +278,11 @@ test("dataset audit reports image dimensions, missing bytes, box-area bands and 
  assert.equal(report.imageQuality.boxAreaSummary.max,0.48);
  assert.equal(report.imageQuality.boxAreaSummary.distribution.twentyPercentOrMore,3);
 });
+
+test("dataset audit summarizes temporal mapping gaps and human confirmations",()=>{
+ const pending=make("recurvo");pending.id="ann-pending";pending.frameMapping={method:"nearest-pose-sample",deltaMs:220,relativePoseTimestampMs:500,reviewRequired:true};
+ const reviewed=make("recurvo");reviewed.id="ann-reviewed";reviewed.sequenceId="seq-reviewed";reviewed.frameMapping={method:"nearest-pose-sample",deltaMs:40,relativePoseTimestampMs:600,reviewRequired:true,reviewedAt:"2026-12-28T00:00:00.000Z"};
+ const unavailable=make("recurvo");unavailable.id="ann-unavailable";unavailable.sequenceId="seq-unavailable";unavailable.frameMapping={method:"unavailable",deltaMs:null,relativePoseTimestampMs:null,reviewRequired:true};
+ const report=auditEquipmentDataset([pending,reviewed,unavailable],{bow:"recurvo"});
+ assert.deepEqual(report.temporalMappingAudit,{mappedCount:3,unavailableCount:1,reviewPendingCount:1,reviewedCount:1,deltaCount:2,deltaMedianMs:130,deltaMaxMs:220});
+});
