@@ -76,7 +76,7 @@ export function buildEquipmentTrainingExport(annotations,{bow,partition,exported
  const blocked=reports.filter(r=>r.status==="blocked");
  const pending=reports.filter(r=>r.status!=="ready");
  if(blocked.length)throw new Error("Exportación bloqueada: hay "+blocked.length+" anotación(es) inválida(s).");
- const approved=selected.filter(a=>a.review?.status==="approved");
+ const approved=selected.filter(a=>a.review?.status==="approved"&&validateEquipmentAnnotation(a).status==="ready");
  return{format:"arqueria-vision-equipment-annotations",formatVersion:2,schemaVersion:2,exportedAt,bow,partition,
   splitUnit:partition==="quarantine"?"external-video-session":"athlete",classes:[...EQUIPMENT_CLASSES[bow]],annotations:approved,
   manifest:{annotationCount:approved.length,reviewRequiredCount:pending.length,sequenceCount:new Set(approved.map(a=>a.sequenceId)).size,athleteCount:new Set(approved.map(a=>a.athleteId)).size},
