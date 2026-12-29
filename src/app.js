@@ -15,7 +15,7 @@ import { compareShotConsistency } from "./shot-consistency.js";
 import { analyzeAthleteProgression } from "./athlete-progression.js";
 import { readDeviceProfile } from "./device-adaptation.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
-import { createEquipmentAnnotation, findNearestSequenceFrame, buildEquipmentTrainingPackage, buildEquipmentQuarantinePackage, auditEquipmentDataset, auditSequenceIntegrity } from "./equipment-annotation-dataset.js";
+import { createEquipmentAnnotation, findNearestSequenceFrame, buildEquipmentTrainingPackage, buildEquipmentQuarantinePackage, auditEquipmentDataset, auditSequenceIntegrity, verifySourceVideoProvenance } from "./equipment-annotation-dataset.js";
 import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS, EQUIPMENT_CLASSES } from "./equipment-annotation-store.js";
 import { summarizeEquipmentModelProgress } from "./equipment-model-progress.js";
 import { sampleLocalVideoFrames } from "./equipment-video-ingest.js";
@@ -1969,15 +1969,8 @@ $("#equipment-annotation-export")?.addEventListener("click",async()=>{
   for(const sequenceId of sequenceIds){
    const [sequence,video]=await Promise.all([db.get("poseSequences",sequenceId),db.get("sequenceVideos",sequenceId)]);
    if(!sequence||!video||sequence.athleteId!==selectedAthlete.id||video.athleteId!==selectedAthlete.id)continue;
-   const storedVideoHash=video.videoSha256;
-   if(typeof storedVideoHash!=="string"||!/^[a-f0-9]{64}$/i.test(storedVideoHash)||!(video.blob instanceof Blob)||video.blob.size<=0||!globalThis.crypto?.subtle)continue;
-   let actualVideoHash;
-   try{
-    const digest=await crypto.subtle.digest("SHA-256",await video.blob.arrayBuffer());
-    actualVideoHash=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
-   }catch(error){console.warn("No se pudo verificar la huella del video para exportación "+sequenceId,error);continue;}
-   if(actualVideoHash!==storedVideoHash.toLowerCase())continue;
-   if(sequence.videoSha256!=null&&(typeof sequence.videoSha256!=="string"||!/^[a-f0-9]{64}$/i.test(sequence.videoSha256)||sequence.videoSha256.toLowerCase()!==actualVideoHash))continue;
+   const actualVideoHash=await verifySourceVideoProvenance(sequence,video);
+   if(!actualVideoHash)continue;
    sourceVideos.push({sequenceId,athleteId:video.athleteId,videoSha256:actualVideoHash,mimeType:video.mimeType||null,size:video.size,durationMs:video.durationMs});
   }
   const payload=buildEquipmentQuarantinePackage(rows,{bow:selectedAthlete.bow,sourceVideos});
