@@ -8,6 +8,21 @@ export const EQUIPMENT_CLASSES=Object.freeze({
  recurvo:Object.freeze(["string","upperLimb","lowerLimb","riser","grip","arrow","arrowRest","nockingPoint","stabilizer","longStabilizer","sideStabilizer","sight","clicker","plunger","fingerTab","stringServing"]),
  compuesto:Object.freeze(["string","upperLimb","lowerLimb","riser","grip","arrow","arrowRest","nockingPoint","stabilizer","longStabilizer","sideStabilizer","upperCable","lowerCable","upperCam","lowerCam","sight","peepSight","dLoop","releaseAid","cableGuard","cableSlide","idlerWheel","limbBolt","stringServing"])
 });
+/** Recompute and compare the source-video fingerprint before trusting provenance. */
+export async function verifySourceVideoProvenance(sequence,video,cryptoProvider=globalThis.crypto){
+ const storedHash=video?.videoSha256;
+ if(typeof storedHash!=="string"||!/^[a-f0-9]{64}$/i.test(storedHash)||
+    !video?.blob||typeof Blob==="undefined"||!(video.blob instanceof Blob)||video.blob.size<=0||
+    !cryptoProvider?.subtle)return null;
+ try{
+  const digest=await cryptoProvider.subtle.digest("SHA-256",await video.blob.arrayBuffer());
+  const actualHash=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
+  if(actualHash!==storedHash.toLowerCase())return null;
+  if(sequence?.videoSha256!=null&&
+     (typeof sequence.videoSha256!=="string"||!/^[a-f0-9]{64}$/i.test(sequence.videoSha256)||sequence.videoSha256.toLowerCase()!==actualHash))return null;
+  return actualHash;
+ }catch{return null;}
+}
 const point=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1;
 const box=b=>b&&[b.x1,b.y1,b.x2,b.y2].every(Number.isFinite)&&b.x1>=0&&b.y1>=0&&b.x2<=1&&b.y2<=1&&b.x2>b.x1&&b.y2>b.y1;
 function boxIoU(a,b){
