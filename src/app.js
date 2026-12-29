@@ -15,7 +15,7 @@ import { compareShotConsistency } from "./shot-consistency.js";
 import { analyzeAthleteProgression } from "./athlete-progression.js";
 import { readDeviceProfile } from "./device-adaptation.js";
 import { buildTemporalWindows, summarizeTemporalWindows, assessPhaseAnnotationConsistency, comparePhaseAnnotations, validatePhaseAdjudication, archiveAdjudicationRevision } from "./temporal-dataset.js";
-import { createEquipmentAnnotation, findNearestSequenceFrameIndex, buildEquipmentTrainingPackage, auditEquipmentDataset } from "./equipment-annotation-dataset.js";
+import { createEquipmentAnnotation, findNearestSequenceFrame, buildEquipmentTrainingPackage, buildEquipmentQuarantinePackage, auditEquipmentDataset, auditSequenceIntegrity, verifySourceVideoProvenance } from "./equipment-annotation-dataset.js";
 import { EquipmentAnnotationStore, EQUIPMENT_CLASS_LABELS, EQUIPMENT_CLASSES } from "./equipment-annotation-store.js";
 import { summarizeEquipmentModelProgress } from "./equipment-model-progress.js";
 import { sampleLocalVideoFrames } from "./equipment-video-ingest.js";
@@ -1700,7 +1700,11 @@ async function renderEquipmentAnnotations(){
   const item=document.createElement("article");item.className="equipment-annotation-item";
   const detail=document.createElement("p");detail.textContent=(EQUIPMENT_CLASS_LABELS[annotation.objects[0]?.class]||"Componente")+" · "+((annotation.timestampMs||0)/1000).toFixed(2)+" s";
   const status=document.createElement("span");status.className="count-pill";status.textContent=annotation.review.status==="approved"?"Aprobada":"Borrador";
+  const temporalReview=annotation.frameMapping?.reviewRequired===true&&!annotation.frameMapping.reviewedAt;
+  if(annotation.frameMapping){const mappingNote=document.createElement("p");mappingNote.className="muted";mappingNote.textContent=annotation.frameMapping.method==="nearest-pose-sample"?"Correspondencia con pose: diferencia de "+annotation.frameMapping.deltaMs+" ms." : "No se pudo vincular con un fotograma de pose.";if(temporalReview)mappingNote.textContent+=" Revisión temporal pendiente; esta etiqueta no se exportará hasta confirmarla.";item.append(mappingNote);}
   const actions=document.createElement("div");actions.className="form-row";
+  if(temporalReview){const confirmMapping=document.createElement("button");confirmMapping.type="button";confirmMapping.className="button button-secondary";confirmMapping.textContent="Confirmar correspondencia temporal";confirmMapping.addEventListener("click",async()=>{confirmMapping.disabled=true;try{const updated={...annotation,frameMapping:{...annotation.frameMapping,reviewedAt:new Date().toISOString(),reviewedBy:annotation.review?.annotatorId||"revisor"}};await equipmentStore.put(updated);await renderEquipmentAnnotations();$("#equipment-annotation-status").textContent="Correspondencia temporal confirmada por revisión humana."; }catch(error){confirmMapping.disabled=false;$("#equipment-annotation-status").textContent=error.message;}});actions.append(confirmMapping);}
+
   const edit=document.createElement("button");edit.type="button";edit.className="button button-secondary";edit.textContent="Editar";edit.addEventListener("click",()=>loadEquipmentAnnotationForEdit(annotation));actions.append(edit);
   if(annotation.review.status!=="approved"){
    const approve=document.createElement("button");approve.type="button";approve.className="button button-secondary";approve.textContent="Aprobar etiqueta";approve.addEventListener("click",async()=>{approve.disabled=true;try{const updated={...annotation,review:{...annotation.review,status:"approved",updatedAt:new Date().toISOString()}};await equipmentStore.put(updated);await renderEquipmentAnnotations();$("#equipment-annotation-status").textContent="Etiqueta aprobada por revisión humana."; }catch(error){approve.disabled=false;$("#equipment-annotation-status").textContent=error.message;}});actions.append(approve);
@@ -1854,6 +1858,7 @@ $("#equipment-auto-track")?.addEventListener("click",async()=>{
     image:{id:crypto.randomUUID(),width:frameCanvas.width,height:frameCanvas.height,assetDataUrl:frameCanvas.toDataURL("image/jpeg",.86)},
     annotatorId,status:"draft",objects:[{id:crypto.randomUUID(),class:className,box:result.box,keypoints:translated}]});
    annotation.datasetPartition=partition;annotation.tracking={method:result.method,confidence:result.confidence,seededFromHumanAnnotation:true};
+   if(sourceSequence){const mapping=findNearestSequenceFrame(frames,timestampMs);annotation.frameMapping=mapping?{method:"nearest-pose-sample",deltaMs:mapping.deltaMs,relativePoseTimestampMs:mapping.relativeTimestampMs,reviewRequired:mapping.deltaMs>Math.max(100,(sourceSequence.sampleIntervalMs||100)*1.5)}:{method:"unavailable",deltaMs:null,relativePoseTimestampMs:null,reviewRequired:true};}
    await equipmentStore.put(annotation);created.push(annotation);
    status.textContent="Seguimiento automático de "+(EQUIPMENT_CLASS_LABELS[className]||className)+": "+created.length+" fotogramas rastreados · confianza "+Math.round(result.confidence*100)+"%. Etiquetas en borrador, requieren revisión.";
   }
@@ -1881,12 +1886,14 @@ $("#equipment-annotation-save")?.addEventListener("click",async()=>{
    const imageCanvas=document.createElement("canvas");imageCanvas.width=equipmentCanvas.width;imageCanvas.height=equipmentCanvas.height;imageCanvas.getContext("2d").drawImage(equipmentFrameImage||equipmentVideo,0,0,imageCanvas.width,imageCanvas.height);
    const timestampMs=Math.round(equipmentVideo.currentTime*1000);
    const sequenceFrames=equipmentSourceSequence?.frames||[];
-   const frameIndex=equipmentSourceSequence?findNearestSequenceFrameIndex(sequenceFrames,timestampMs):null;
+   const frameMapping=equipmentSourceSequence?findNearestSequenceFrame(sequenceFrames,timestampMs):null;
+    const frameIndex=frameMapping?.index??null;
    const linkedSequenceId=equipmentSourceSequence?.id||"manual-video-"+selectedAthlete.id;
    annotation=createEquipmentAnnotation({bow:selectedAthlete.bow,athleteId:selectedAthlete.id,sequenceId:linkedSequenceId,frameIndex,timestampMs,view:$("#equipment-annotation-view").value,
     image:{id:crypto.randomUUID(),width:imageCanvas.width,height:imageCanvas.height,assetDataUrl:imageCanvas.toDataURL("image/jpeg",.92)},annotatorId,status:"draft",
     objects:[{id:crypto.randomUUID(),class:$("#equipment-annotation-class").value,box,keypoints:equipmentKeypoints.map(point=>({...point}))}]});
    annotation.datasetPartition=$("#equipment-annotation-partition").value;
+    if(equipmentSourceSequence)annotation.frameMapping=frameMapping?{method:"nearest-pose-sample",deltaMs:frameMapping.deltaMs,relativePoseTimestampMs:frameMapping.relativeTimestampMs,reviewRequired:frameMapping.deltaMs>Math.max(100,(equipmentSourceSequence.sampleIntervalMs||100)*1.5)}:{method:"unavailable",deltaMs:null,relativePoseTimestampMs:null,reviewRequired:true};
   }
   await equipmentStore.put(annotation);equipmentEditingAnnotation=null;equipmentFrameImage=null;equipmentDragStart=equipmentDragCurrent=null;equipmentKeypoints=[];$("#equipment-annotation-point-count").textContent="0 puntos clave";redrawEquipmentFrame();await renderEquipmentAnnotations();
   status.textContent="Anotación guardada como borrador. La versión editada debe aprobarse nuevamente.";
@@ -1904,21 +1911,72 @@ $("#equipment-annotation-audit")?.addEventListener("click",async()=>{
   const summary=document.createElement("p");summary.textContent="Aprobadas: "+report.approvedAnnotationCount+" · Inválidas: "+report.invalidAnnotationCount+" · Entrenamiento: "+report.partitionCounts.train+" · Validación: "+report.partitionCounts.validation+" · Prueba: "+report.partitionCounts.test+" · Sin partición: "+report.partitionCounts.unassigned;reportRoot.append(summary);
   const missing=document.createElement("p");missing.textContent="Clases sin muestras aprobadas: "+(report.missingTrainingClasses.length?report.missingTrainingClasses.map(key=>EQUIPMENT_CLASS_LABELS[key]||key).join(", "):"ninguna");reportRoot.append(missing);
   const leakage=document.createElement("p");leakage.textContent="Cruces de arquero entre particiones: "+(report.partitionLeakage.length?report.partitionLeakage.map(item=>item.athleteId+" ("+item.partitions.join("/")+")").join(", "):"ninguno detectado");reportRoot.append(leakage);
+  const classBalanceAudit=report.classBalance;
+  const balanceTitle=document.createElement("strong");balanceTitle.textContent="Equilibrio de clases y cobertura visual";reportRoot.append(balanceTitle);
+  const balanceSummary=document.createElement("p");balanceSummary.textContent="Clases con muestras: "+classBalanceAudit.classesWithApprovedObjects+"/"+classBalanceAudit.classCount+" · sin muestras: "+classBalanceAudit.classesWithoutApprovedObjects+" · objetos aprobados por clase (mín./mediana/máx.): "+classBalanceAudit.minApprovedObjects+"/"+(classBalanceAudit.medianApprovedObjects??"sin dato")+"/"+classBalanceAudit.maxApprovedObjects+" · relación máx./mín.: "+(classBalanceAudit.maxToMinRatio===null?"no calculable":classBalanceAudit.maxToMinRatio+"×")+".";reportRoot.append(balanceSummary);
+  const coverageViewSummary=document.createElement("p");coverageViewSummary.textContent="Cobertura global por vista (anotaciones aprobadas): "+report.viewCoverage.expectedViews.map(view=>view+": "+report.viewCoverage.counts[view]).join(" · ")+". Vistas sin muestras: "+(report.viewCoverage.missingViews.join(", ")||"ninguna")+". Estos conteos no prueban diversidad real de encuadre.";reportRoot.append(coverageViewSummary);
   const table=document.createElement("ul");
-  for(const [key,stat] of Object.entries(report.classes)){if(!stat.totalObjects)continue;const item=document.createElement("li");item.textContent=(EQUIPMENT_CLASS_LABELS[key]||key)+": "+stat.approvedObjects+" objetos aprobados en "+stat.approvedAnnotations+" anotaciones · "+stat.athleteCount+" arqueros · vistas: "+(stat.viewCoverage.join(", ")||"sin dato");table.append(item);}
+  for(const [key,stat] of Object.entries(report.classes)){if(!stat.totalObjects)continue;const item=document.createElement("li");item.textContent=(EQUIPMENT_CLASS_LABELS[key]||key)+": "+stat.approvedObjects+" objetos aprobados en "+stat.approvedAnnotations+" anotaciones · "+stat.athleteCount+" arqueros · "+stat.sequenceCount+" sesiones/secuencias · vistas: "+(stat.viewCoverage.join(", ")||"sin dato")+" · conteo por vista: "+Object.entries(stat.viewCounts).map(([view,count])=>view+" "+count).join(", ")+" · objetos por arquero: "+Object.entries(stat.athleteObjectCounts).map(([athlete,count])=>athlete+" "+count).join(", ")+" · objetos por sesión: "+Object.entries(stat.sequenceObjectCounts).map(([sequence,count])=>sequence+" "+count).join(", ");table.append(item);}
   reportRoot.append(table);
+  const annotationQuality=report.annotationQualityAudit;
+  const annotationQualityTitle=document.createElement("strong");annotationQualityTitle.textContent="Calidad estructural de anotaciones";reportRoot.append(annotationQualityTitle);
+  const annotationQualitySummary=document.createElement("p");annotationQualitySummary.textContent="Listas para entrenamiento: "+annotationQuality.readyCount+" · Requieren revisión: "+annotationQuality.reviewRequiredCount+" · Bloqueadas por errores estructurales: "+annotationQuality.blockedCount+".";reportRoot.append(annotationQualitySummary);
+  const warningLabels={"missing-required-equipment-endpoints":"Puntos extremos obligatorios ausentes","keypoint-outside-object-box":"Puntos fuera de la caja","occlusion-with-visible-keypoints":"Oclusión contradictoria"};
+  const warningSummary=document.createElement("p");const warningEntries=Object.entries(annotationQuality.warningCounts);warningSummary.textContent="Alertas: "+(warningEntries.length?warningEntries.map(([key,count])=>(warningLabels[key]||key)+": "+count).join(" · "):"ninguna");reportRoot.append(warningSummary);
+  const geometryAudit=annotationQuality.geometryAudit;
+  const geometrySummary=document.createElement("p");geometrySummary.textContent="Posibles etiquetas duplicadas por cajas casi coincidentes de la misma clase (IoU ≥ 0,90): "+geometryAudit.duplicateLikeOverlapCount+".";reportRoot.append(geometrySummary);
+  const geometryNote=document.createElement("p");geometryNote.className="muted";geometryNote.textContent="Estos casos son alertas para revisión, no eliminaciones automáticas. La superposición entre clases distintas no se marca porque puede ser normal (por ejemplo, cable sobre pala).";reportRoot.append(geometryNote);
+  if(geometryAudit.duplicateLikeOverlaps.length){const geometryList=document.createElement("ul");for(const item of geometryAudit.duplicateLikeOverlaps.slice(0,20)){const li=document.createElement("li");li.textContent=item.class+" · "+item.firstObjectId+" / "+item.secondObjectId+" · IoU "+item.iou;geometryList.append(li);}reportRoot.append(geometryList);}
+  const temporal=report.temporalMappingAudit;
+  const temporalSummary=document.createElement("p");temporalSummary.textContent="Correspondencia temporal: "+temporal.mappedCount+" anotaciones vinculadas · "+temporal.reviewPendingCount+" revisiones pendientes · "+temporal.reviewedCount+" confirmadas · "+temporal.unavailableCount+" sin correspondencia · desfase mediano "+(temporal.deltaMedianMs===null?"sin dato":temporal.deltaMedianMs+" ms")+".";reportRoot.append(temporalSummary);
+  const sequenceIds=[...new Set(rows.map(row=>row.sequenceId).filter(Boolean))],sequenceAudits=[];
+   for(const sequenceId of sequenceIds){
+    const [sequence,video]=await Promise.all([db.get("poseSequences",sequenceId),db.get("sequenceVideos",sequenceId)]);
+    if(!sequence){sequenceAudits.push({sequenceId,missingSequence:true});continue;}
+    const interval=Number.isFinite(sequence.sampleIntervalMs)&&sequence.sampleIntervalMs>0?sequence.sampleIntervalMs:100;
+    let verifiedVideo=video||null;
+    if(video?.blob instanceof Blob&&video.blob.size>0&&globalThis.crypto?.subtle){
+     try{
+      const digest=await crypto.subtle.digest("SHA-256",await video.blob.arrayBuffer());
+      const actualHash=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
+      verifiedVideo={...video,videoSha256:actualHash};
+     }catch(error){console.warn("No se pudo verificar SHA-256 del video "+sequenceId,error);}
+    }
+    sequenceAudits.push(auditSequenceIntegrity(sequence,{videoRecord:verifiedVideo,gapThresholdMs:interval*2.5}));
+   }
+   const sequenceTitle=document.createElement("strong");sequenceTitle.textContent="Integridad de secuencias de video y pose";reportRoot.append(sequenceTitle);
+   const sequenceSummary=document.createElement("p");sequenceSummary.textContent="Secuencias auditadas: "+sequenceAudits.length+" · Sin registro de secuencia: "+sequenceAudits.filter(item=>item.missingSequence).length+" · Tiempos inválidos: "+sequenceAudits.reduce((n,item)=>n+(item.invalidTimestampCount||0),0)+" · Tiempos repetidos: "+sequenceAudits.reduce((n,item)=>n+(item.duplicateTimestampCount||0),0)+" · Orden temporal no creciente: "+sequenceAudits.reduce((n,item)=>n+(item.nonIncreasingCount||0),0)+" · Saltos grandes: "+sequenceAudits.reduce((n,item)=>n+(item.largeGapCount||0),0)+" · Conteo de frames discordante: "+sequenceAudits.filter(item=>item.sampleCountMismatch).length+" · Duración discordante (>50 ms): "+sequenceAudits.filter(item=>item.issues?.includes("video-duration-mismatch")).length+" · Hash discordante tras verificación disponible: "+sequenceAudits.filter(item=>item.hashStatus==="mismatch").length+" · Registro de video ausente: "+sequenceAudits.filter(item=>item.videoRecordPresent===false).length+" · Archivo vacío/no disponible: "+sequenceAudits.filter(item=>item.videoRecordPresent&& !item.videoBlobPresent).length+".";reportRoot.append(sequenceSummary);
+   const sequenceNote=document.createElement("p");sequenceNote.className="muted";sequenceNote.textContent="Un salto grande se define aquí como más de 2,5 veces el intervalo de muestreo declarado (o 100 ms si no está disponible). Es una señal de revisión, no un criterio universal de descarte. Cuando el navegador permite leer el Blob y usar Web Crypto, se recalcula SHA-256; si no, el hash queda sin verificar.";reportRoot.append(sequenceNote);
+   const quality=report.imageQuality,area=quality.boxAreaSummary;
+  const qualityTitle=document.createElement("strong");qualityTitle.textContent="Calidad de imágenes y cajas (estadística descriptiva)";reportRoot.append(qualityTitle);
+  const qualitySummary=document.createElement("p");qualitySummary.textContent="Imágenes con dimensiones válidas: "+quality.dimensionCount+" · Imágenes sin bytes exportables: "+quality.missingImageBytesCount+" · Grupos de contenido idéntico: "+quality.exactDuplicateContentGroups.length;reportRoot.append(qualitySummary);
+  const areaSummary=document.createElement("p");areaSummary.textContent="Área de cajas normalizada: "+area.count+" · mínima: "+(area.min??"sin dato")+" · mediana: "+(area.median??"sin dato")+" · máxima: "+(area.max??"sin dato")+". Bandas: <1% "+area.distribution.under1Percent+", 1–5% "+area.distribution.oneToFivePercent+", 5–20% "+area.distribution.fiveToTwentyPercent+", ≥20% "+area.distribution.twentyPercentOrMore+".";reportRoot.append(areaSummary);
+  const qualityNote=document.createElement("p");qualityNote.className="muted";qualityNote.textContent="Las bandas de área son descriptivas, no umbrales de descarte. Los duplicados detectados son bytes idénticos; imágenes visualmente parecidas requieren revisión perceptual.";reportRoot.append(qualityNote);
+  const small=quality.smallObjectAudit;
+  const coverageSmallTitle=document.createElement("strong");coverageSmallTitle.textContent="Tamaño de objetos en píxeles (lado menor de la caja)";reportRoot.append(coverageSmallTitle);
+  const coverageSmallSummary=document.createElement("p");coverageSmallSummary.textContent="Objetos medibles: "+small.measuredObjectCount+" · menores de 8 px: "+small.bands.under8px+" · 8–16 px: "+small.bands.from8To16px+" · 16–32 px: "+small.bands.from16To32px+" · 32 px o más: "+small.bands.atLeast32px+".";reportRoot.append(coverageSmallSummary);
+  const coverageSmallNote=document.createElement("p");coverageSmallNote.className="muted";coverageSmallNote.textContent="Estos rangos son alertas descriptivas, no límites universales de detección ni motivos automáticos para eliminar anotaciones.";reportRoot.append(coverageSmallNote);
+  const coveragePerClassSummary=document.createElement("p");const gaps=Object.entries(report.perClassViewCoverage).filter(([,item])=>item.missingViews.length).map(([name,item])=>name+": faltan "+item.missingViews.join(", "));coveragePerClassSummary.textContent=gaps.length?"Clases con vistas pendientes: "+gaps.slice(0,12).join(" · ")+(gaps.length>12?" · …":""):"Todas las clases con muestras cubren las cuatro vistas registradas.";reportRoot.append(coveragePerClassSummary);
   status.textContent="Auditoría local terminada. No certifica calidad visual ni rendimiento del futuro detector.";
  }catch(error){status.textContent="No se pudo auditar el conjunto: "+error.message;}
 });
 $("#equipment-annotation-export")?.addEventListener("click",async()=>{
  if(!selectedAthlete||!equipmentStore)return;
- const partition=$("#equipment-annotation-partition").value;
  try{
-  const rows=(await equipmentStore.list(selectedAthlete.id)).filter(a=>a.datasetPartition===partition);
-  const payload=buildEquipmentTrainingPackage(rows,{bow:selectedAthlete.bow,partition});
+  const rows=await equipmentStore.list(selectedAthlete.id);
+  const sequenceIds=[...new Set(rows.map(row=>row.sequenceId).filter(Boolean))];
+  const sourceVideos=[];
+  for(const sequenceId of sequenceIds){
+   const [sequence,video]=await Promise.all([db.get("poseSequences",sequenceId),db.get("sequenceVideos",sequenceId)]);
+   if(!sequence||!video||sequence.athleteId!==selectedAthlete.id||video.athleteId!==selectedAthlete.id)continue;
+   const actualVideoHash=await verifySourceVideoProvenance(sequence,video);
+   if(!actualVideoHash)continue;
+   sourceVideos.push({sequenceId,athleteId:video.athleteId,videoSha256:actualVideoHash,mimeType:video.mimeType||null,size:video.size,durationMs:video.durationMs});
+  }
+  const payload=buildEquipmentQuarantinePackage(rows,{bow:selectedAthlete.bow,sourceVideos});
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
-  link.href=url;link.download="arqueria-equipment-"+selectedAthlete.bow+"-"+partition+".json";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
-  $("#equipment-annotation-status").textContent="Paquete preparado: "+payload.manifest.annotationCount+" etiquetas aprobadas, "+payload.manifest.assetCount+" imágenes incluidas y "+payload.manifest.missingAssetCount+" imágenes faltantes.";
+  link.href=url;link.download="arqueria-equipment-"+selectedAthlete.bow+"-quarantine.json";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  $("#equipment-annotation-status").textContent="Paquete de cuarentena preparado: "+payload.manifest.annotationCount+" etiquetas aprobadas, "+payload.manifest.assetCount+" imágenes incluidas, "+payload.manifest.sourceVideoCount+" videos fuente verificados y "+payload.manifest.missingSourceVideoCount+" anotaciones sin trazabilidad de video.";
  }catch(error){$("#equipment-annotation-status").textContent="No se pudo exportar: "+error.message;}
 });
 
