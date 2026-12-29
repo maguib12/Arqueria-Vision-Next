@@ -1,9 +1,21 @@
+import {webcrypto} from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,buildEquipmentTrainingPackage,buildEquipmentQuarantinePackage,findNearestSequenceFrameIndex,findNearestSequenceFrame,auditEquipmentDataset,auditSequenceIntegrity,auditAnnotationGeometry,EQUIPMENT_CLASSES} from "../src/equipment-annotation-dataset.js";
+import {createEquipmentAnnotation,validateEquipmentAnnotation,buildEquipmentTrainingExport,buildEquipmentTrainingPackage,buildEquipmentQuarantinePackage,findNearestSequenceFrameIndex,findNearestSequenceFrame,auditEquipmentDataset,auditSequenceIntegrity,auditAnnotationGeometry,EQUIPMENT_CLASSES,verifySourceVideoProvenance} from "../src/equipment-annotation-dataset.js";
 const make=(bow="recurvo",status="approved")=>createEquipmentAnnotation({bow,athleteId:"ath-1",sequenceId:"seq-1",frameIndex:12,timestampMs:400,view:"lateral-left",
  image:{id:"frame-12",width:1920,height:1080},annotatorId:"coach-1",status,
  objects:[{id:"obj-1",class:"string",box:{x1:.2,y1:.1,x2:.8,y2:.9},keypoints:[{name:"upper-tip",x:.3,y:.4,visibility:"visible"},{name:"lower-tip",x:.7,y:.6,visibility:"visible"}]}]});
+test("verifies source video bytes against stored and sequence SHA-256 before export",async()=>{
+ const bytes=new TextEncoder().encode("original-video-bytes");
+ const digest=await webcrypto.subtle.digest("SHA-256",bytes);
+ const hash=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
+ const video={videoSha256:hash,blob:new Blob([bytes])};
+ assert.equal(await verifySourceVideoProvenance({videoSha256:hash},video,webcrypto),hash);
+ assert.equal(await verifySourceVideoProvenance({videoSha256:"f".repeat(64)},video,webcrypto),null);
+ assert.equal(await verifySourceVideoProvenance({videoSha256:hash},{...video,blob:new Blob(["tampered"])},webcrypto),null);
+ assert.equal(await verifySourceVideoProvenance({videoSha256:hash},{...video,videoSha256:"f".repeat(64)},webcrypto),null);
+ assert.equal(await verifySourceVideoProvenance({videoSha256:hash},{...video,blob:null},webcrypto),null);
+});
 test("accepts normalized human-reviewed annotation",()=>{
  const a=make();assert.equal(validateEquipmentAnnotation(a).status,"ready");
 });
