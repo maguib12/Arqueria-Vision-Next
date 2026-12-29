@@ -1969,10 +1969,16 @@ $("#equipment-annotation-export")?.addEventListener("click",async()=>{
   for(const sequenceId of sequenceIds){
    const [sequence,video]=await Promise.all([db.get("poseSequences",sequenceId),db.get("sequenceVideos",sequenceId)]);
    if(!sequence||!video||sequence.athleteId!==selectedAthlete.id||video.athleteId!==selectedAthlete.id)continue;
-   const videoHash=video.videoSha256;
-   if(typeof videoHash!=="string"||!/^[a-f0-9]{64}$/i.test(videoHash))continue;
-   if(sequence.videoSha256!=null&&(typeof sequence.videoSha256!=="string"||!/^[a-f0-9]{64}$/i.test(sequence.videoSha256)||sequence.videoSha256.toLowerCase()!==videoHash.toLowerCase()))continue;
-   sourceVideos.push({sequenceId,athleteId:video.athleteId,videoSha256:videoHash,mimeType:video.mimeType||null,size:video.size,durationMs:video.durationMs});
+   const storedVideoHash=video.videoSha256;
+   if(typeof storedVideoHash!=="string"||!/^[a-f0-9]{64}$/i.test(storedVideoHash)||!(video.blob instanceof Blob)||video.blob.size<=0||!globalThis.crypto?.subtle)continue;
+   let actualVideoHash;
+   try{
+    const digest=await crypto.subtle.digest("SHA-256",await video.blob.arrayBuffer());
+    actualVideoHash=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
+   }catch(error){console.warn("No se pudo verificar la huella del video para exportación "+sequenceId,error);continue;}
+   if(actualVideoHash!==storedVideoHash.toLowerCase())continue;
+   if(sequence.videoSha256!=null&&(typeof sequence.videoSha256!=="string"||!/^[a-f0-9]{64}$/i.test(sequence.videoSha256)||sequence.videoSha256.toLowerCase()!==actualVideoHash))continue;
+   sourceVideos.push({sequenceId,athleteId:video.athleteId,videoSha256:actualVideoHash,mimeType:video.mimeType||null,size:video.size,durationMs:video.durationMs});
   }
   const payload=buildEquipmentQuarantinePackage(rows,{bow:selectedAthlete.bow,sourceVideos});
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
